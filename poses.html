@@ -212,7 +212,7 @@
         </div>
         <div class="foot">
           <span>Feet load: ${Math.round(ev.footSupport * 100)}%</span>
-          <span>${effort} · Core: -${ev.coreDrain.toFixed(1)}%/s</span>
+          <span>${effort} · Effort: +${ev.coreDrain.toFixed(1)}/s</span>
         </div>
         ${ok ? '' : `<div class="mismatch">${issues.join('<br>')}</div>`}
       `;

@@ -885,7 +885,7 @@
       name: 'One straight arm, no feet',
       id: 'P12',
       note: 'Lose the leg and a straight arm can barely hold you: climbing this way must not work',
-      effort: 'Very hard', guide: { title: 'One arm, no feet', tip: 'You can barely hold on. Stamina pours out.' },
+      effort: 'Very hard', guide: { title: 'One arm, no feet', tip: 'You can barely hold on. This burns a lot of effort.' },
       onWall: true,
       pelvisX: 1.30, pelvisY: 1.05, tilt: 0,
       limbs: {

@@ -3,9 +3,6 @@
   --frame-border: #303a45;
   --hud-bg: rgba(24, 30, 38, 0.72);
   --hud-text: #f3f6f9;
-  --core-green: #38c172;
-  --core-yellow: #f4c430;
-  --core-red: #ef4444;
   --accent: #38bdf8;
 }
 
@@ -92,21 +89,19 @@ body {
   z-index: 4;
 }
 
-.core-meter {
-  flex: 1;
-  max-width: 230px;
+.effort-meter {
   display: flex;
-  align-items: center;
+  align-items: baseline;
   gap: 7px;
-  padding: 6px 10px;
+  padding: 6px 12px;
   border-radius: 999px;
   background: var(--hud-bg);
   backdrop-filter: blur(8px);
   border: 1px solid rgba(255, 255, 255, 0.14);
-  transition: transform 0.2s ease, border-color 0.2s ease;
+  transition: border-color 0.2s ease;
 }
 
-.core-meter.draining {
+.effort-meter.straining {
   border-color: rgba(239, 68, 68, 0.72);
   animation: pulseBar 0.75s ease-in-out infinite alternate;
 }
@@ -120,34 +115,18 @@ body {
   }
 }
 
-.core-label {
+.effort-label {
   font-size: 10px;
   font-weight: 800;
   letter-spacing: 0.08em;
   color: rgba(255, 255, 255, 0.82);
 }
 
-.core-track {
-  flex: 1;
-  height: 9px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.16);
-  overflow: hidden;
-}
-
-.core-fill {
-  height: 100%;
-  width: 100%;
-  border-radius: 999px;
-  background: var(--core-green);
-  transition: width 0.08s linear, background-color 0.18s ease;
-}
-
-.core-pct {
+.effort-value {
   min-width: 32px;
   text-align: right;
-  font-size: 11px;
-  font-weight: 700;
+  font-size: 14px;
+  font-weight: 800;
   font-variant-numeric: tabular-nums;
 }
 

@@ -6,18 +6,20 @@ and the P poses appear in the game under the **?** button. T poses are test-only
 
 ## Effort
 
+Effort is the score: it only goes up and never ends the climb. A fall happens only when you lose your holds, usually because tired limbs slip.
+
 | # | Rule | Checked by (pose) | Tuning |
 |---|---|---|---|
 | E0 | **Rest is strict:** both hands on with long arms, both feet on, knees open to at least a right angle, hips between the feet. Wide legs are fine. Every other position on the wall is Easy at best. | P1, P2; P3–P7 | `restKneeDeg`, `restFootMargin`, `workDrain` |
 | E1 | **A long arm is comfortable**, but only when a leg is taking weight. Bending it is harder. | P6, P7, P14 | `straightJointDeg`, `bentJointDeg`, `straightMaxTension`, `footSupportForRest` |
 | E2 | More points of contact is easier: four holds, then three, then one hand and one foot. | P1, P4, P6 | foot support in `evaluatePose` |
-| E3 | With no foot support, stamina drains: tiring on two arms, very quickly on one. **You can't climb by hanging from straight arms.** | P10, P12 | `twoArmHangDrain`, `oneArmHangDrain` |
+| E3 | With no foot support, effort runs up: tiring on two arms, very quickly on one. **Climbing on your arms alone is expensive and tires them until they slip.** | P10, P12 | `twoArmHangDrain`, `oneArmHangDrain` |
 | E4 | A bent-arm lock-off with no feet is very hard. | P13 | `minElbowDeg` |
 | E5 | Adding a foot never makes the stance worse; a foot with no weight on it stays green. | T2 | |
 | E6 | A high, deeply bent leg is not tiring while the other foot is on a hold below. Once you stand up on the bent leg alone, it is hard. | P5, P11 | |
 | E7 | With one foot, the further your hips are from it, the harder. A straight leg costs less than a bent one. | P8, P15, P16, P17 | |
 | E8 | Swinging out past your feet (barn door) strains the opposite arm. | P9 | counter-arm pull in `evaluatePose` |
-| E9 | Every hand move made with no leg helping costs a burst of core, so moving fast does not make arms-only climbing work. | in game only | `campusMoveCost` |
+| E9 | Every hand move made with no leg helping costs a burst of effort, so moving fast does not make arms-only climbing cheap. | in game only | `campusMoveCost` |
 
 ## Technique taught in the tips
 
@@ -38,6 +40,7 @@ The **?** guide animates these (`SEQUENCES` in `guide.js`): step one foot up and
 | C2 | Releasing the body control plants a dangling foot that is very close to a reachable hold or the mat. |
 | C3 | On the mat, dragging the body far sideways walks along the wall. |
 | C4 | Pulling the body up peels the first foot off easily. The last foot holds and stops you at the top of your reach; it only comes off with a much harder, deliberate pull (a pull-up). |
+| C5 | Two hands, or two feet, never share a hold: moving one onto the other swaps them, and the one that was there comes off. A hand and a foot can share. |
 
 ## Routes
 
@@ -46,6 +49,8 @@ The **?** guide animates these (`SEQUENCES` in `guide.js`): step one foot up and
 | R1 | One hold colour per climb, graded: yellow easy (many holds), blue medium (fewer), red hard (risky moves). |
 
 ## Ideas and open questions
+
+- Big and small holds: let both hands or both feet join only on a hold that is big enough (`occupantOf` in `game.js`).
 
 - Flag: the free leg should work as a counterweight. Today only the hips count as the centre of mass, so P18 is Easy without it.
 

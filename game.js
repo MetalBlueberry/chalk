@@ -2,7 +2,7 @@
  * Decoupled subsystems:
  *   1. Config & Route Data
  *   2. Analytical 2-Bone IK Solver
- *   3. Per-Limb Tension, Recovery, Pull-Off Strain & Core Energy
+ *   3. Per-Limb Tension, Recovery, Pull-Off Strain & Effort
  *   4. Pointer Input & '+' Control Pad State Machine
  *   5. Indoor Climbing Gym Renderer & Camera
  *   6. Main Loop & HUD Sync
@@ -39,9 +39,8 @@
   // ---------------------------------------------------------------------------
   const canvas = document.getElementById('gameCanvas');
   const ctx = canvas.getContext('2d');
-  const coreMeterEl = document.getElementById('coreMeter');
-  const coreFillEl = document.getElementById('coreFill');
-  const corePctEl = document.getElementById('corePct');
+  const effortMeterEl = document.getElementById('effortMeter');
+  const effortValueEl = document.getElementById('effortValue');
   const heightPillEl = document.getElementById('heightPill');
   const hintBannerEl = document.getElementById('hintBanner');
   const endOverlayEl = document.getElementById('endOverlay');
@@ -100,8 +99,8 @@
       desiredPelvisY: 0.72,
       pelvisVelY: 0,
       tilt: 0,
-      coreEnergy: 100,
-      coreDrainRate: 0,
+      effort: 0,          // total spent on this climb; only ever goes up
+      effortRate: 0,
       isOnFloor: true,
 
       // Camera (world Y at bottom of top viewport)
@@ -298,7 +297,7 @@
   }
 
   // ---------------------------------------------------------------------------
-  // 3. Physics, Per-Limb Tension, Recovery, Pull-Off Snap & Core Energy
+  // 3. Physics, Per-Limb Tension, Recovery, Pull-Off Snap & Effort
   // ---------------------------------------------------------------------------
   function updatePhysicsAndEnergy(dt) {
     state.time += dt;
@@ -322,7 +321,7 @@
       state.input.centerPop = Math.max(0, state.input.centerPop - dt * 3.8);
     }
 
-    // Fall animation when core energy hit 0 or all holds lost high up
+    // Fall animation when both hands and feet are lost high up
     if (state.mode === 'fallen') {
       state.pelvisVelY -= 9.2 * dt;
       state.pelvisY += state.pelvisVelY * dt;
@@ -548,10 +547,10 @@
     }
 
     // -------------------------------------------------------------------------
-    // Per-Limb Tension, Recovery, Slip & Core Energy Drain (shared physics.js)
+    // Per-Limb Tension, Recovery, Slip & Effort (shared physics.js)
     // -------------------------------------------------------------------------
     if (state.mode !== 'playing') {
-      state.coreDrainRate = 0;
+      state.effortRate = 0;
       updateCamera(dt);
       return;
     }
@@ -612,19 +611,11 @@
     }
 
     if (onWall) {
-      const coreDrain = evaluation.coreDrain;
-      state.coreDrainRate = coreDrain;
-      state.coreEnergy = Math.max(0, state.coreEnergy - coreDrain * dt);
-      if (state.coreEnergy <= 0) {
-        triggerFall('Core Exhausted');
-        return;
-      }
+      const rate = evaluation.coreDrain;
+      state.effortRate = rate;
+      state.effort += rate * dt;
     } else {
-      state.coreDrainRate = 0;
-      // Gentle core breather while standing resting on floor mat
-      if (state.isOnFloor && state.coreEnergy < 100) {
-        state.coreEnergy = Math.min(100, state.coreEnergy + 6 * dt);
-      }
+      state.effortRate = 0;
     }
 
     updateCamera(dt);
@@ -647,6 +638,7 @@
     endTitleEl.textContent = reason;
     endStatsEl.textContent =
       `Height: ${Math.max(0, state.maxHeight).toFixed(1)}m / ${TOP_HOLD.y.toFixed(1)}m\n` +
+      `Effort used: ${Math.round(state.effort)}\n` +
       `Time: ${state.elapsedTime.toFixed(1)}s · Slips: ${state.slipCount}`;
     endOverlayEl.classList.remove('hidden');
   }
@@ -662,7 +654,8 @@
     endBadgeEl.classList.remove('fall');
     endTitleEl.textContent = `${routeAt(topHold.x).name} Route Sent!`;
     endStatsEl.textContent =
-      `Time: ${state.elapsedTime.toFixed(1)}s · Core left: ${Math.round(state.coreEnergy)}%\n` +
+      `Effort used: ${Math.round(state.effort)}\n` +
+      `Time: ${state.elapsedTime.toFixed(1)}s\n` +
       `Slips: ${state.slipCount} · Snaps: ${state.snapCount}`;
     endOverlayEl.classList.remove('hidden');
   }
@@ -807,7 +800,7 @@
     }
   }
 
-  // Moving a hand while the other one holds you without legs costs a burst of core
+  // Moving a hand while the other one holds you without legs costs a burst of effort
   function chargeArmOnlyMove(key) {
     const other = state.limbs[key === 'LH' ? 'RH' : 'LH'];
     if (!LIMB_META[key].isArm || state.limbs[key].holdId === null || other.holdId === null) return;
@@ -815,8 +808,8 @@
     const { footSupport } = evaluatePose(state.pelvisX, state.pelvisY, state.tilt, state.limbs, true);
     const cost = CONFIG.campusMoveCost * (1 - clamp(footSupport / CONFIG.footSupportForRest, 0, 1));
     if (cost < 1) return;
-    state.coreEnergy = Math.max(0, state.coreEnergy - cost);
-    spawnFloater(other.x, other.y + 0.14, `-${Math.round(cost)}% CORE`, '#ef4444');
+    state.effort += cost;
+    spawnFloater(other.x, other.y + 0.14, `+${Math.round(cost)} EFFORT`, '#ef4444');
   }
 
   // The first joystick movement is what actually takes the limb off its hold
@@ -833,6 +826,14 @@
     inp.aimMoved = true;
   }
 
+  // A hold has room for one hand and one foot. Returns the other hand (or foot) already on it, if any.
+  function occupantOf(holdId, key) {
+    const other = LIMB_KEYS.find(
+      (k) => k !== key && LIMB_META[k].isArm === LIMB_META[key].isArm && state.limbs[k].holdId === holdId
+    );
+    return other ? state.limbs[other] : null;
+  }
+
   // Letting go of the body control plants any dangling foot that is right by a hold (or the mat)
   function grabNearbyFootholds() {
     for (const k of ['LF', 'RF']) {
@@ -843,6 +844,7 @@
 
       if (
         hold &&
+        !occupantOf(hold.id, k) &&
         hold.y <= anchor.y + CONFIG.footMaxAboveHip &&
         dist(anchor.x, anchor.y, hold.x, hold.y) <= LIMB_META[k].fullReach
       ) {
@@ -921,6 +923,12 @@
       const meta = LIMB_META[inp.limbKey];
 
       if (inp.hoveredHold) {
+        const replaced = occupantOf(inp.hoveredHold.id, inp.limbKey);
+        if (replaced) {
+          replaced.holdId = null;
+          replaced.pullStrain = 0;
+          spawnFloater(inp.hoveredHold.x, inp.hoveredHold.y + 0.14, 'SWAP', '#0ea5e9');
+        }
         limb.holdId = inp.hoveredHold.id;
         limb.onFloor = false;
         limb.x = inp.hoveredHold.x;
@@ -1715,15 +1723,8 @@
   // 6. Main Loop & HUD Sync
   // ---------------------------------------------------------------------------
   function updateHUD() {
-    const pct = Math.round(clamp(state.coreEnergy, 0, 100));
-    coreFillEl.style.width = `${pct}%`;
-    corePctEl.textContent = `${pct}%`;
-
-    const color =
-      pct > 55 ? '#38c172' :
-      pct > 28 ? '#f4c430' : '#ef4444';
-    coreFillEl.style.backgroundColor = color;
-    coreMeterEl.classList.toggle('draining', state.coreDrainRate > 2.2);
+    effortValueEl.textContent = Math.round(state.effort);
+    effortMeterEl.classList.toggle('straining', state.effortRate > 2.2);
 
     const h = Math.max(0, state.maxHeight);
     heightPillEl.textContent = `${routeAt(state.pelvisX).name} ${h.toFixed(1)}m`;

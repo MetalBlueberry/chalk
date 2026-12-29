@@ -27,7 +27,7 @@ The portrait screen is divided vertically into two parts:
   - Frames roughly **2.5× the character's height** vertically.
   - Positions the climber in the **lower part** of the viewport (~1.5× character heights visible above so the player can read upcoming holds).
   - Smooth vertical camera follow tracks the climber upward and clamps at the floor mat and above the `TOP` hold.
-  - Compact HUD overlay: **core energy bar** (main fail condition), route progress, and restart button. (Individual limb stress/fatigue is shown diegetically on the limbs themselves and mirrored on the control quadrants.)
+  - Compact HUD overlay: **effort counter** (the score), route progress, and restart button. (Individual limb stress/fatigue is shown diegetically on the limbs themselves and mirrored on the control quadrants.)
 - **Bottom (~40–45% of height):** Control pad divided into 4 quadrants by a `+`, with a **body control circle** at the center intersection:
   - Top-left: **Left Hand (LH)**
   - Top-right: **Right Hand (RH)**
@@ -37,7 +37,7 @@ The portrait screen is divided vertically into two parts:
 
 ```text
 +-------------------------------+
-| CORE   [########--]     TOP ^ |  <- ~2.5x character height
+| EFFORT 42            TOP ^ |  <- ~2.5x character height
 |       O              O        |     (climber in lower part,
 |              O                |      room above to read route)
 |    O                (O)       |  <- (O) = hold in grab range
@@ -80,7 +80,7 @@ The drag-to-center gate prevents accidental releases. Once in the center, the li
 4. **Hold Hover Indication:** When the moving limb comes within grab radius of a hold, the hold lights up with a crisp grab ring (and optional preview snap indicator) showing it will latch on release.
 5. **Release Pointer:**
    - **Over a highlighted hold:** Limb grabs the hold (small chalk puff / snap animation).
-   - **Not over a hold:** Limb stays dangling free (increasing gravity sag and energy drain until re-grabbed; feet near the floor settle back onto the mat).
+   - **Not over a hold:** Limb stays dangling free (increasing gravity sag and effort until re-grabbed; feet near the floor settle back onto the mat).
 
 ### B. Body Position Control (Center `+`)
 
@@ -127,9 +127,9 @@ The drag-to-center gate prevents accidental releases. Once in the center, the li
 
 ---
 
-## 5. Per-Limb Tension, Recovery & Core Energy System
+## 5. Per-Limb Tension, Recovery & Effort System
 
-The game uses a **two-tier energy system**: each limb tracks its own local tension/fatigue (which can **fully restore** in a good position), while excessive limb stress spills over and drains the **core energy bar**.
+The game uses a **two-tier energy system**: each limb tracks its own local tension/fatigue (which can **fully restore** in a good position), while limb stress spills over into the **effort counter**.
 
 ```text
 Pose A: Straight & Centered        Pose B: Bent & Off-Balance
@@ -164,11 +164,10 @@ Each limb (`LH`, `RH`, `LF`, `RF`) maintains its own fatigue state:
 - **High tension (yellow → red):** limb builds fatigue and shifts toward red.
 - **Slip risk at red:** if a limb stays abused at red past its fatigue threshold, it **may slip off its hold** (with shake/warning beforehand). A slip is **not** an instant fall — you can recover if you reposition quickly on the remaining limbs.
 
-### Tier 2 — Core Energy Bar (Main Fail Condition)
-- Core energy starts at `100%` and is displayed as the main bar in the top HUD.
-- Relaxed, well-balanced (green) poses drain little to no core energy (paused while standing on the floor mat).
-- Whenever limbs are **stressed too much** (yellow/red tension or sustained abuse), that excess load drains **core energy**.
-- **Core energy reaches `0%` → fall** (run ends with quick retry).
+### Tier 2 — Effort Counter (the score)
+- Effort starts at `0`, is shown in the top HUD, and **only goes up**.
+- A full rest costs nothing (nor does standing on the floor mat); every other position on the wall adds effort, faster the more stressed you are.
+- Effort never ends the run. It is shown when you reach the top (and after a fall): less is better.
 
 ### Conceptual Drain Formula (tunable config)
 ```text
@@ -182,20 +181,20 @@ if limbTension < restThreshold (or limb is free):
 else:
     limbFatigue += fatigueRate * (limbTension - restThreshold) * dt
 
-// Excess stress drains core energy
-coreDrainPerSec = sum over limbs of excessStress(limbTension, limbFatigue)
+// Excess stress adds effort
+effortPerSec = sum over limbs of excessStress(limbTension, limbFatigue)
 ```
 
 ### Visual Feedback
 - **Direct on climber:** each limb smoothly shifts **green** (relaxed/fresh) → **yellow** (working) → **red** (stressed/near slip).
 - **Control pad mirror:** each quadrant (`LH`, `RH`, `LF`, `RF`) subtly reflects that limb's color so the player sees fatigue without losing focus on the wall.
 - **High-stress / slip cue:** a limb approaching slip shakes slightly and flashes near red so the player knows to reposition before it lets go.
-- **Core bar:** smoothly shifts green → yellow → red and pulses when limb stress is draining it quickly.
+- **Effort counter:** pulses red when limb stress is running it up quickly.
 
 ### Win / Fail / Reset
 - **Win:** Reach the `TOP` hold (default: grab with one hand — easy option to require matching both hands).
 - **Slip (recoverable):** An abused red limb slips off its hold; remaining limbs catch the body with gravity sag, giving the player a chance to recover.
-- **Fail:** **Core energy reaches `0%`** → climber drops onto the crash mat with a quick **Retry** button.
+- **Fail:** Losing both hands (and every foot) off the wall → climber drops onto the crash mat with a quick **Retry** button.
 - **Manual Restart:** Always-accessible small reset button in the top HUD.
 
 ---
@@ -249,7 +248,7 @@ Chalk/
 2. **IK Climber & Floor Start:** Analytical 2-bone IK rig standing on the mat, plus working center Body joystick with reach clamping.
 3. **Control Pad & Limb Grab:** `+` quadrant hit-testing, drag-to-center release gate, limb joystick aiming, hold hover highlight, grab/dangle release.
 4. **Progressive Strain & Auto-Release:** Distance/tension calculation when pulling away from anchored holds, progressive visual warning (color, shake, arc), auto-snap release, gravity sag.
-5. **Per-Limb Tension & Core Energy Loop:** Geometry-based arm/leg tension, green/yellow/red limb & quadrant coloring, full recovery in good positions, red-limb fatigue slip (recoverable), spillover drain to core energy bar, win/fall/restart flow.
+5. **Per-Limb Tension & Effort Loop:** Geometry-based arm/leg tension, green/yellow/red limb & quadrant coloring, full recovery in good positions, red-limb fatigue slip (recoverable), spillover into the effort counter, win/fall/restart flow.
 6. **Mobile Polish:** Touch/mouse parity, viewport safe areas, crisp DPR scaling, and playtesting route reachability.
 
 ---
@@ -260,4 +259,4 @@ Chalk/
 2. **Release off a hold:** Limb stays dangling free (vs. snapping back to previous hold). *Default: dangling free, increasing drain/sag.*
 3. **`TOP` win condition:** Grabbing `TOP` with one hand vs. matching with both hands. *Default: one hand for easier demo playtesting (easily switchable to both hands).*
 4. **Multi-touch:** Single active drag at a time for v1 demo. *Default: yes.*
-5. **Fatigue slip vs. fall:** A stressed red limb that hits max fatigue may slip off its hold (recoverable if you reposition quickly). Only **core energy = 0%** causes a full fall.
+5. **Fatigue slip vs. fall:** A stressed red limb that hits max fatigue may slip off its hold (recoverable if you reposition quickly). Only losing every hand hold with no foot support causes a full fall.
