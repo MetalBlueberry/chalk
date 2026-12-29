@@ -17,3 +17,7 @@ For the body control, it doesn't have to release anything, you can just tap the 
 ## Holds
 
 There are multiple kinds of holds. For now lets focus on all are the same, it will evolve later.
+
+# License
+
+[PolyForm Noncommercial 1.0.0](LICENSE.md). You may play, change and share Chalk for noncommercial purposes. Commercial use, including selling it, is not allowed.
