@@ -132,138 +132,16 @@
   <main id="grid" class="grid"></main>
 
   <script src="physics.js"></script>
+  <script src="guide.js"></script>
   <script>
     const P = window.ChalkPhysics;
     const grid = document.getElementById('grid');
+    const { drawPose } = window.ChalkGuide;
     let passCount = 0;
 
     function bandMatches(actual, expected) {
       if (!expected) return true;
       return Array.isArray(expected) ? expected.includes(actual) : actual === expected;
-    }
-
-    function drawPose(canvas, pose, ev) {
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      const w = 240, h = 220;
-      canvas.width = w * dpr;
-      canvas.height = h * dpr;
-      const ctx = canvas.getContext('2d');
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-
-      // Fit world around pelvis
-      const scale = 84;
-      const minY = Math.min(0, pose.pelvisY - 1.15);
-      const cx = w * 0.5;
-      const toX = (wx) => cx + (wx - 1.30) * scale;
-      const toY = (wy) => h - 18 - (wy - minY) * scale;
-
-      // Wall T-nut grid
-      ctx.fillStyle = '#e0d3bc';
-      ctx.fillRect(0, 0, w, h);
-      ctx.fillStyle = 'rgba(92,72,48,0.18)';
-      for (let y = 0; y <= 3; y += 0.35) {
-        for (let x = 0.25; x <= 2.4; x += 0.35) {
-          ctx.beginPath();
-          ctx.arc(toX(x), toY(y), 1.5, 0, Math.PI * 2);
-          ctx.fill();
-        }
-      }
-
-      // Floor mat if visible
-      const matY = toY(0);
-      if (matY < h) {
-        ctx.fillStyle = '#0284c7';
-        ctx.fillRect(0, matY, w, h - matY);
-      }
-
-      // Draw holds under anchored limbs
-      for (const k of P.LIMB_KEYS) {
-        const l = pose.limbs[k];
-        if (!l.anchored || (!pose.onWall && l.y === 0)) continue;
-        ctx.fillStyle = '#f97316';
-        ctx.strokeStyle = '#7c2d12';
-        ctx.lineWidth = 1.5;
-        ctx.beginPath();
-        ctx.arc(toX(l.x), toY(l.y), 7, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-      }
-
-      // Draw legs behind torso
-      for (const k of ['LF', 'RF']) drawLimb(ctx, ev, k, toX, toY, scale);
-
-      // Torso
-      const b = ev.body;
-      ctx.save();
-      ctx.translate(toX(b.pelvisX), toY(b.pelvisY));
-      ctx.rotate(-pose.tilt);
-      const th = P.CONFIG.torsoHeight * scale;
-      const sw = P.CONFIG.shoulderHalfWidth * scale;
-      const hw = P.CONFIG.hipHalfWidth * scale;
-      ctx.fillStyle = '#0ea5e9';
-      ctx.strokeStyle = '#0f172a';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(-hw, 0);
-      ctx.lineTo(hw, 0);
-      ctx.lineTo(sw * 1.06, -th);
-      ctx.lineTo(-sw * 1.06, -th);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      ctx.restore();
-
-      // Arms on top
-      for (const k of ['LH', 'RH']) drawLimb(ctx, ev, k, toX, toY, scale);
-
-      // Head
-      ctx.fillStyle = '#f1c29b';
-      ctx.strokeStyle = '#0f172a';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.arc(toX(b.headX), toY(b.headY), P.CONFIG.headRadius * scale, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-
-      // CoM dot
-      ctx.fillStyle = '#ffffff';
-      ctx.strokeStyle = '#0f172a';
-      ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      ctx.arc(toX(b.pelvisX), toY(b.pelvisY), 3.5, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-    }
-
-    function drawLimb(ctx, ev, k, toX, toY, scale) {
-      const ik = ev.ik[k];
-      const meta = P.LIMB_META[k];
-      const col = P.stressToColor(ev.tensions[k]);
-      const wu = (meta.isArm ? 0.082 : 0.105) * scale;
-      const wl = (meta.isArm ? 0.068 : 0.085) * scale;
-      ctx.save();
-      ctx.lineCap = 'round';
-      ctx.lineJoin = 'round';
-      ctx.strokeStyle = '#0f172a';
-      ctx.lineWidth = wu + 3.5;
-      ctx.beginPath();
-      ctx.moveTo(toX(ik.rootX), toY(ik.rootY));
-      ctx.lineTo(toX(ik.jointX), toY(ik.jointY));
-      ctx.lineTo(toX(ik.endX), toY(ik.endY));
-      ctx.stroke();
-
-      ctx.strokeStyle = col;
-      ctx.lineWidth = wu;
-      ctx.beginPath();
-      ctx.moveTo(toX(ik.rootX), toY(ik.rootY));
-      ctx.lineTo(toX(ik.jointX), toY(ik.jointY));
-      ctx.stroke();
-      ctx.lineWidth = wl;
-      ctx.beginPath();
-      ctx.moveTo(toX(ik.jointX), toY(ik.jointY));
-      ctx.lineTo(toX(ik.endX), toY(ik.endY));
-      ctx.stroke();
-      ctx.restore();
     }
 
     for (const pose of P.BENCHMARK_POSES) {
@@ -280,6 +158,8 @@
       if (pose.expect.drainMax !== undefined && ev.coreDrain > pose.expect.drainMax) {
         issues.push(`drain: ${ev.coreDrain.toFixed(2)}/s > max ${pose.expect.drainMax}`);
       }
+      const effort = P.effortOf(ev);
+      if (effort !== pose.effort) issues.push(`effort: got ${effort}, expected ${pose.effort}`);
       const ok = issues.length === 0;
       if (ok) passCount++;
 
@@ -302,7 +182,7 @@
         </div>
         <div class="foot">
           <span>Feet load: ${Math.round(ev.footSupport * 100)}%</span>
-          <span>Core: -${ev.coreDrain.toFixed(1)}%/s</span>
+          <span>${effort} · Core: -${ev.coreDrain.toFixed(1)}%/s</span>
         </div>
         ${ok ? '' : `<div class="mismatch">${issues.join('<br>')}</div>`}
       `;

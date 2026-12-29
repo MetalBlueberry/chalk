@@ -28,6 +28,8 @@
     // Allow crisp full extension (100%) before pull-off strain begins
     softStretchRatio: 1.01,
     snapStretchRatio: 1.22,
+    lastFootStretchRatio: 1.8, // the last foot on holds out much longer, so a pull-up has to be deliberate
+    campusMoveCost: 20,         // core spent moving a hand with no leg helping, however fast you are
     gravitySagRate: 0.09,
     minPelvisY: 0.34,
     maxWallMargin: 0.18,
@@ -47,6 +49,9 @@
     straightJointDeg: 150,    // at or above this a limb counts as extended (see RULES.md)
     bentJointDeg: 115,        // at or below this it counts as fully bent
     straightMaxTension: 0.52, // an extended limb never works harder than this (medium)
+    footSupportForRest: 0.4,  // feet must carry this share before a straight arm counts as resting
+    twoArmHangDrain: 2.5,     // extra core drain/sec hanging with no foot support
+    oneArmHangDrain: 8,       // ...and when only one hand is on
     footMaxAboveHip: 0.10,    // highest a foot can be lifted, relative to the hip (m)
     walkDragPx: 45,           // body drag beyond this (px) starts walking on the mat
     walkSpeed: 1.2,           // m/s
@@ -172,6 +177,16 @@
   const dist = (ax, ay, bx, by) => Math.hypot(bx - ax, by - ay);
   const radToDeg = (r) => (r * 180) / Math.PI;
   const degToRad = (d) => (d * Math.PI) / 180;
+
+  // How tiring a position is, as shown to the player
+  function effortOf(ev) {
+    const peak = Math.max(...Object.values(ev.tensions));
+    if (ev.coreDrain < 0.5 && peak <= CONFIG.greenMax) return 'Rest';
+    if (ev.coreDrain < 2) return 'Easy';
+    if (ev.coreDrain < 5) return 'Tiring';
+    if (ev.coreDrain < 10) return 'Hard';
+    return 'Very hard';
+  }
 
   // Extended limbs rest on the skeleton: cap their tension, fading out as the joint bends
   function relieveStraightLimb(tension, jointAngleDeg) {
@@ -450,6 +465,9 @@
     result.handLoad = handLoad;
     result.outsidePenalty = outsidePenalty;
 
+    // 0 = hanging from the arms alone, 1 = legs carrying enough for a straight arm to rest
+    const legHelp = clamp(footSupport / CONFIG.footSupportForRest, 0, 1);
+
     // 2. Per-limb tension from load × leverage
     let coreDrain = 0;
     let totalArmBendDrain = 0;
@@ -483,10 +501,8 @@
       const mantle = baseShare * belowShoulder * 0.50;
       const sidePull = outsidePenalty * (isCounterArm ? 0.50 : 0.10);
 
-      const tension = relieveStraightLimb(
-        clamp(baseHang + lockOff + mantle + sidePull, 0, 1),
-        elbowDeg
-      );
+      const rawTension = clamp(baseHang + lockOff + mantle + sidePull, 0, 1);
+      const tension = lerp(rawTension, relieveStraightLimb(rawTension, elbowDeg), legHelp);
       result.tensions[k] = tension;
       result.bands[k] = stressToBand(tension);
 
@@ -548,6 +564,10 @@
     // Small base core cost if dead hanging or holding bent arms in a crouch
     const anyStressed = LIMB_KEYS.some((k) => result.tensions[k] > CONFIG.restThreshold);
     coreDrain += totalArmBendDrain;
+    if (activeHands.length > 0) {
+      const hangDrain = activeHands.length === 1 ? CONFIG.oneArmHangDrain : CONFIG.twoArmHangDrain;
+      coreDrain += (1 - legHelp) * hangDrain;
+    }
     if (!anyStressed && footSupport < 0.4) {
       coreDrain += 0.6;
     }
@@ -560,6 +580,7 @@
   const BENCHMARK_POSES = [
     {
       name: 'Standing on mat',
+      effort: 'Rest',
       note: 'Relaxed upright stance at base',
       onWall: false,
       pelvisX: 1.30, pelvisY: 0.72, tilt: 0,
@@ -573,6 +594,7 @@
     },
     {
       name: 'Rest stance (straight)',
+      effort: 'Rest', guide: { title: 'Standing tall', tip: 'Straight legs under you. Recover here.' },
       note: 'Straight legs under CoM, straight arms above',
       onWall: true,
       pelvisX: 1.30, pelvisY: 1.06, tilt: 0,
@@ -586,6 +608,7 @@
     },
     {
       name: 'Starter 4-hold crouch',
+      effort: 'Easy', guide: { title: 'Frog crouch', tip: 'Hips low over both feet, arms relaxed.' },
       note: 'Feet under core, slight bent arms = green + mild slow drain',
       onWall: true,
       pelvisX: 1.30, pelvisY: 0.84, tilt: 0,
@@ -599,6 +622,7 @@
     },
     {
       name: 'Straight-arm dead hang',
+      effort: 'Tiring', guide: { title: 'Dead hang', tip: 'No feet. Fine for a moment, get a foot on.' },
       note: 'No feet, full weight on straight arms = YELLOW',
       onWall: true,
       pelvisX: 1.30, pelvisY: 1.10, tilt: 0,
@@ -612,6 +636,7 @@
     },
     {
       name: 'Bent-arm lock-off',
+      effort: 'Very hard', guide: { title: 'Lock-off, no feet', tip: 'Bent arms holding all your weight.' },
       note: 'No feet, chest pulled up sharply = RED',
       onWall: true,
       pelvisX: 1.30, pelvisY: 1.38, tilt: 0,
@@ -625,6 +650,7 @@
     },
     {
       name: '3-hold stance (LF under CoM)',
+      effort: 'Rest', guide: { title: 'Three points', tip: 'One leg under the hips frees the other.' },
       note: '2 hands (1 extended) + LF below CoM, RF free = comfortable',
       onWall: true,
       pelvisX: 1.18, pelvisY: 1.04, tilt: 0,
@@ -638,6 +664,7 @@
     },
     {
       name: 'Adding unloaded RF (high/wide)',
+      effort: 'Rest',
       note: 'Weight stays on LF; placing RF must NOT turn red or hurt!',
       onWall: true,
       pelvisX: 1.18, pelvisY: 1.04, tilt: 0,
@@ -651,6 +678,7 @@
     },
     {
       name: 'High-step loaded (weight on LF)',
+      effort: 'Hard', guide: { title: 'Rock onto a high step', tip: 'A deeply bent leg takes your weight.' },
       note: 'Body shifted OVER high bent LF = YELLOW/RED',
       onWall: true,
       pelvisX: 1.06, pelvisY: 1.14, tilt: 0,
@@ -664,6 +692,7 @@
     },
     {
       name: 'Wide split (weight centered)',
+      effort: 'Easy', guide: { title: 'Wide split', tip: 'Stable, but the legs work.' },
       note: 'Both feet splayed far sideways bearing weight = YELLOW',
       onWall: true,
       pelvisX: 1.30, pelvisY: 0.96, tilt: 0,
@@ -677,6 +706,7 @@
     },
     {
       name: 'Side pull on straight right arm',
+      effort: 'Easy', guide: { title: 'Straight arm + legs', tip: 'Pull with the legs and let the arm stay long.' },
       note: 'Hanging off to the left, right arm and legs extended = comfortable, not RED',
       onWall: true,
       pelvisX: 1.30, pelvisY: 1.05, tilt: 0,
@@ -689,7 +719,22 @@
       expect: { RH: ['green', 'yellow'], LF: ['green', 'yellow'], RF: ['green', 'yellow'], drainMax: 2.0 },
     },
     {
+      name: 'One straight arm, no feet',
+      note: 'Lose the leg and a straight arm can barely hold you: climbing this way must not work',
+      effort: 'Very hard', guide: { title: 'One arm, no feet', tip: 'You can barely hold on. Stamina pours out.' },
+      onWall: true,
+      pelvisX: 1.30, pelvisY: 1.05, tilt: 0,
+      limbs: {
+        LH: { x: 1.00, y: 1.00, anchored: false },
+        RH: { x: 1.60, y: 2.09, anchored: true },
+        LF: { x: 1.20, y: 0.31, anchored: false },
+        RF: { x: 1.40, y: 0.31, anchored: false },
+      },
+      expect: { RH: 'red', drainMin: 10 },
+    },
+    {
       name: 'Off-balance barn door',
+      effort: 'Tiring', guide: { title: 'Barn door', tip: 'Body swung out past your feet.' },
       note: 'CoM swung far right outside feet = counter-arm LH stressed',
       onWall: true,
       pelvisX: 1.66, pelvisY: 1.10, tilt: 0.14,
@@ -721,6 +766,7 @@
     getBodyAnchors,
     computeSkeleton,
     evaluatePose,
+    effortOf,
     BENCHMARK_POSES,
   };
 })(window);

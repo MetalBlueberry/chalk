@@ -1,15 +1,17 @@
 # Chalk — Movement Rules
 
 What counts as a good move and a bad move. Change a rule here first, then the code and its benchmark pose.
-`poses.html` shows whether the pose-based rules still hold.
+Each pose in `physics.js` has an effort label (Rest, Easy, Tiring, Hard, Very hard); `poses.html` checks them,
+and the ones with a `guide` entry appear in the game under the **?** button.
 
 ## Effort
 
 | # | Rule | Checked by (pose in `physics.js`) | Tuning |
 |---|---|---|---|
-| E1 | **A fully extended limb is comfortable.** It drains at most medium/low, even when pulling sideways. Only a bent limb under load drains fast. | Side pull on straight right arm; Rest stance (straight) | `straightJointDeg`, `bentJointDeg`, `straightMaxTension` |
+| E1 | **A fully extended limb is comfortable**, but a straight arm only when a leg is taking weight. Pulling up with a leg and a long arm is easy. | Side pull on straight right arm; Rest stance (straight) | `straightJointDeg`, `bentJointDeg`, `straightMaxTension`, `footSupportForRest` |
 | E2 | Feet under the body carry the weight, so the hands stay light. | Rest stance; Starter 4-hold crouch; 3-hold stance | foot support in `evaluatePose` |
-| E3 | Hanging from straight arms with no feet is tiring (yellow), not critical. | Straight-arm dead hang | |
+| E3 | With no foot support, stamina drains: tiring on two arms, very quickly on one. **You can't climb by hanging from straight arms.** | Straight-arm dead hang; One straight arm, no feet | `twoArmHangDrain`, `oneArmHangDrain` |
+| E9 | Every hand move made with no leg helping costs a burst of core, so moving fast does not make arms-only climbing work. | in game only | `campusMoveCost` |
 | E4 | A bent-arm lock-off with no feet is very hard (red). | Bent-arm lock-off | `minElbowDeg` |
 | E5 | Adding a foot never makes the stance worse; a foot with no weight on it stays green. | Adding unloaded RF | |
 | E6 | Putting weight on a high, deeply bent foot is hard. | High-step loaded | |
@@ -30,6 +32,7 @@ What counts as a good move and a bad move. Change a rule here first, then the co
 | C1 | Drag a limb to the center and it follows the finger immediately, with no dead zone. The first movement releases it. Limbs only, not body control. |
 | C2 | Releasing the body control plants a dangling foot that is very close to a reachable hold or the mat. |
 | C3 | On the mat, dragging the body far sideways walks along the wall. |
+| C4 | Pulling the body up peels the first foot off easily. The last foot holds and stops you at the top of your reach; it only comes off with a much harder, deliberate pull (a pull-up). |
 
 ## Routes
 
@@ -41,4 +44,3 @@ What counts as a good move and a bad move. Change a rule here first, then the co
 
 Note moves that feel wrong here, with what you did and what you expected.
 
-- E1 makes hanging from **one** straight arm with no feet only medium effort, so the red route can be climbed hand over hand with the feet cut loose. Should a one-arm hang with no feet be harder than other extended limbs?

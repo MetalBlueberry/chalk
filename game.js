@@ -389,6 +389,9 @@
     const prelimBody = getBodyAnchors(targetX, targetY, state.tilt);
     let pullBackX = 0;
     let pullBackY = 0;
+    let feetStillOn = LIMB_KEYS.filter(
+      (k) => !LIMB_META[k].isArm && (state.limbs[k].holdId !== null || state.limbs[k].onFloor)
+    ).length;
     // Live count so we NEVER pull-release both hands (one hand stays anchored; both feet may release)
     let handsStillHolding =
       (state.limbs.LH.holdId !== null ? 1 : 0) +
@@ -433,7 +436,8 @@
       }
 
       const softLimit = fullReach * CONFIG.softStretchRatio;
-      const snapLimit = fullReach * CONFIG.snapStretchRatio;
+      const isLastFoot = !isArm && feetStillOn <= 1;
+      const snapLimit = fullReach * (isLastFoot ? CONFIG.lastFootStretchRatio : CONFIG.snapStretchRatio);
 
       if (d > softLimit) {
         const strain = clamp((d - softLimit) / (snapLimit - softLimit), 0, 1);
@@ -443,8 +447,9 @@
         const nx = (limb.x - anchor.x) / (d || 1);
         const ny = (limb.y - anchor.y) / (d || 1);
         const over = d - softLimit;
-        pullBackX += nx * over * 0.45;
-        pullBackY += ny * over * 0.45;
+        const resist = isLastFoot ? 1 : 0.45;
+        pullBackX += nx * over * resist;
+        pullBackY += ny * over * resist;
 
         // Snap free when pulled past threshold (one hand max; both feet allowed for pull-ups)
         if (strain >= 1.0 && state.mode === 'playing') {
@@ -454,6 +459,7 @@
           limb.pullStrain = 0;
           limb.slipFlash = 1;
           if (isArm) handsStillHolding -= 1;
+          else feetStillOn -= 1;
           state.snapCount += 1;
           spawnChalk(limb.x, limb.y, 12, 'rgba(255,210,190,0.9)');
           if (!wasFloor) {
@@ -801,10 +807,23 @@
     }
   }
 
+  // Moving a hand while the other one holds you without legs costs a burst of core
+  function chargeArmOnlyMove(key) {
+    const other = state.limbs[key === 'LH' ? 'RH' : 'LH'];
+    if (!LIMB_META[key].isArm || state.limbs[key].holdId === null || other.holdId === null) return;
+    if (state.isOnFloor) return;
+    const { footSupport } = evaluatePose(state.pelvisX, state.pelvisY, state.tilt, state.limbs, true);
+    const cost = CONFIG.campusMoveCost * (1 - clamp(footSupport / CONFIG.footSupportForRest, 0, 1));
+    if (cost < 1) return;
+    state.coreEnergy = Math.max(0, state.coreEnergy - cost);
+    spawnFloater(other.x, other.y + 0.14, `-${Math.round(cost)}% CORE`, '#ef4444');
+  }
+
   // The first joystick movement is what actually takes the limb off its hold
   function releaseAimedLimb() {
     const inp = state.input;
     const limb = state.limbs[inp.limbKey];
+    chargeArmOnlyMove(inp.limbKey);
     if (limb.holdId || limb.onFloor) {
       spawnChalk(limb.x, limb.y, 7);
     }
@@ -938,6 +957,17 @@
 
   restartBtn.addEventListener('click', () => resetGame(routeAt(state.pelvisX)));
   playAgainBtn.addEventListener('click', () => resetGame(routeAt(state.pelvisX)));
+
+  // Position guide: the climb is paused while it is open
+  const guideOverlayEl = document.getElementById('guideOverlay');
+  const guideIsOpen = () => !guideOverlayEl.classList.contains('hidden');
+  document.getElementById('guideBtn').addEventListener('click', () => {
+    window.ChalkGuide.renderGuide(document.getElementById('guideGrid'));
+    guideOverlayEl.classList.remove('hidden');
+  });
+  document.getElementById('guideCloseBtn').addEventListener('click', () => {
+    guideOverlayEl.classList.add('hidden');
+  });
 
   // ---------------------------------------------------------------------------
   // 5. Indoor Climbing Gym Renderer
@@ -1704,7 +1734,7 @@
     const dt = Math.min(0.05, Math.max(0.001, (ts - lastTime) / 1000));
     lastTime = ts;
 
-    updatePhysicsAndEnergy(dt);
+    if (!guideIsOpen()) updatePhysicsAndEnergy(dt);
     render();
     updateHUD();
 
