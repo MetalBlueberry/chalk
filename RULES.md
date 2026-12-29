@@ -46,7 +46,8 @@ The **?** guide animates these (`SEQUENCES` in `guide.js`): step one foot up and
 
 | # | Rule |
 |---|---|
-| R1 | One hold colour per climb, graded: yellow easy (many holds), blue medium (fewer), red hard (risky moves). |
+| R1 | The wall is data (`level.js`), edited in the game with **✎**: blocks of any colour, finish blocks, labels, start spot and board size. A climb is scored from leaving the floor until a hand reaches a finish block. |
+| R2 | Every built-in route can be climbed without jumping, with at least one foot on for every hand move. Red is hard because it needs extended arms and legs, never because it leaves you hanging from your hands. |
 
 ## Ideas and open questions
 

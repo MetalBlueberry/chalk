@@ -301,3 +301,50 @@ body {
   touch-action: pan-y;
 }
 
+
+/* Wall editor: sits over the control pad (the bottom 43% of the game) */
+.editor {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  top: 57%;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  overflow-y: auto;
+  background: #232b35;
+}
+
+.editor.hidden, .editor-text.hidden { display: none; }
+.editor-help { margin: 0; font-size: 11px; text-align: center; color: rgba(255, 255, 255, 0.72); }
+.editor-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+
+.editor button {
+  padding: 8px 12px;
+  border-radius: 10px;
+  border: 2px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+  font: 700 12px system-ui, sans-serif;
+}
+
+.editor button.on, .icon-btn.on { border-color: #5eead4; background: rgba(94, 234, 212, 0.25); }
+.editor button.swatch { width: 28px; height: 28px; padding: 0; border-radius: 50%; }
+.editor button.swatch.on { border-color: #fff; box-shadow: 0 0 0 2px #5eead4; }
+.editor input[type='color'] { width: 34px; height: 28px; padding: 0; border: 0; background: none; }
+.editor button.editor-done { background: #0ea5e9; border-color: #0ea5e9; }
+
+.editor-text {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  background: #232b35;
+}
+
+.editor-text textarea { flex: 1; min-height: 0; font: 11px monospace; user-select: text; -webkit-user-select: text; }

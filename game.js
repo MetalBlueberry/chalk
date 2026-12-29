@@ -17,8 +17,6 @@
   const {
     CONFIG,
     HOLD_PALETTE,
-    ROUTES,
-    ROUTE_HOLDS,
     LIMB_KEYS,
     LIMB_META,
     clamp,
@@ -32,7 +30,24 @@
     evaluatePose,
   } = window.ChalkPhysics;
 
-  const TOP_HOLD = ROUTE_HOLDS[ROUTE_HOLDS.length - 1];
+  // The wall layout (see level.js). The editor changes `level` and calls applyLevel().
+  let level = window.ChalkLevel.load();
+  let HOLDS = [];
+  let editing = false;
+
+  function applyLevel() {
+    HOLDS = level.holds.map((h, i) => ({ ...h, id: `b${i}`, r: h.type === 'finish' ? 0.135 : 0.1 }));
+  }
+  applyLevel();
+
+  function paletteFor(color) {
+    if (HOLD_PALETTE[color]) return HOLD_PALETTE[color];
+    if (!/^#[0-9a-f]{6}$/i.test(color)) return HOLD_PALETTE.teal;
+    const mix = (to, k) => '#' + [1, 3, 5]
+      .map((i) => Math.round(lerp(parseInt(color.slice(i, i + 2), 16), to, k)).toString(16).padStart(2, '0'))
+      .join('');
+    return { fill: color, dark: mix(0, 0.4), rim: mix(255, 0.45) };
+  }
 
   // ---------------------------------------------------------------------------
   // Game State
@@ -83,7 +98,7 @@
     };
   }
 
-  function resetGame(route = ROUTES[0]) {
+  function resetGame(spawnX = level.spawn.x) {
     state = {
       mode: 'playing', // 'playing' | 'won' | 'fallen'
       hasInteracted: false,
@@ -91,11 +106,12 @@
       slipCount: 0,
       snapCount: 0,
       maxHeight: 0,
+      started: false,     // effort and time count from the moment you leave the floor
 
       // Climber core (relaxed upright athletic stance on mat with zero strain)
-      pelvisX: route.x,
+      pelvisX: spawnX,
       pelvisY: 0.72,
-      desiredPelvisX: route.x,
+      desiredPelvisX: spawnX,
       desiredPelvisY: 0.72,
       pelvisVelY: 0,
       tilt: 0,
@@ -109,10 +125,10 @@
 
       // Four limbs: start standing on floor mat, hands relaxed down at sides
       limbs: {
-        LH: createLimbState('LH', route.x - 0.34, 0.70, false),
-        RH: createLimbState('RH', route.x + 0.34, 0.70, false),
-        LF: createLimbState('LF', route.x - 0.14, 0, true),
-        RF: createLimbState('RF', route.x + 0.14, 0, true),
+        LH: createLimbState('LH', spawnX - 0.34, 0.70, false),
+        RH: createLimbState('RH', spawnX + 0.34, 0.70, false),
+        LF: createLimbState('LF', spawnX - 0.14, 0, true),
+        RF: createLimbState('RF', spawnX + 0.14, 0, true),
       },
 
       // Active pointer input state
@@ -183,13 +199,13 @@
 
   function getHoldById(id) {
     if (!id) return null;
-    return ROUTE_HOLDS.find((h) => h.id === id) || null;
+    return HOLDS.find((h) => h.id === id) || null;
   }
 
   function findNearestHold(x, y, radius) {
     let best = null;
     let bestD = radius;
-    for (const h of ROUTE_HOLDS) {
+    for (const h of HOLDS) {
       const d = dist(x, y, h.x, h.y);
       if (d <= bestD + h.r * 0.35) {
         best = h;
@@ -238,15 +254,11 @@
     return view.wallHeightPx - (wy - state.camBottom) * view.scale;
   }
 
-  function routeAt(x) {
-    return ROUTES.reduce((a, b) => (Math.abs(b.x - x) < Math.abs(a.x - x) ? b : a));
-  }
-
   // Horizontal camera: keep the climber centred without showing past the wall edges
   function cameraTargetX() {
     const visibleW = view.width / view.scale;
-    if (visibleW >= CONFIG.wallWidth) return (CONFIG.wallWidth - visibleW) / 2;
-    return clamp(state.pelvisX - visibleW / 2, 0, CONFIG.wallWidth - visibleW);
+    if (visibleW >= level.size.width) return (level.size.width - visibleW) / 2;
+    return clamp(state.pelvisX - visibleW / 2, 0, level.size.width - visibleW);
   }
 
   // On the mat, holding the body control far to one side walks along the wall
@@ -260,7 +272,7 @@
     inp.startPelvisX = clamp(
       inp.startPelvisX + step,
       CONFIG.maxWallMargin - Math.sign(dx) * CONFIG.walkDragPx * CONFIG.bodySensitivity,
-      CONFIG.wallWidth - CONFIG.maxWallMargin - Math.sign(dx) * CONFIG.walkDragPx * CONFIG.bodySensitivity
+      level.size.width - CONFIG.maxWallMargin - Math.sign(dx) * CONFIG.walkDragPx * CONFIG.bodySensitivity
     );
     state.desiredPelvisX = inp.startPelvisX + Math.sign(dx) * CONFIG.walkDragPx * CONFIG.bodySensitivity;
   }
@@ -345,9 +357,6 @@
       return;
     }
 
-    if (state.mode === 'playing') {
-      state.elapsedTime += dt;
-    }
 
     // Compute anchored stats
     const anchoredKeys = LIMB_KEYS.filter(
@@ -358,6 +367,15 @@
     const bothFeetOnFloor = state.limbs.LF.onFloor && state.limbs.RF.onFloor;
     const anyOnHold = LIMB_KEYS.some((k) => state.limbs[k].holdId !== null);
     state.isOnFloor = bothFeetOnFloor && !anyOnHold;
+    // A climb starts when neither foot is on the floor, and ends if you settle back onto it
+    if (state.isOnFloor) {
+      state.started = false;
+    } else if (!state.started && !state.limbs.LF.onFloor && !state.limbs.RF.onFloor) {
+      state.started = true;
+      state.effort = 0;
+      state.elapsedTime = 0;
+    }
+    if (state.started && state.mode === 'playing') state.elapsedTime += dt;
 
     walkOnMat(dt);
 
@@ -475,9 +493,9 @@
     targetX = clamp(
       targetX + pullBackX,
       CONFIG.maxWallMargin,
-      CONFIG.wallWidth - CONFIG.maxWallMargin
+      level.size.width - CONFIG.maxWallMargin
     );
-    targetY = clamp(targetY + pullBackY, CONFIG.minPelvisY, TOP_HOLD.y + 0.25);
+    targetY = clamp(targetY + pullBackY, CONFIG.minPelvisY, level.size.height);
 
     // Without a hold to pull on, the hips can't rise off the mat
     if (state.isOnFloor) targetY = Math.min(targetY, 0.80);
@@ -610,7 +628,7 @@
       return;
     }
 
-    if (onWall) {
+    if (onWall && state.started) {
       const rate = evaluation.coreDrain;
       state.effortRate = rate;
       state.effort += rate * dt;
@@ -637,7 +655,7 @@
     endBadgeEl.classList.add('fall');
     endTitleEl.textContent = reason;
     endStatsEl.textContent =
-      `Height: ${Math.max(0, state.maxHeight).toFixed(1)}m / ${TOP_HOLD.y.toFixed(1)}m\n` +
+      `Height: ${Math.max(0, state.maxHeight).toFixed(1)}m\n` +
       `Effort used: ${Math.round(state.effort)}\n` +
       `Time: ${state.elapsedTime.toFixed(1)}s · Slips: ${state.slipCount}`;
     endOverlayEl.classList.remove('hidden');
@@ -652,7 +670,7 @@
 
     endBadgeEl.textContent = 'TOP!';
     endBadgeEl.classList.remove('fall');
-    endTitleEl.textContent = `${routeAt(topHold.x).name} Route Sent!`;
+    endTitleEl.textContent = 'Route Sent!';
     endStatsEl.textContent =
       `Effort used: ${Math.round(state.effort)}\n` +
       `Time: ${state.elapsedTime.toFixed(1)}s\n` +
@@ -688,7 +706,7 @@
     // Place climber's pelvis in the lower ~32% of the top viewport
     const desiredBottom = state.pelvisY - visibleH * 0.30;
     const minBottom = -0.26;
-    const maxBottom = Math.max(minBottom, TOP_HOLD.y + 0.65 - visibleH);
+    const maxBottom = Math.max(minBottom, level.size.height + 0.3 - visibleH);
     const clampedTarget = clamp(desiredBottom, minBottom, maxBottom);
     state.camBottom = lerp(state.camBottom, clampedTarget, Math.min(1, dt * 5.2));
     state.camX = lerp(state.camX, cameraTargetX(), Math.min(1, dt * 5.2));
@@ -726,6 +744,7 @@
   }
 
   function onPointerDown(e) {
+    if (editing) return; // the editor has its own gestures
     if (state.mode !== 'playing') return;
     if (state.input.pointerId !== null) return; // single active touch drag for v1
 
@@ -804,7 +823,7 @@
   function chargeArmOnlyMove(key) {
     const other = state.limbs[key === 'LH' ? 'RH' : 'LH'];
     if (!LIMB_META[key].isArm || state.limbs[key].holdId === null || other.holdId === null) return;
-    if (state.isOnFloor) return;
+    if (!state.started) return;
     const { footSupport } = evaluatePose(state.pelvisX, state.pelvisY, state.tilt, state.limbs, true);
     const cost = CONFIG.campusMoveCost * (1 - clamp(footSupport / CONFIG.footSupportForRest, 0, 1));
     if (cost < 1) return;
@@ -892,8 +911,8 @@
     const maxY = meta.isArm ? Infinity : anchor.y + CONFIG.footMaxAboveHip;
     ty = Math.min(ty, maxY);
 
-    tx = clamp(tx, 0.08, CONFIG.wallWidth - 0.08);
-    ty = clamp(ty, 0, TOP_HOLD.y + 0.35);
+    tx = clamp(tx, 0.08, level.size.width - 0.08);
+    ty = clamp(ty, 0, level.size.height);
 
     const hold = findNearestHold(tx, ty, CONFIG.holdSnapRadius);
     // Ensure hold is actually within reach of the limb
@@ -937,7 +956,7 @@
         spawnChalk(limb.x, limb.y, 11);
         triggerHaptic(16);
 
-        if (inp.hoveredHold.isTop && meta.isArm && state.mode === 'playing') {
+        if (inp.hoveredHold.type === 'finish' && meta.isArm && state.mode === 'playing') {
           triggerWin(inp.hoveredHold);
         }
       } else if (!meta.isArm && limb.y <= CONFIG.floorSnapHeight) {
@@ -963,8 +982,8 @@
   window.addEventListener('pointerup', onPointerUp);
   window.addEventListener('pointercancel', onPointerUp);
 
-  restartBtn.addEventListener('click', () => resetGame(routeAt(state.pelvisX)));
-  playAgainBtn.addEventListener('click', () => resetGame(routeAt(state.pelvisX)));
+  restartBtn.addEventListener('click', () => resetGame());
+  playAgainBtn.addEventListener('click', () => resetGame());
 
   // Position guide: the climb is paused while it is open
   const guideOverlayEl = document.getElementById('guideOverlay');
@@ -992,11 +1011,12 @@
 
     drawGymWall();
     drawCrashMat();
-    drawRouteTags();
+    drawLabels();
     drawHolds();
-    drawReachAndAimOverlay();
-    drawClimber();
-    drawPullStrainArcs();
+    if (!editing) drawReachAndAimOverlay();
+    if (editing) drawSpawn();
+    else drawClimber();
+    if (!editing) drawPullStrainArcs();
     drawParticlesAndFloaters();
 
     ctx.restore();
@@ -1026,7 +1046,7 @@
       ctx.lineTo(view.width, sy);
       ctx.stroke();
     }
-    for (let x = 0; x <= CONFIG.wallWidth; x += 1.3) {
+    for (let x = 0; x <= level.size.width; x += 1.3) {
       const sx = worldToScreenX(x);
       ctx.beginPath();
       ctx.moveTo(sx, 0);
@@ -1036,10 +1056,10 @@
 
     // T-nut grid holes across wall panels
     ctx.fillStyle = 'rgba(92, 72, 48, 0.22)';
-    for (let y = 0.25; y <= 6.2; y += 0.35) {
+    for (let y = 0.25; y <= level.size.height; y += 0.35) {
       const sy = worldToScreenY(y);
       if (sy < -8 || sy > view.wallHeightPx + 8) continue;
-      for (let x = 0.2; x <= CONFIG.wallWidth - 0.15; x += 0.35) {
+      for (let x = 0.2; x <= level.size.width - 0.15; x += 0.35) {
         const sx = worldToScreenX(x);
         ctx.beginPath();
         ctx.arc(sx, sy, 2.0, 0, Math.PI * 2);
@@ -1048,7 +1068,7 @@
     }
 
     // Subtle gym banner strip near the top above TOP hold
-    const topLineY = worldToScreenY(TOP_HOLD.y + 0.42);
+    const topLineY = worldToScreenY(level.size.height);
     if (topLineY > -40 && topLineY < view.wallHeightPx) {
       ctx.fillStyle = 'rgba(30, 41, 59, 0.08)';
       ctx.fillRect(0, 0, view.width, topLineY);
@@ -1086,26 +1106,28 @@
     ctx.fillRect(0, matY, view.width, 2.5);
   }
 
-  // Route name cards on the mat under each climb
-  function drawRouteTags() {
+  // Text cards on the mat, edited in the level editor
+  function drawLabels() {
     const y = worldToScreenY(-0.14);
     if (y > view.wallHeightPx + 20) return;
     ctx.save();
     ctx.font = '800 12px system-ui, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    for (const route of ROUTES) {
-      const x = worldToScreenX(route.x);
-      const text = `${route.name.toUpperCase()} · ${route.grade}`;
+    for (const label of level.labels) {
+      const x = worldToScreenX(label.x);
+      const text = label.text.toUpperCase();
       const w = ctx.measureText(text).width + 20;
-      ctx.fillStyle = HOLD_PALETTE[route.color || route.id].fill;
+      const fill = paletteFor(label.color).fill;
+      ctx.fillStyle = fill;
       ctx.strokeStyle = '#0f172a';
       ctx.lineWidth = 2;
       ctx.beginPath();
       ctx.roundRect(x - w / 2, y - 10, w, 20, 10);
       ctx.fill();
       ctx.stroke();
-      ctx.fillStyle = route.id === 'yellow' ? '#0f172a' : '#f8fafc';
+      const rgb = /^#/.test(fill) ? [1, 3, 5].map((i) => parseInt(fill.slice(i, i + 2), 16)) : [0, 0, 0];
+      ctx.fillStyle = rgb[0] * 0.3 + rgb[1] * 0.6 + rgb[2] * 0.1 > 140 ? '#0f172a' : '#f8fafc';
       ctx.fillText(text, x, y + 0.5);
     }
     ctx.restore();
@@ -1128,18 +1150,18 @@
   function drawHolds() {
     const hovered = state.input.mode === 'aiming' ? state.input.hoveredHold : null;
 
-    for (const h of ROUTE_HOLDS) {
+    for (const h of HOLDS) {
       const sx = worldToScreenX(h.x);
       const sy = worldToScreenY(h.y);
       const rPx = h.r * view.scale;
       if (sy < -rPx * 3 || sy > view.wallHeightPx + rPx * 3) continue;
 
-      const pal = HOLD_PALETTE[h.color] || HOLD_PALETTE.teal;
+      const pal = paletteFor(h.color);
       const isHovered = hovered && hovered.id === h.id;
       const isHeld = LIMB_KEYS.some((k) => state.limbs[k].holdId === h.id);
 
       // TOP tape V marker behind hold
-      if (h.isTop) {
+      if (h.type === 'finish') {
         ctx.save();
         ctx.strokeStyle = '#f43f5e';
         ctx.lineWidth = 4;
@@ -1152,7 +1174,7 @@
         ctx.fillStyle = '#be123c';
         ctx.font = '800 10px system-ui, sans-serif';
         ctx.textAlign = 'center';
-        ctx.fillText('TOP', sx, sy - rPx * 1.55);
+        ctx.fillText('FINISH', sx, sy - rPx * 1.55);
         ctx.restore();
       }
 
@@ -1727,7 +1749,7 @@
     effortMeterEl.classList.toggle('straining', state.effortRate > 2.2);
 
     const h = Math.max(0, state.maxHeight);
-    heightPillEl.textContent = `${routeAt(state.pelvisX).name} ${h.toFixed(1)}m`;
+    heightPillEl.textContent = `${h.toFixed(1)}m`;
   }
 
   function frame(ts) {
@@ -1735,12 +1757,58 @@
     const dt = Math.min(0.05, Math.max(0.001, (ts - lastTime) / 1000));
     lastTime = ts;
 
-    if (!guideIsOpen()) updatePhysicsAndEnergy(dt);
+    if (!editing && !guideIsOpen()) updatePhysicsAndEnergy(dt);
     render();
     updateHUD();
 
     requestAnimationFrame(frame);
   }
+
+  // Where the climber starts, shown while editing
+  function drawSpawn() {
+    const x = worldToScreenX(level.spawn.x);
+    const y = worldToScreenY(0);
+    ctx.save();
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 2;
+    ctx.fillStyle = '#f43f5e';
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(x, y - 34);
+    ctx.lineTo(x + 40, y - 27);
+    ctx.lineTo(x, y - 20);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // What the level editor (editor.js) may do
+  window.ChalkGame = {
+    get level() { return level; },
+    canvas,
+    paletteFor,
+    setLevel(next) {
+      level = next;
+      applyLevel();
+    },
+    setEditing(on) {
+      editing = on;
+      resetGame();
+      hintBannerEl.classList.add('hidden');
+    },
+    // Screen point (canvas px) to wall metres; null below the wall view
+    toWorld(px, py) {
+      if (py > view.wallHeightPx) return null;
+      return { x: state.camX + px / view.scale, y: state.camBottom + (view.wallHeightPx - py) / view.scale };
+    },
+    pan(dxPx, dyPx) {
+      const w = view.width / view.scale;
+      const h = view.wallHeightPx / view.scale;
+      const free = (v, size, visible) => clamp(v, -0.5, Math.max(-0.5, size + 0.5 - visible));
+      state.camX = free(state.camX - dxPx / view.scale, level.size.width, w);
+      state.camBottom = free(state.camBottom + dyPx / view.scale, level.size.height, h);
+    },
+  };
 
   // Boot
   window.addEventListener('resize', resize);

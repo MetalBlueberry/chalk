@@ -7,7 +7,6 @@
 
   const CONFIG = {
     charHeight: 1.75,
-    wallWidth: 7.8,
     viewportHeights: 2.5,
     topSplitRatio: 0.57,
 
@@ -79,93 +78,11 @@
     blue:   { fill: '#3b82f6', dark: '#1d4ed8', rim: '#93c5fd' },
     coral:  { fill: '#f43f5e', dark: '#be123c', rim: '#fda4af' },
     red:    { fill: '#dc2626', dark: '#7f1d1d', rim: '#fca5a5' },
+    green:  { fill: '#22c55e', dark: '#15803d', rim: '#86efac' },
+    purple: { fill: '#a855f7', dark: '#6b21a8', rim: '#d8b4fe' },
+    white:  { fill: '#f1f5f9', dark: '#64748b', rim: '#ffffff' },
+    black:  { fill: '#334155', dark: '#0f172a', rim: '#94a3b8' },
   };
-
-  // Three graded routes side by side, one hold colour each, like a real gym.
-  // Columns are far enough apart that you can't comfortably mix holds between routes.
-  const ROUTES = [
-    {
-      id: 'yellow', name: 'Yellow', grade: 'Easy', x: 1.30,
-      holds: [
-        { id: 'h1',   x: 1.00, y: 0.30, r: 0.095, shape: 0, color: 'yellow', type: 'standard', isTop: false },
-        { id: 'h2',   x: 1.60, y: 0.38, r: 0.095, shape: 1, color: 'yellow', type: 'standard', isTop: false },
-        { id: 'h2b',  x: 1.30, y: 0.66, r: 0.098, shape: 2, color: 'yellow', type: 'standard', isTop: false },
-        { id: 'h2c',  x: 0.88, y: 0.88, r: 0.100, shape: 1, color: 'yellow', type: 'standard', isTop: false },
-        { id: 'h2d',  x: 1.72, y: 0.94, r: 0.100, shape: 0, color: 'yellow', type: 'standard', isTop: false },
-        { id: 'h5',   x: 1.26, y: 1.12, r: 0.105, shape: 1, color: 'yellow', type: 'standard', isTop: false },
-        { id: 'h5b',  x: 1.02, y: 1.30, r: 0.098, shape: 0, color: 'yellow', type: 'standard', isTop: false },
-        { id: 'h5c',  x: 1.56, y: 1.32, r: 0.098, shape: 2, color: 'yellow', type: 'standard', isTop: false },
-        { id: 'h3',   x: 0.94, y: 1.58, r: 0.115, shape: 2, color: 'yellow', type: 'standard', isTop: false },
-        { id: 'h4',   x: 1.62, y: 1.62, r: 0.115, shape: 0, color: 'yellow', type: 'standard', isTop: false },
-        { id: 'h4b',  x: 1.30, y: 1.78, r: 0.105, shape: 1, color: 'yellow', type: 'standard', isTop: false },
-        { id: 'h6a',  x: 1.82, y: 1.98, r: 0.100, shape: 2, color: 'yellow', type: 'standard', isTop: false },
-        { id: 'h6',   x: 0.92, y: 2.08, r: 0.112, shape: 0, color: 'yellow', type: 'standard', isTop: false },
-        { id: 'h7',   x: 1.52, y: 2.22, r: 0.115, shape: 2, color: 'yellow', type: 'standard', isTop: false },
-        { id: 'h7b',  x: 1.22, y: 2.38, r: 0.102, shape: 0, color: 'yellow', type: 'standard', isTop: false },
-        { id: 'h7c',  x: 0.84, y: 2.52, r: 0.100, shape: 1, color: 'yellow', type: 'standard', isTop: false },
-        { id: 'h8',   x: 1.28, y: 2.70, r: 0.120, shape: 1, color: 'yellow', type: 'standard', isTop: false },
-        { id: 'h8b',  x: 1.64, y: 2.68, r: 0.102, shape: 2, color: 'yellow', type: 'standard', isTop: false },
-        { id: 'h9',   x: 1.80, y: 3.00, r: 0.110, shape: 0, color: 'yellow', type: 'standard', isTop: false },
-        { id: 'h10',  x: 0.96, y: 3.02, r: 0.112, shape: 2, color: 'yellow', type: 'standard', isTop: false },
-        { id: 'h11',  x: 1.32, y: 3.22, r: 0.104, shape: 1, color: 'yellow', type: 'standard', isTop: false },
-        { id: 'h11b', x: 1.62, y: 3.30, r: 0.098, shape: 0, color: 'yellow', type: 'standard', isTop: false },
-        { id: 'h11c', x: 0.98, y: 3.40, r: 0.098, shape: 1, color: 'yellow', type: 'standard', isTop: false },
-        { id: 'h12',  x: 1.56, y: 3.60, r: 0.112, shape: 0, color: 'yellow', type: 'standard', isTop: false },
-        { id: 'h13',  x: 1.00, y: 3.70, r: 0.112, shape: 2, color: 'yellow', type: 'standard', isTop: false },
-        { id: 'h13b', x: 1.30, y: 3.84, r: 0.102, shape: 1, color: 'yellow', type: 'standard', isTop: false },
-        { id: 'h14',  x: 1.64, y: 4.04, r: 0.110, shape: 1, color: 'yellow', type: 'standard', isTop: false },
-        { id: 'h15',  x: 1.06, y: 4.16, r: 0.112, shape: 0, color: 'yellow', type: 'standard', isTop: false },
-        { id: 'h15b', x: 1.36, y: 4.34, r: 0.105, shape: 2, color: 'yellow', type: 'standard', isTop: false },
-        { id: 'hTop', x: 1.34, y: 4.66, r: 0.135, shape: 2, color: 'yellow', type: 'standard', isTop: true },
-      ],
-    },
-    {
-      // Fewer holds, longer moves (~0.4m steps)
-      id: 'blue', name: 'Blue', grade: 'Medium', x: 3.90,
-      holds: routeHolds('b', 'blue', 0.095, 3.90, [
-        [-0.25, 0.32], [0.28, 0.42],
-        [-0.05, 0.95],
-        [-0.28, 1.55], [0.30, 1.72],
-        [0.10, 2.15],
-        [-0.30, 2.45],
-        [0.28, 2.78],
-        [-0.08, 3.20],
-        [0.32, 3.55],
-        [-0.28, 3.85],
-        [0.12, 4.25],
-        [0.00, 4.66],
-      ]),
-    },
-    {
-      // Sparse and zig-zagging: wide reaches, cut-loose feet and barn-door swings
-      id: 'red', name: 'Red', grade: 'Hard', x: 6.50,
-      holds: routeHolds('r', 'red', 0.082, 6.50, [
-        [-0.20, 0.35], [0.30, 0.45],
-        [-0.35, 1.55], [0.35, 1.80],
-        [-0.55, 2.45],
-        [0.10, 2.90],
-        [0.60, 3.35],
-        [-0.05, 3.85],
-        [-0.55, 4.20],
-        [0.05, 4.66],
-      ]),
-    },
-  ];
-
-  function routeHolds(prefix, color, r, centerX, points) {
-    return points.map(([dx, y], i) => ({
-      id: `${prefix}${i + 1}`,
-      x: Math.round((centerX + dx) * 100) / 100,
-      y,
-      r: i === points.length - 1 ? 0.135 : r,
-      shape: i % 3,
-      color,
-      type: 'standard',
-      isTop: i === points.length - 1,
-    }));
-  }
-
-  const ROUTE_HOLDS = ROUTES.flatMap((route) => route.holds);
 
   const LIMB_KEYS = ['LH', 'RH', 'LF', 'RF'];
   const LIMB_META = {
@@ -916,8 +833,6 @@
   global.ChalkPhysics = {
     CONFIG,
     HOLD_PALETTE,
-    ROUTES,
-    ROUTE_HOLDS,
     LIMB_KEYS,
     LIMB_META,
     clamp,

@@ -25,6 +25,7 @@
 
         <div class="hud-right">
           <div class="height-pill" id="heightPill">0.0m</div>
+          <button type="button" class="icon-btn" id="editBtn" aria-label="Edit the wall" title="Edit the wall">✎</button>
           <button type="button" class="icon-btn" id="guideBtn" aria-label="Position guide" title="Position guide">?</button>
           <button
             type="button"
@@ -40,7 +41,39 @@
 
       <!-- Subtle first-touch hint -->
       <div class="hint-banner" id="hintBanner">
-        Drag <strong>+</strong> sideways to pick a route · Drag a limb to <strong>+</strong> to climb
+        Drag <strong>+</strong> sideways to walk · Drag a limb to <strong>+</strong> to climb
+      </div>
+
+      <!-- Wall editor: covers the control pad while editing -->
+      <div class="editor hidden" id="editorPanel">
+        <p class="editor-help">Tap the wall to add a block, tap a block to remove it. Drag to scroll.</p>
+        <div class="editor-row">
+          <button type="button" data-tool="hold" data-shape="0">Jug</button>
+          <button type="button" data-tool="hold" data-shape="1">Blob</button>
+          <button type="button" data-tool="hold" data-shape="2">Wide</button>
+          <button type="button" id="finishToggle">Finish</button>
+        </div>
+        <div class="editor-row" id="editorColors">
+          <input type="color" id="customColor" value="#ff66cc" aria-label="Custom colour" />
+        </div>
+        <div class="editor-row">
+          <button type="button" data-tool="label">Label</button>
+          <button type="button" data-tool="start">Start spot</button>
+          <button type="button" id="sizeBtn">Board size</button>
+        </div>
+        <div class="editor-row">
+          <button type="button" id="textBtn">Layout text</button>
+          <button type="button" id="resetLevelBtn">Restore original</button>
+          <button type="button" class="editor-done" id="editDoneBtn">Climb</button>
+        </div>
+        <div class="editor-text hidden" id="layoutBox">
+          <textarea id="layoutText" spellcheck="false" aria-label="Layout as JSON"></textarea>
+          <div class="editor-row">
+            <button type="button" id="layoutCopyBtn">Copy</button>
+            <button type="button" id="layoutLoadBtn">Load this text</button>
+            <button type="button" id="layoutCloseBtn">Close</button>
+          </div>
+        </div>
       </div>
 
       <!-- Position guide (pauses the climb) -->
@@ -68,7 +101,9 @@
   </main>
 
   <script src="physics.js"></script>
+  <script src="level.js"></script>
   <script src="guide.js"></script>
   <script src="game.js"></script>
+  <script src="editor.js"></script>
 </body>
 </html>
