@@ -199,14 +199,14 @@
       for (const h of HOLDS) {
         const reach = dist(a.x, a.y, h.x, h.y);
         const usable = reach <= meta.fullReach && reach >= minLimbDist(meta.isArm) &&
-          (meta.isArm || h.y <= py + CONFIG.footMaxAboveHip) && !taken.has(`${meta.isArm}${h.id}`);
+          (meta.isArm || h.y <= py + CONFIG.footMaxAboveHip) && !taken.has(h.id);
         if (usable && (!best || dist(wx, wy, h.x, h.y) < dist(wx, wy, best.x, best.y))) best = h;
       }
       limb.onFloor = false;
       limb.holdId = best ? best.id : null;
       limb.x = best ? best.x : wx;
       limb.y = best ? best.y : (meta.isArm ? a.y - 0.45 : a.y - 0.7);
-      if (best) taken.add(`${meta.isArm}${best.id}`);
+      if (best) taken.add(best.id);
     }
     updateIK();
   }
@@ -223,9 +223,9 @@
       const hold = findNearestHold(limb.x, limb.y, CONFIG.holdSnapRadius);
       limb.holdId = null;
       limb.pullStrain = 0;
-      if (hold && !taken.has(`${meta.isArm}${hold.id}`) &&
+      if (hold && !taken.has(hold.id) &&
           dist(anchors[k].x, anchors[k].y, hold.x, hold.y) <= meta.fullReach * 1.08) {
-        taken.add(`${meta.isArm}${hold.id}`);
+        taken.add(hold.id);
         limb.holdId = hold.id;
         limb.x = hold.x;
         limb.y = hold.y;
@@ -238,6 +238,7 @@
 
   function restart() {
     if (test) placeClimber(test.x, test.y);
+    else if (state.mode === 'fallen') resetGame(state.fallX); // back on the mat right below the fall
     else resetGame();
   }
 
@@ -716,6 +717,7 @@
 
   function triggerFall(reason) {
     state.mode = 'fallen';
+    state.fallX = state.pelvisX;
     state.pelvisVelY = 0;
     for (const k of LIMB_KEYS) {
       state.limbs[k].holdId = null;
@@ -927,11 +929,9 @@
     inp.aimMoved = true;
   }
 
-  // A hold has room for one hand and one foot. Returns the other hand (or foot) already on it, if any.
+  // A hold has room for one limb. Returns the other hand or foot already on it, if any.
   function occupantOf(holdId, key) {
-    const other = LIMB_KEYS.find(
-      (k) => k !== key && LIMB_META[k].isArm === LIMB_META[key].isArm && state.limbs[k].holdId === holdId
-    );
+    const other = LIMB_KEYS.find((k) => k !== key && state.limbs[k].holdId === holdId);
     return other ? state.limbs[other] : null;
   }
 

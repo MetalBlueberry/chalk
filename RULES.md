@@ -41,7 +41,7 @@ The **?** guide animates these (`SEQUENCES` in `guide.js`): step one foot up and
 | C2 | Releasing the body control plants a dangling foot that is very close to a reachable hold or the mat. |
 | C3 | On the mat, dragging the body far sideways walks along the wall. |
 | C4 | Pulling the body up peels the first foot off easily. The last foot holds and stops you at the top of your reach; it only comes off with a much harder, deliberate pull (a pull-up). |
-| C5 | Two hands, or two feet, never share a hold: moving one onto the other swaps them, and the one that was there comes off. A hand and a foot can share. |
+| C5 | A hold takes one limb. Grabbing one that is in use, with a hand or a foot, releases whatever was there. |
 
 ## Routes
 
@@ -52,7 +52,7 @@ The **?** guide animates these (`SEQUENCES` in `guide.js`): step one foot up and
 
 ## Ideas and open questions
 
-- Big and small holds: let both hands or both feet join only on a hold that is big enough (`occupantOf` in `game.js`).
+- Big and small holds: let two limbs share only a hold that is big enough (`occupantOf` in `game.js`).
 
 - Flag: the free leg should work as a counterweight. Today only the hips count as the centre of mass, so P18 is rated like any long arm over a bent leg (Tiring), though it was first proposed as Easy.
 
