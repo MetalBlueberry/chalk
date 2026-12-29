@@ -1,7 +1,7 @@
 /* Chalk — the wall layout. A level is plain JSON (metres); edits made in the game are saved in this browser.
  *   size:   the board            spawn: where you stand on the floor
  *   holds:  x, y, color (palette name or #rrggbb), shape (variant), type "finish" to end a climb,
- *           kind "sloper" / "edge" / "chip" (none = jug), big (takes two limbs), dir (edge, degrees)
+ *           kind "sloper" / "edge" / "chip" (none = jug), big (takes two limbs), dir (edge, degrees), both (edge loads either way)
  *   labels: text on the mat
  */
 (function (global) {
@@ -124,6 +124,7 @@
       if (['sloper', 'edge', 'chip'].includes(h.kind)) hold.kind = h.kind;
       if (h.big && hold.kind !== 'chip') hold.big = true;
       if (hold.kind === 'edge' && num(h.dir, 0, 359)) hold.dir = h.dir;
+      if (hold.kind === 'edge' && h.both) hold.both = true;
       if (h.type === 'finish') hold.type = 'finish';
       return hold;
     });

@@ -576,7 +576,9 @@
       if (grip.kind === 'sloper' && isArm) {
         after = before * CONFIG.sloperGrip + CONFIG.sloperExtra;
       } else if (grip.kind === 'edge') {
-        const wrong = edgeMisload(grip.dir || 0, limbs[k], body.anchors[k], isArm);
+        const misload = (dir) => edgeMisload(dir, limbs[k], body.anchors[k], isArm);
+        let wrong = misload(grip.dir || 0);
+        if (grip.both) wrong = Math.min(wrong, misload((grip.dir || 0) + 180));
         result.offAngle[k] = wrong;
         // A foot that carries nothing does not care how it sits
         const loaded = isArm ? 1 : clamp(footSupport * (footShares[k] || 0) / 0.15, 0, 1);

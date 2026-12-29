@@ -53,10 +53,12 @@
 
       <!-- Wall editor: covers the control pad while editing -->
       <div class="editor hidden" id="editorPanel">
-        <p class="editor-help">Tap the wall to add a block. Drag a block to move it, tap it to select. Drag the wall to scroll.</p>
+        <p class="editor-help">Tap the wall to add a block. Drag a block to move it, tap it to select. Drag the wall to scroll. Select an edge to turn it by its handle.</p>
         <div class="editor-row">
           <button type="button" data-tool="hold">Blocks</button>
           <button type="button" id="finishToggle">Finish</button>
+          <button type="button" id="bothBtn">2-way</button>
+          <button type="button" id="turnBtn">Turn ↻</button>
         </div>
         <div class="editor-row" id="editorKinds">
           <button type="button" data-kind="jug">Jug</button>
@@ -64,7 +66,6 @@
           <button type="button" data-kind="edge">Edge</button>
           <button type="button" data-kind="chip">Foot</button>
           <button type="button" id="bigToggle">Big</button>
-          <button type="button" id="turnBtn">Turn ↻</button>
         </div>
         <div class="editor-row" id="editorColors">
           <label class="custom-color">Custom <input type="color" id="customColor" value="#ff66cc" /></label>

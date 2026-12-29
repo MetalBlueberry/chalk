@@ -1327,6 +1327,25 @@
       ctx.save();
       drawHold(ctx, sx, sy, rPx, h);
 
+      // A selected edge shows which way it loads; drag a handle to turn it
+      if (editing && selected >= 0 && h.id === `b${selected}` && h.kind === 'edge') {
+        for (const p of window.ChalkHolds.handles(h)) {
+          const hx = worldToScreenX(p.x);
+          const hy = worldToScreenY(p.y);
+          ctx.strokeStyle = '#0f172a';
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.moveTo(lerp(sx, hx, 0.65), lerp(sy, hy, 0.65)); // leaves the hold itself visible
+          ctx.lineTo(hx, hy);
+          ctx.stroke();
+          ctx.fillStyle = '#5eead4';
+          ctx.beginPath();
+          ctx.arc(hx, hy, 12, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        }
+      }
+
       // Grab-ready highlight ring when aiming a limb over this hold
       if (editing && selected >= 0 && h.id === `b${selected}`) {
         ctx.strokeStyle = '#0f172a';

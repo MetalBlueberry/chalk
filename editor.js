@@ -8,7 +8,7 @@
   const panel = $('editorPanel');
 
   const COLORS = ['yellow', 'blue', 'red', 'green', 'purple', 'orange', 'teal', 'coral', 'white', 'black'];
-  const pick = { tool: 'hold', color: 'yellow', finish: false, kind: 'jug', big: false, dir: 0 };
+  const pick = { tool: 'hold', color: 'yellow', finish: false, kind: 'jug', big: false, both: false, dir: 0 };
   const H = global.ChalkHolds;
   let selected = -1;
   let open = false;
@@ -32,6 +32,7 @@
       pick.kind = h.kind || 'jug';
       pick.big = Boolean(h.big);
       pick.dir = h.dir || 0;
+      pick.both = Boolean(h.both);
     } else {
       pick.finish = false;
     }
@@ -43,6 +44,9 @@
     $('finishToggle').classList.toggle('on', pick.finish);
     $('bigToggle').classList.toggle('on', pick.big);
     $('turnBtn').disabled = pick.kind !== 'edge';
+    $('bothBtn').disabled = pick.kind !== 'edge';
+    $('bothBtn').classList.toggle('on', pick.kind === 'edge' && pick.both);
+    drawIcons();
     for (const b of panel.querySelectorAll('[data-kind]')) b.classList.toggle('on', b.dataset.kind === pick.kind);
     $('deleteBtn').disabled = selected < 0;
     for (const b of panel.querySelectorAll('[data-color]')) b.classList.toggle('on', b.dataset.color === pick.color);
@@ -78,9 +82,11 @@
     delete hold.kind;
     delete hold.big;
     delete hold.dir;
+    delete hold.both;
     if (pick.kind !== 'jug') hold.kind = pick.kind;
     if (pick.big) hold.big = true;
     if (pick.kind === 'edge' && pick.dir) hold.dir = pick.dir;
+    if (pick.kind === 'edge' && pick.both) hold.both = true;
   }
 
   for (const b of panel.querySelectorAll('[data-kind]')) {
@@ -104,10 +110,36 @@
     refresh();
   });
   $('turnBtn').addEventListener('click', () => {
-    pick.dir = (pick.dir + 45) % 360;
+    pick.dir = (pick.dir + 15) % 360;
     changeSelected(dress);
     refresh();
   });
+
+  $('bothBtn').addEventListener('click', () => {
+    pick.both = !pick.both;
+    changeSelected(dress);
+    refresh();
+  });
+
+  // A little picture of each kind on its button, in the colour you are placing
+  const icons = [...panel.querySelectorAll('[data-kind], #bigToggle')].map((button) => {
+    const icon = document.createElement('canvas');
+    icon.className = 'kind-icon';
+    button.prepend(icon);
+    return { icon, kind: button.dataset.kind };
+  });
+  function drawIcons() {
+    const dpr = Math.min(global.devicePixelRatio || 1, 2);
+    for (const { icon, kind } of icons) {
+      icon.width = 34 * dpr;
+      icon.height = 24 * dpr;
+      const ctx = icon.getContext('2d');
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      const hold = kind ? { kind: kind === 'jug' ? undefined : kind } : { big: true };
+      const r = kind === 'chip' ? 4.5 : kind ? 8 : 11;
+      H.drawHold(ctx, 17, kind === 'edge' ? 10 : 12, r, { ...hold, color: pick.color, shape: 0 });
+    }
+  }
 
   for (const color of COLORS) {
     const b = document.createElement('button');
@@ -191,11 +223,34 @@
     const p = local(e);
     const world = game.toWorld(p.x, p.y);
     drag = { id: e.pointerId, start: p, last: p, moved: false, world, block: world ? blockAt(world.x, world.y) : -1 };
+    // With an edge selected, a drag on its handle, or on empty wall around it, turns it
+    const held = game.level.holds[selected];
+    if (world && held && held.kind === 'edge') {
+      const gap = (o) => Math.hypot(o.x - world.x, o.y - world.y);
+      const handle = H.handles(held).sort((a, b) => gap(a) - gap(b))[0];
+      const onHandle = gap(handle) < 0.26 && gap(handle) < gap(held);
+      if (onHandle || (drag.block < 0 && gap(held) < 0.6)) {
+        Object.assign(drag, { turn: handle.turn, block: selected, level: copy() });
+      }
+    }
     canvas.setPointerCapture?.(e.pointerId);
   });
+  // Point the dragged handle at the finger, in steps of 5 degrees
+  function turnTo(p) {
+    const world = game.toWorld(p.x, p.y);
+    if (!world) return;
+    const hold = drag.level.holds[drag.block];
+    const angle = Math.atan2(world.x - hold.x, hold.y - world.y) * 180 / Math.PI - drag.turn;
+    pick.dir = ((Math.round(angle / 5) * 5) % 360 + 360) % 360;
+    dress(hold);
+    game.setLevel(drag.level);
+    drag.moved = true;
+  }
+
   canvas.addEventListener('pointermove', (e) => {
     if (!drag || e.pointerId !== drag.id) return;
     const p = local(e);
+    if (drag.turn !== undefined) return turnTo(p);
     if (!drag.moved && Math.hypot(p.x - drag.start.x, p.y - drag.start.y) > 8) {
       drag.moved = true;
       if (drag.block >= 0) {

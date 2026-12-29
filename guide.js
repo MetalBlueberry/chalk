@@ -304,7 +304,7 @@
   const HOLD_GUIDE = [
     { title: 'Jug', tip: 'Easy from any direction. Has a bolt in the middle.', hold: {} },
     { title: 'Sloper', tip: 'Smooth and round. Your hand works much harder; feet stand on it as usual.', hold: { kind: 'sloper' } },
-    { title: 'Edge', tip: 'Flat, with a bright lip and an arrow. Load it the way the arrow points: hang below it, or stand right on top. Any other angle turns red fast, hands and feet.', hold: { kind: 'edge' }, turns: [0, 90, 180, 270] },
+    { title: 'Edge', tip: 'A ledge with a shadowed slot along one side. Pull or stand into the slot: hang below a slot on top, or stand right over it. Any other angle turns red fast, hands and feet. Some have a slot on both sides and work either way.', hold: { kind: 'edge' }, variants: [0, 45, 90, 180].map((dir, shape) => ({ kind: 'edge', shape, dir })).concat({ kind: 'edge', shape: 0, both: true }) },
     { title: 'Foot chip', tip: 'Tiny. Only feet can use it.', hold: { kind: 'chip' } },
     { title: 'Big', tip: 'Any of jug, sloper or edge can be big: two limbs fit, so you can match hands or share with a foot.', hold: { big: true }, variants: [{ big: true }, { big: true, kind: 'sloper' }, { big: true, kind: 'edge' }] },
   ];

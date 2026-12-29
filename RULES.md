@@ -60,7 +60,7 @@ A harder hold pushes the limb towards red, which also costs effort, tires it and
 |---|---|---|
 | G1 | **Jug:** easy from any direction. | |
 | G2 | **Sloper:** a hand works harder from any angle. Feet stand on it like a jug. | `sloperGrip`, `sloperExtra` |
-| G3 | **Edge:** loads one way only. A hand pulls from the hold towards its shoulder, a foot pushes from the hip into it. Inside the good angle it is a jug; further off, redder. Feet get a wider angle. A foot carrying no weight doesn't care. | `edgeHandCone`, `edgeFootCone`, `edgeFalloff`, `edgePenalty` |
+| G3 | **Edge:** loads one way (or both opposite ways), turned to any angle. A hand pulls from the hold towards its shoulder, a foot pushes from the hip into it. Inside the good angle it is a jug; further off, redder. Feet get a wider angle. A foot carrying no weight doesn't care. | `edgeHandCone`, `edgeFootCone`, `edgeFalloff`, `edgePenalty` |
 | G4 | **Foot chip:** feet only, drawn tiny. | |
 | G5 | **Big** (jug, sloper or edge): takes two limbs. Every other hold takes one (C5). | |
 
