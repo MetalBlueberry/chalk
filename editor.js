@@ -72,7 +72,7 @@
 
   function chooseColor(color) {
     pick.color = color;
-    pick.tool = 'hold';
+    if (pick.tool !== 'label') pick.tool = 'hold';
     changeSelected((h) => { h.color = color; });
     refresh();
   }
@@ -188,28 +188,43 @@
   // A tap on empty wall at (x, y) does whatever the selected tool does
   function tap(x, y) {
     const level = copy();
-    const { width, height } = level.size;
-    if (x < 0 || x > width) return;
     const px = round(x);
 
     if (pick.tool === 'start') {
       level.spawn.x = px;
     } else if (pick.tool === 'label') {
-      const i = level.labels.findIndex((l) => Math.abs(l.x - x) < 0.45);
-      const text = global.prompt('Label text (leave empty to remove)', i >= 0 ? level.labels[i].text : '');
-      if (text === null) return;
-      const at = i >= 0 ? level.labels[i].x : px;
-      if (i >= 0) level.labels.splice(i, 1);
-      if (text.trim()) level.labels.push({ x: at, text: text.trim().slice(0, 40), color: pick.color });
+      const text = global.prompt('Label text', '');
+      if (!text || !text.trim()) return;
+      level.labels.push({ x: px, y: round(Math.max(-0.2, y)), text: text.trim().slice(0, 60), color: pick.color });
     } else {
       // With a block selected, tapping elsewhere only lets go of it
       if (selected >= 0) return select(-1);
-      if (y < 0.1 || y > height) return;
+      if (y < 0.1) return;
       const hold = { x: px, y: round(y), color: pick.color, shape: H.randomShape(pick.kind) };
       dress(hold);
       if (pick.finish) hold.type = 'finish';
       level.holds.push(hold);
       keepOneFinish(level, hold);
+    }
+    commit(level);
+  }
+
+  // Labels are cards about 20px tall and as wide as their text
+  function labelAt(x, y) {
+    return game.level.labels.findIndex((l) =>
+      Math.abs(l.y - y) < 0.16 && Math.abs(l.x - x) < 0.15 + l.text.length * 0.04);
+  }
+
+  function editLabel(index) {
+    const level = copy();
+    const label = level.labels[index];
+    const text = global.prompt('Label text (leave empty to remove)', label.text);
+    if (text === null) return;
+    if (text.trim()) {
+      label.text = text.trim().slice(0, 60);
+      if (pick.tool === 'label') label.color = pick.color;
+    } else {
+      level.labels.splice(index, 1);
     }
     commit(level);
   }
@@ -223,13 +238,14 @@
     const p = local(e);
     const world = game.toWorld(p.x, p.y);
     drag = { id: e.pointerId, start: p, last: p, moved: false, world, block: world ? blockAt(world.x, world.y) : -1 };
+    drag.label = world && drag.block < 0 ? labelAt(world.x, world.y) : -1;
     // With an edge selected, a drag on its handle, or on empty wall around it, turns it
     const held = game.level.holds[selected];
     if (world && held && held.kind === 'edge') {
       const gap = (o) => Math.hypot(o.x - world.x, o.y - world.y);
       const handle = H.handles(held).sort((a, b) => gap(a) - gap(b))[0];
       const onHandle = gap(handle) < 0.26 && gap(handle) < gap(held);
-      if (onHandle || (drag.block < 0 && gap(held) < 0.6)) {
+      if (onHandle || (drag.block < 0 && drag.label < 0 && gap(held) < 0.6)) {
         Object.assign(drag, { turn: handle.turn, block: selected, level: copy() });
       }
     }
@@ -260,16 +276,20 @@
         drag.offset = { x: h.x - drag.world.x, y: h.y - drag.world.y };
         drag.level = copy();
       }
+      if (drag.block < 0 && drag.label >= 0) {
+        const l = game.level.labels[drag.label];
+        drag.offset = { x: l.x - drag.world.x, y: l.y - drag.world.y };
+        drag.level = copy();
+      }
     }
     if (drag.moved) {
       const world = game.toWorld(p.x, p.y);
-      if (drag.block < 0) {
+      if (drag.block < 0 && drag.label < 0) {
         game.pan(p.x - drag.last.x, p.y - drag.last.y);
       } else if (world) {
-        const { width, height } = drag.level.size;
-        const h = drag.level.holds[drag.block];
-        h.x = round(Math.min(width, Math.max(0, world.x + drag.offset.x)));
-        h.y = round(Math.min(height, Math.max(0.1, world.y + drag.offset.y)));
+        const item = drag.block >= 0 ? drag.level.holds[drag.block] : drag.level.labels[drag.label];
+        item.x = round(world.x + drag.offset.x);
+        item.y = round(Math.max(drag.block >= 0 ? 0.1 : -0.2, world.y + drag.offset.y));
         game.setLevel(drag.level);
       }
     }
@@ -277,7 +297,7 @@
   });
   const end = (e) => {
     if (!drag || e.pointerId !== drag.id) return;
-    const { moved, block, world } = drag;
+    const { moved, block, label, world } = drag;
     const level = drag.level;
     drag = null;
     if (moved) {
@@ -286,6 +306,7 @@
     }
     if (e.type !== 'pointerup' || !world) return;
     if (block >= 0 && pick.tool === 'hold') select(block);
+    else if (label >= 0 && block < 0) editLabel(label);
     else tap(world.x, world.y);
   };
   canvas.addEventListener('pointerup', end);
@@ -320,27 +341,6 @@
   $('testBtn').addEventListener('click', startTest);
   $('realToggle').addEventListener('change', (e) => game.setReal(e.target.checked));
 
-  $('sizeBtn').addEventListener('click', () => {
-    const { width, height } = game.level.size;
-    const answer = global.prompt('Board size in metres: width x height', `${width} x ${height}`);
-    if (answer === null) return;
-    const [w, h] = answer.split(/x/i).map(Number);
-    const level = L.parse(L.stringify(game.level));
-    level.size = { width: w, height: h };
-    // Keep what still fits on the smaller board
-    level.holds = level.holds.filter((o) => o.x <= w && o.y <= h);
-    level.labels = level.labels.filter((o) => o.x <= w);
-    level.spawn.x = Math.min(level.spawn.x, w);
-    const lost = game.level.holds.length - level.holds.length;
-    try {
-      const checked = L.parse(L.stringify(level));
-      if (lost && !global.confirm(`${lost} blocks fall outside that size and will be removed. Continue?`)) return;
-      commit(checked);
-      select(-1);
-    } catch (e) {
-      global.alert(e.message);
-    }
-  });
 
   // Layout as text, for keeping or sharing
   $('textBtn').addEventListener('click', () => {

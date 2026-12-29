@@ -34,6 +34,7 @@
   // The wall layout (see level.js). The editor changes `level` and calls applyLevel().
   let level = window.ChalkLevel.load();
   let HOLDS = [];
+  let bounds = null;  // edges of the board, from what is on it
   let editing = false;
   let selected = -1;  // block picked in the editor
   let test = null;    // test mode: { x, y, real } where the climber was dropped
@@ -41,6 +42,7 @@
 
   function applyLevel() {
     HOLDS = level.holds.map((h, i) => ({ ...h, id: `b${i}`, r: radiusOf(h) }));
+    bounds = window.ChalkLevel.bounds(level);
   }
   applyLevel();
 
@@ -167,8 +169,8 @@
 
   // Test mode: hang the climber with the hips at (x, y), grabbing whatever is in comfortable reach
   function placeClimber(x, y) {
-    const px = clamp(x, CONFIG.maxWallMargin, level.size.width - CONFIG.maxWallMargin);
-    const py = clamp(y, CONFIG.minPelvisY, level.size.height);
+    const px = clamp(x, bounds.left + CONFIG.maxWallMargin, bounds.right - CONFIG.maxWallMargin);
+    const py = clamp(y, CONFIG.minPelvisY, bounds.top);
     test.x = px;
     test.y = py;
     endOverlayEl.classList.add('hidden');
@@ -333,7 +335,7 @@
     // Top viewport displays ~2.5x character height vertically
     const worldVisibleH = CONFIG.charHeight * CONFIG.viewportHeights;
     view.scale = view.wallHeightPx / worldVisibleH;
-    if (state) state.camX = cameraTargetX();
+    if (state && !editing) state.camX = cameraTargetX(); // the editor keeps its view
   }
 
   function worldToScreenX(wx) {
@@ -347,8 +349,9 @@
   // Horizontal camera: keep the climber centred without showing past the wall edges
   function cameraTargetX() {
     const visibleW = view.width / view.scale;
-    if (visibleW >= level.size.width) return (level.size.width - visibleW) / 2;
-    return clamp(state.pelvisX - visibleW / 2, 0, level.size.width - visibleW);
+    const width = bounds.right - bounds.left;
+    if (visibleW >= width) return bounds.left + (width - visibleW) / 2;
+    return clamp(state.pelvisX - visibleW / 2, bounds.left, bounds.right - visibleW);
   }
 
   // On the mat, holding the body control far to one side walks along the wall
@@ -361,8 +364,8 @@
     const step = Math.sign(dx) * Math.min(CONFIG.walkBoost, over / 40) * CONFIG.walkSpeed * dt;
     inp.startPelvisX = clamp(
       inp.startPelvisX + step,
-      CONFIG.maxWallMargin - Math.sign(dx) * CONFIG.walkDragPx * CONFIG.bodySensitivity,
-      level.size.width - CONFIG.maxWallMargin - Math.sign(dx) * CONFIG.walkDragPx * CONFIG.bodySensitivity
+      bounds.left + CONFIG.maxWallMargin - Math.sign(dx) * CONFIG.walkDragPx * CONFIG.bodySensitivity,
+      bounds.right - CONFIG.maxWallMargin - Math.sign(dx) * CONFIG.walkDragPx * CONFIG.bodySensitivity
     );
     state.desiredPelvisX = inp.startPelvisX + Math.sign(dx) * CONFIG.walkDragPx * CONFIG.bodySensitivity;
   }
@@ -591,10 +594,10 @@
     // Apply clamped pelvis update
     targetX = clamp(
       targetX + pullBackX,
-      CONFIG.maxWallMargin,
-      level.size.width - CONFIG.maxWallMargin
+      bounds.left + CONFIG.maxWallMargin,
+      bounds.right - CONFIG.maxWallMargin
     );
-    targetY = clamp(targetY + pullBackY, CONFIG.minPelvisY, level.size.height);
+    targetY = clamp(targetY + pullBackY, CONFIG.minPelvisY, bounds.top);
 
     // Without a hold to pull on, the hips can't rise off the mat
     if (state.isOnFloor) targetY = Math.min(targetY, 0.80);
@@ -815,7 +818,7 @@
     // Place climber's pelvis in the lower ~32% of the top viewport
     const desiredBottom = state.pelvisY - visibleH * 0.30;
     const minBottom = -0.26;
-    const maxBottom = Math.max(minBottom, level.size.height + 0.3 - visibleH);
+    const maxBottom = Math.max(minBottom, bounds.top + 0.3 - visibleH);
     const clampedTarget = clamp(desiredBottom, minBottom, maxBottom);
     state.camBottom = lerp(state.camBottom, clampedTarget, Math.min(1, dt * 5.2));
     state.camX = lerp(state.camX, cameraTargetX(), Math.min(1, dt * 8));
@@ -1057,8 +1060,8 @@
     const maxY = meta.isArm ? Infinity : anchor.y + CONFIG.footMaxAboveHip;
     ty = Math.min(ty, maxY);
 
-    tx = clamp(tx, 0.08, level.size.width - 0.08);
-    ty = clamp(ty, 0, level.size.height);
+    tx = clamp(tx, bounds.left + 0.08, bounds.right - 0.08);
+    ty = clamp(ty, 0, bounds.top);
 
     const hold = findNearestHold(tx, ty, CONFIG.holdSnapRadius, key);
     // A hand can also go into the chalk bag, unless a hold is closer
@@ -1194,51 +1197,30 @@
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, view.width, view.wallHeightPx);
 
-    // Plywood panel seams (1.2m tall x 1.3m wide panels)
+    // Plywood panel seams (1.2m tall x 1.3m wide panels) and T-nut holes, across whatever is in view
+    const left = state.camX;
+    const right = left + view.width / view.scale;
+    const top = state.camBottom + view.wallHeightPx / view.scale;
+    const every = (step, from, to, offset, draw) => {
+      for (let v = Math.ceil((from - offset) / step) * step + offset; v <= to; v += step) draw(v);
+    };
+    const line = (x1, y1, x2, y2) => {
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      ctx.lineTo(x2, y2);
+      ctx.stroke();
+    };
     ctx.strokeStyle = 'rgba(110, 88, 60, 0.22)';
     ctx.lineWidth = 1.5;
-    for (let y = 0; y <= 6.5; y += 1.2) {
-      const sy = worldToScreenY(y);
-      if (sy < -10 || sy > view.wallHeightPx + 10) continue;
-      ctx.beginPath();
-      ctx.moveTo(0, sy);
-      ctx.lineTo(view.width, sy);
-      ctx.stroke();
-    }
-    for (let x = 0; x <= level.size.width; x += 1.3) {
-      const sx = worldToScreenX(x);
-      ctx.beginPath();
-      ctx.moveTo(sx, 0);
-      ctx.lineTo(sx, view.wallHeightPx);
-      ctx.stroke();
-    }
+    every(1.2, 0, top, 0, (y) => line(0, worldToScreenY(y), view.width, worldToScreenY(y)));
+    every(1.3, left, right, 0, (x) => line(worldToScreenX(x), 0, worldToScreenX(x), view.wallHeightPx));
 
-    // T-nut grid holes across wall panels
     ctx.fillStyle = 'rgba(92, 72, 48, 0.22)';
-    for (let y = 0.25; y <= level.size.height; y += 0.35) {
-      const sy = worldToScreenY(y);
-      if (sy < -8 || sy > view.wallHeightPx + 8) continue;
-      for (let x = 0.2; x <= level.size.width - 0.15; x += 0.35) {
-        const sx = worldToScreenX(x);
-        ctx.beginPath();
-        ctx.arc(sx, sy, 2.0, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    }
-
-    // Subtle gym banner strip near the top above TOP hold
-    const topLineY = worldToScreenY(level.size.height);
-    if (topLineY > -40 && topLineY < view.wallHeightPx) {
-      ctx.fillStyle = 'rgba(30, 41, 59, 0.08)';
-      ctx.fillRect(0, 0, view.width, topLineY);
-      ctx.strokeStyle = 'rgba(20, 184, 166, 0.45)';
-      ctx.setLineDash([6, 6]);
+    every(0.35, 0.2, top, 0.25, (y) => every(0.35, left - 0.1, right + 0.1, 0.2, (x) => {
       ctx.beginPath();
-      ctx.moveTo(0, topLineY);
-      ctx.lineTo(view.width, topLineY);
-      ctx.stroke();
-      ctx.setLineDash([]);
-    }
+      ctx.arc(worldToScreenX(x), worldToScreenY(y), 2.0, 0, Math.PI * 2);
+      ctx.fill();
+    }));
   }
 
   function drawCrashMat() {
@@ -1265,16 +1247,15 @@
     ctx.fillRect(0, matY, view.width, 2.5);
   }
 
-  // Text cards on the mat, edited in the level editor
+  // Text cards anywhere on the wall or mat, placed in the level editor
   function drawLabels() {
-    const y = worldToScreenY(-0.14);
-    if (y > view.wallHeightPx + 20) return;
     ctx.save();
     ctx.font = '800 12px system-ui, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     for (const label of level.labels) {
       const x = worldToScreenX(label.x);
+      const y = worldToScreenY(label.y);
       const text = label.text.toUpperCase();
       const w = ctx.measureText(text).width + 20;
       const fill = paletteFor(label.color).fill;
@@ -2026,9 +2007,8 @@
     pan(dxPx, dyPx) {
       const w = view.width / view.scale;
       const h = view.wallHeightPx / view.scale;
-      const free = (v, size, visible) => clamp(v, -0.5, Math.max(-0.5, size + 0.5 - visible));
-      state.camX = free(state.camX - dxPx / view.scale, level.size.width, w);
-      state.camBottom = free(state.camBottom + dyPx / view.scale, level.size.height, h);
+      state.camX = clamp(state.camX - dxPx / view.scale, bounds.left - w, bounds.right);
+      state.camBottom = clamp(state.camBottom + dyPx / view.scale, -0.6, bounds.top);
     },
   };
 

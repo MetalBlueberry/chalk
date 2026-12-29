@@ -1,17 +1,17 @@
 /* Chalk — the wall layout. A level is plain JSON (metres); edits made in the game are saved in this browser.
- *   size:   the board            spawn: where you stand on the floor
+ *   spawn:  where you stand on the floor. The board is sized to fit what is on it.
  *   holds:  x, y, color (palette name or #rrggbb), shape (variant), type "finish" to end a climb,
  *           kind "sloper" / "edge" / "chip" (none = jug), big (takes two limbs), dir (edge, degrees), both (edge loads either way)
- *   labels: text on the mat
+ *   labels: free text, x and y
  */
 (function (global) {
   'use strict';
 
   const KEY = 'chalk.level';
+  const LIMIT = 200; // metres; only there to reject nonsense
 
   const DEFAULT = {
   "version": 1,
-  "size": {"width":15,"height":8},
   "spawn": {"x":3.94},
   "holds": [
     {"x":1,"y":0.3,"color":"yellow","shape":0},
@@ -112,12 +112,10 @@
   function parse(text) {
     const d = JSON.parse(text);
     if (!d || d.version !== 1) throw new Error('This is not a version 1 Chalk layout.');
-    if (!d.size || !num(d.size.width, 2, 40) || !num(d.size.height, 2, 40)) throw new Error('size must be 2 to 40 m.');
     if (!Array.isArray(d.holds) || d.holds.length > 2000) throw new Error('holds must be a list.');
-    const { width, height } = d.size;
     const holds = d.holds.map((h, i) => {
-      if (!num(h.x, 0, width) || !num(h.y, 0, height) || typeof h.color !== 'string') {
-        throw new Error(`Hold ${i + 1} is missing x, y or color, or is off the board.`);
+      if (!num(h.x, -LIMIT, LIMIT) || !num(h.y, 0, LIMIT) || typeof h.color !== 'string') {
+        throw new Error(`Hold ${i + 1} is missing x, y or color, or is too far away.`);
       }
       const shape = Number.isInteger(h.shape) && h.shape >= 0 && h.shape < 16 ? h.shape : 0;
       const hold = { x: h.x, y: h.y, color: h.color, shape };
@@ -129,15 +127,31 @@
       return hold;
     });
     const labels = (Array.isArray(d.labels) ? d.labels : [])
-      .filter((l) => num(l.x, 0, width) && typeof l.text === 'string')
-      .map((l) => ({ x: l.x, text: l.text.slice(0, 40), color: typeof l.color === 'string' ? l.color : 'teal' }));
-    const spawnX = d.spawn && num(d.spawn.x, 0, width) ? d.spawn.x : width / 2;
-    return { version: 1, size: { width, height }, spawn: { x: spawnX }, holds, labels };
+      .filter((l) => num(l.x, -LIMIT, LIMIT) && typeof l.text === 'string')
+      .map((l) => ({
+        x: l.x,
+        y: num(l.y, -0.3, LIMIT) ? l.y : -0.14, // on the mat
+        text: l.text.slice(0, 60),
+        color: typeof l.color === 'string' ? l.color : 'teal',
+      }));
+    const spawnX = d.spawn && num(d.spawn.x, -LIMIT, LIMIT) ? d.spawn.x : 0;
+    return { version: 1, spawn: { x: spawnX }, holds, labels };
+  }
+
+  // The board is just what is on it, with a margin round the edges
+  function bounds(level) {
+    const items = [...level.holds, ...level.labels];
+    const xs = [level.spawn.x, ...items.map((i) => i.x)];
+    return {
+      left: Math.min(...xs) - 1,
+      right: Math.max(...xs) + 1,
+      top: Math.max(2, ...items.map((i) => i.y)) + 0.8,
+    };
   }
 
   const stringify = (level) => {
     const list = (items) => items.map((i) => `    ${JSON.stringify(i)}`).join(',\n');
-    return `{\n  "version": 1,\n  "size": ${JSON.stringify(level.size)},\n  "spawn": ${JSON.stringify(level.spawn)},\n` +
+    return `{\n  "version": 1,\n  "spawn": ${JSON.stringify(level.spawn)},\n` +
       `  "holds": [\n${list(level.holds)}\n  ],\n  "labels": [\n${list(level.labels)}\n  ]\n}`;
   };
 
@@ -161,5 +175,5 @@
     return fresh();
   }
 
-  global.ChalkLevel = { load, save, reset, parse, stringify };
+  global.ChalkLevel = { load, save, reset, parse, stringify, bounds };
 })(window);
