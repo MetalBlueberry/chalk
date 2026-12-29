@@ -1,0 +1,19 @@
+# Chalk
+Chalk is a game about climbing.
+
+The game is designed for mobile devices with a touch screen.
+The goal is to clim the route without running out of energy. The controls focus on phisics stability and making good movements.
+
+# Screen
+
+It has to be divided in two parts, top displays the character that is climbing and the route, it should display roughly 2.5 the hight of the character and position the caracter in the lower part. 
+Then the rest bottom of the screen is for the controls. it has to be divided in 4 places with a +, top is hands and bottomis feet, then right and left refer to respective limbs. Last controls fits in the middle of the screen, where the + crosses. this is the control for the body position. 
+
+## Controls
+
+When you tap one of the limbs, you start the movement of that limb. First you need to drag to the center of the +, then the character will release the limb and allow you to move like if you were moving a joystick. The idea is that every limb movement starts at the middle of the screen, so you always have the same freedom and you don't release by accident. The distance you can move depends on the body position. When you move your limb over a hold, you must show a visual indication that will allow the character to grab on release.
+For the body control, it doesn't have to release anything, you can just tap the middle and position your body taking into account you limbs limit where you can move. If you have all 4 holds, when you move way from one (IE, a foot left bellow) it will show a visual indication of that limb being about to release and if you keep pulling, it will just release and the character will try to hold itself with the others.
+
+## Holds
+
+There are multiple kinds of holds. For now lets focus on all are the same, it will evolve later.
