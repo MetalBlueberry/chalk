@@ -51,6 +51,11 @@
     restKneeDeg: 90,          // resting needs both knees at least this open
     restFootMargin: 0.06,     // how far past a foot the hips may hang and still rest (m)
     workDrain: 0.6,           // every other position on the wall costs at least this (core/sec)
+    // One hand and one foot: effort rises as the arm and leg fold (see RULES.md E10)
+    foldedElbowDeg: 95,       // at or below this the arm counts as fully bent
+    foldedKneeDeg: 80,        // ...and the leg
+    oneLimbFoldDrain: 2.9,    // extra effort/sec for each of the two that is fully bent
+    bothFoldedDrain: 0.8,     // ...and a bit more when both are
     footSupportForRest: 0.4,  // feet must carry this share before a straight arm counts as resting
     twoArmHangDrain: 2.5,     // extra core drain/sec hanging with no foot support
     oneArmHangDrain: 8,       // ...and when only one hand is on
@@ -522,6 +527,17 @@
       coreDrain = Math.max(coreDrain, CONFIG.workDrain);
     }
 
+    // A long body hangs from one hand and stands on one foot; a compact one has to be held by muscle
+    if (activeHands.length === 1 && activeFeet.length === 1) {
+      const folded = (deg, at) => clamp((CONFIG.straightJointDeg - deg) / (CONFIG.straightJointDeg - at), 0, 1);
+      const arm = folded(ik[activeHands[0]].jointAngleDeg, CONFIG.foldedElbowDeg);
+      const leg = folded(ik[activeFeet[0]].jointAngleDeg, CONFIG.foldedKneeDeg);
+      coreDrain = Math.max(
+        coreDrain,
+        CONFIG.workDrain + CONFIG.oneLimbFoldDrain * (arm + leg) + CONFIG.bothFoldedDrain * arm * leg
+      );
+    }
+
     result.coreDrain = coreDrain;
     return result;
   }
@@ -529,8 +545,38 @@
   // Readable benchmark pose truth table (used by poses.html)
   const BENCHMARK_POSES = [
     {
+      name: 'Long arm, one crouched leg',
+      id: 'P20', effort: 'Tiring',
+      note: 'Arm long but the leg is folded: halfway between P6 and P19',
+      guide: { title: 'Long arm, crouched leg', tip: 'Better than tucked in. Straighten the leg to make it easy.' },
+      onWall: true,
+      pelvisX: 1.30, pelvisY: 0.90, tilt: 0,
+      limbs: {
+        LH: { x: 1.00, y: 0.95, anchored: false },
+        RH: { x: 1.52, y: 1.95, anchored: true },
+        LF: { x: 1.24, y: 0.46, anchored: true },
+        RF: { x: 1.62, y: 0.45, anchored: false },
+      },
+      expect: {},
+    },
+    {
+      name: 'Bent arm by the body, one crouched leg',
+      id: 'P19', effort: 'Hard',
+      note: 'Hand and foot close together, both bent: the opposite of P6',
+      guide: { title: 'Crouched, arm tucked in', tip: 'Hand and foot close together: your muscles hold everything.' },
+      onWall: true,
+      pelvisX: 1.30, pelvisY: 0.90, tilt: 0,
+      limbs: {
+        LH: { x: 1.00, y: 0.95, anchored: false },
+        RH: { x: 1.34, y: 0.98, anchored: true },
+        LF: { x: 1.24, y: 0.46, anchored: true },
+        RF: { x: 1.62, y: 0.45, anchored: false },
+      },
+      expect: {},
+    },
+    {
       name: 'One-arm reach, arm to the side',
-      id: 'P18', effort: 'Easy',
+      id: 'P18', effort: 'Tiring',
       note: 'Flag: same-side hand and foot, the free leg as counterweight',
       guide: { title: 'One-arm reach', tip: 'Right hand and right foot on. The long left leg counterbalances while the left hand reaches up.' },
       onWall: true,

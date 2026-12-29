@@ -44,26 +44,33 @@
         Drag <strong>+</strong> sideways to walk · Drag a limb to <strong>+</strong> to climb
       </div>
 
+      <!-- Test mode: tap the wall to drop the climber anywhere -->
+      <div class="test-bar hidden" id="testBar">
+        <span>Tap the wall to place the climber</span>
+        <label><input type="checkbox" id="realToggle" /> Real falls</label>
+        <button type="button" id="testBackBtn">Edit wall</button>
+      </div>
+
       <!-- Wall editor: covers the control pad while editing -->
       <div class="editor hidden" id="editorPanel">
-        <p class="editor-help">Tap the wall to add a block, tap a block to remove it. Drag to scroll.</p>
+        <p class="editor-help">Tap the wall to add a block. Drag a block to move it, tap it to select. Drag the wall to scroll.</p>
         <div class="editor-row">
-          <button type="button" data-tool="hold" data-shape="0">Jug</button>
-          <button type="button" data-tool="hold" data-shape="1">Blob</button>
-          <button type="button" data-tool="hold" data-shape="2">Wide</button>
+          <button type="button" data-tool="hold">Blocks</button>
           <button type="button" id="finishToggle">Finish</button>
         </div>
         <div class="editor-row" id="editorColors">
-          <input type="color" id="customColor" value="#ff66cc" aria-label="Custom colour" />
+          <label class="custom-color">Custom <input type="color" id="customColor" value="#ff66cc" /></label>
         </div>
         <div class="editor-row">
           <button type="button" data-tool="label">Label</button>
           <button type="button" data-tool="start">Start spot</button>
+          <button type="button" id="deleteBtn" disabled>Delete block</button>
           <button type="button" id="sizeBtn">Board size</button>
         </div>
         <div class="editor-row">
           <button type="button" id="textBtn">Layout text</button>
           <button type="button" id="resetLevelBtn">Restore original</button>
+          <button type="button" class="editor-done" id="testBtn">Test</button>
           <button type="button" class="editor-done" id="editDoneBtn">Climb</button>
         </div>
         <div class="editor-text hidden" id="layoutBox">

@@ -8,7 +8,8 @@
   const panel = $('editorPanel');
 
   const COLORS = ['yellow', 'blue', 'red', 'green', 'purple', 'orange', 'teal', 'coral', 'white', 'black'];
-  const pick = { tool: 'hold', shape: 0, color: 'yellow', finish: false };
+  const pick = { tool: 'hold', color: 'yellow', finish: false };
+  let selected = -1;
   let open = false;
   let drag = null;
 
@@ -18,13 +19,51 @@
   };
   const round = (v) => Math.round(v * 100) / 100;
 
-  function refresh() {
-    for (const b of panel.querySelectorAll('[data-tool]')) {
-      const d = b.dataset;
-      b.classList.toggle('on', d.tool === pick.tool && (d.shape === undefined || Number(d.shape) === pick.shape));
+  const copy = () => L.parse(L.stringify(game.level));
+
+  function select(index) {
+    selected = index;
+    game.select(index);
+    if (index >= 0) {
+      const h = game.level.holds[index];
+      pick.color = h.color;
+      pick.finish = h.type === 'finish';
+    } else {
+      pick.finish = false;
     }
+    refresh();
+  }
+
+  function refresh() {
+    for (const b of panel.querySelectorAll('[data-tool]')) b.classList.toggle('on', b.dataset.tool === pick.tool);
     $('finishToggle').classList.toggle('on', pick.finish);
+    $('deleteBtn').disabled = selected < 0;
     for (const b of panel.querySelectorAll('[data-color]')) b.classList.toggle('on', b.dataset.color === pick.color);
+  }
+
+  // There is one finish block per colour: the newest one wins, so placing another moves it
+  function keepOneFinish(level, keep) {
+    if (keep.type === 'finish') {
+      level.holds = level.holds.filter((h) => h === keep || h.type !== 'finish' || h.color !== keep.color);
+    }
+  }
+
+  // Recolour the selected block, or turn it into (or back from) a finish
+  function changeSelected(change) {
+    if (selected < 0) return;
+    const level = copy();
+    const hold = level.holds[selected];
+    change(hold);
+    keepOneFinish(level, hold);
+    commit(level);
+    select(level.holds.indexOf(hold));
+  }
+
+  function chooseColor(color) {
+    pick.color = color;
+    pick.tool = 'hold';
+    changeSelected((h) => { h.color = color; });
+    refresh();
   }
 
   for (const color of COLORS) {
@@ -34,22 +73,45 @@
     b.dataset.color = color;
     b.setAttribute('aria-label', color);
     b.style.background = game.paletteFor(color).fill;
-    b.addEventListener('click', () => { pick.color = color; refresh(); });
-    $('editorColors').insertBefore(b, $('customColor'));
+    b.addEventListener('click', () => chooseColor(color));
+    $('editorColors').insertBefore(b, $('editorColors').lastElementChild);
   }
-  $('customColor').addEventListener('input', (e) => { pick.color = e.target.value; refresh(); });
+  $('customColor').addEventListener('change', (e) => chooseColor(e.target.value));
   for (const b of panel.querySelectorAll('[data-tool]')) {
     b.addEventListener('click', () => {
+      select(-1);
       pick.tool = b.dataset.tool;
-      if (b.dataset.shape !== undefined) pick.shape = Number(b.dataset.shape);
       refresh();
     });
   }
-  $('finishToggle').addEventListener('click', () => { pick.finish = !pick.finish; pick.tool = 'hold'; refresh(); });
+  $('finishToggle').addEventListener('click', () => {
+    pick.tool = 'hold';
+    pick.finish = !pick.finish;
+    const finish = pick.finish;
+    changeSelected((h) => { if (finish) h.type = 'finish'; else delete h.type; });
+    refresh();
+  });
+  $('deleteBtn').addEventListener('click', () => {
+    if (selected < 0) return;
+    const level = copy();
+    level.holds.splice(selected, 1);
+    select(-1);
+    commit(level);
+  });
 
-  // A tap at wall position (x, y) does whatever the selected tool does
+  function blockAt(x, y) {
+    let nearest = -1;
+    let best = 0.16;
+    game.level.holds.forEach((h, i) => {
+      const d = Math.hypot(h.x - x, h.y - y);
+      if (d < best) { best = d; nearest = i; }
+    });
+    return nearest;
+  }
+
+  // A tap on empty wall at (x, y) does whatever the selected tool does
   function tap(x, y) {
-    const level = L.parse(L.stringify(game.level));
+    const level = copy();
     const { width, height } = level.size;
     if (x < 0 || x > width) return;
     const px = round(x);
@@ -60,23 +122,17 @@
       const i = level.labels.findIndex((l) => Math.abs(l.x - x) < 0.45);
       const text = global.prompt('Label text (leave empty to remove)', i >= 0 ? level.labels[i].text : '');
       if (text === null) return;
+      const at = i >= 0 ? level.labels[i].x : px;
       if (i >= 0) level.labels.splice(i, 1);
-      if (text.trim()) level.labels.push({ x: i >= 0 ? game.level.labels[i].x : px, text: text.trim().slice(0, 40), color: pick.color });
+      if (text.trim()) level.labels.push({ x: at, text: text.trim().slice(0, 40), color: pick.color });
     } else {
-      let nearest = -1;
-      let best = 0.14;
-      level.holds.forEach((h, i) => {
-        const d = Math.hypot(h.x - x, h.y - y);
-        if (d < best) { best = d; nearest = i; }
-      });
-      if (nearest >= 0) {
-        level.holds.splice(nearest, 1);
-      } else {
-        if (y < 0.1 || y > height) return;
-        const hold = { x: px, y: round(y), color: pick.color, shape: pick.shape };
-        if (pick.finish) hold.type = 'finish';
-        level.holds.push(hold);
-      }
+      // With a block selected, tapping elsewhere only lets go of it
+      if (selected >= 0) return select(-1);
+      if (y < 0.1 || y > height) return;
+      const hold = { x: px, y: round(y), color: pick.color, shape: Math.floor(Math.random() * 3) };
+      if (pick.finish) hold.type = 'finish';
+      level.holds.push(hold);
+      keepOneFinish(level, hold);
     }
     commit(level);
   }
@@ -88,22 +144,49 @@
   canvas.addEventListener('pointerdown', (e) => {
     if (!open || drag) return;
     const p = local(e);
-    drag = { id: e.pointerId, start: p, last: p, moved: false };
+    const world = game.toWorld(p.x, p.y);
+    drag = { id: e.pointerId, start: p, last: p, moved: false, world, block: world ? blockAt(world.x, world.y) : -1 };
     canvas.setPointerCapture?.(e.pointerId);
   });
   canvas.addEventListener('pointermove', (e) => {
     if (!drag || e.pointerId !== drag.id) return;
     const p = local(e);
-    if (Math.hypot(p.x - drag.start.x, p.y - drag.start.y) > 8) drag.moved = true;
-    if (drag.moved) game.pan(p.x - drag.last.x, p.y - drag.last.y);
+    if (!drag.moved && Math.hypot(p.x - drag.start.x, p.y - drag.start.y) > 8) {
+      drag.moved = true;
+      if (drag.block >= 0) {
+        select(drag.block);
+        // Keep the block where it was under the finger, not snapped to it
+        const h = game.level.holds[drag.block];
+        drag.offset = { x: h.x - drag.world.x, y: h.y - drag.world.y };
+        drag.level = copy();
+      }
+    }
+    if (drag.moved) {
+      const world = game.toWorld(p.x, p.y);
+      if (drag.block < 0) {
+        game.pan(p.x - drag.last.x, p.y - drag.last.y);
+      } else if (world) {
+        const { width, height } = drag.level.size;
+        const h = drag.level.holds[drag.block];
+        h.x = round(Math.min(width, Math.max(0, world.x + drag.offset.x)));
+        h.y = round(Math.min(height, Math.max(0.1, world.y + drag.offset.y)));
+        game.setLevel(drag.level);
+      }
+    }
     drag.last = p;
   });
   const end = (e) => {
     if (!drag || e.pointerId !== drag.id) return;
-    const { moved, start } = drag;
+    const { moved, block, world } = drag;
+    const level = drag.level;
     drag = null;
-    const world = !moved && e.type === 'pointerup' && game.toWorld(start.x, start.y);
-    if (world) tap(world.x, world.y);
+    if (moved) {
+      if (level) L.save(level);
+      return;
+    }
+    if (e.type !== 'pointerup' || !world) return;
+    if (block >= 0 && pick.tool === 'hold') select(block);
+    else tap(world.x, world.y);
   };
   canvas.addEventListener('pointerup', end);
   canvas.addEventListener('pointercancel', end);
@@ -114,12 +197,28 @@
     panel.classList.toggle('hidden', !on);
     $('editBtn').classList.toggle('on', on);
     $('layoutBox').classList.add('hidden');
+    $('testBar').classList.add('hidden');
     game.setEditing(on);
+    select(-1);
   }
-  $('editBtn').addEventListener('click', () => setOpen(!open));
+  $('editBtn').addEventListener('click', () => {
+    if (open && game.testing) startTest();
+    else setOpen(!open);
+  });
   $('editDoneBtn').addEventListener('click', () => setOpen(false));
-  // Restart while editing would leave the panel over a live climb
-  $('restartBtn').addEventListener('click', () => { if (open) setOpen(false); });
+  $('testBackBtn').addEventListener('click', () => setOpen(true));
+  function startTest() {
+    open = false;
+    drag = null;
+    select(-1);
+    panel.classList.add('hidden');
+    $('editBtn').classList.remove('on');
+    $('testBar').classList.remove('hidden');
+    if (!game.testing) $('realToggle').checked = false;
+    game.startTest();
+  }
+  $('testBtn').addEventListener('click', startTest);
+  $('realToggle').addEventListener('change', (e) => game.setReal(e.target.checked));
 
   $('sizeBtn').addEventListener('click', () => {
     const { width, height } = game.level.size;
@@ -137,6 +236,7 @@
       const checked = L.parse(L.stringify(level));
       if (lost && !global.confirm(`${lost} blocks fall outside that size and will be removed. Continue?`)) return;
       commit(checked);
+      select(-1);
     } catch (e) {
       global.alert(e.message);
     }
@@ -156,6 +256,7 @@
   $('layoutLoadBtn').addEventListener('click', () => {
     try {
       commit(L.parse($('layoutText').value));
+      select(-1);
       $('layoutBox').classList.add('hidden');
     } catch (e) {
       global.alert(`Could not load that layout: ${e.message}`);
@@ -164,6 +265,7 @@
   $('resetLevelBtn').addEventListener('click', () => {
     if (!global.confirm('Throw away your wall and restore the original routes?')) return;
     game.setLevel(L.reset());
+    select(-1);
   });
 
   refresh();

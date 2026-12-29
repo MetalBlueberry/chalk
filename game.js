@@ -34,6 +34,9 @@
   let level = window.ChalkLevel.load();
   let HOLDS = [];
   let editing = false;
+  let selected = -1;  // block picked in the editor
+  let test = null;    // test mode: { x, y, real } where the climber was dropped
+  const sandbox = () => test !== null && !test.real; // nothing can slip or fall
 
   function applyLevel() {
     HOLDS = level.holds.map((h, i) => ({ ...h, id: `b${i}`, r: h.type === 'finish' ? 0.135 : 0.1 }));
@@ -164,6 +167,78 @@
     hintBannerEl.classList.remove('hidden');
     endOverlayEl.classList.add('hidden');
     updateHUD();
+  }
+
+  // Test mode: hang the climber with the hips at (x, y), grabbing whatever is in comfortable reach
+  function placeClimber(x, y) {
+    const px = clamp(x, CONFIG.maxWallMargin, level.size.width - CONFIG.maxWallMargin);
+    const py = clamp(y, CONFIG.minPelvisY, level.size.height);
+    test.x = px;
+    test.y = py;
+    endOverlayEl.classList.add('hidden');
+    resetGame(px);
+    hintBannerEl.classList.add('hidden');
+    if (py < 1.0) return; // low enough to just stand on the mat
+
+    state.pelvisY = state.desiredPelvisY = py;
+    state.isOnFloor = false;
+    state.started = true;
+    state.camBottom = Math.max(-0.26, py - (view.wallHeightPx / view.scale) * 0.3);
+
+    const { anchors } = getBodyAnchors(px, py, 0);
+    const taken = new Set();
+    // Where each limb would like to be, relative to its shoulder or hip
+    const wish = { LH: [-0.08, 0.45], RH: [0.08, 0.45], LF: [-0.1, -0.65], RF: [0.1, -0.65] };
+    for (const k of LIMB_KEYS) {
+      const limb = state.limbs[k];
+      const meta = LIMB_META[k];
+      const a = anchors[k];
+      const wx = a.x + wish[k][0];
+      const wy = a.y + wish[k][1];
+      let best = null;
+      for (const h of HOLDS) {
+        const reach = dist(a.x, a.y, h.x, h.y);
+        const usable = reach <= meta.fullReach && reach >= minLimbDist(meta.isArm) &&
+          (meta.isArm || h.y <= py + CONFIG.footMaxAboveHip) && !taken.has(`${meta.isArm}${h.id}`);
+        if (usable && (!best || dist(wx, wy, h.x, h.y) < dist(wx, wy, best.x, best.y))) best = h;
+      }
+      limb.onFloor = false;
+      limb.holdId = best ? best.id : null;
+      limb.x = best ? best.x : wx;
+      limb.y = best ? best.y : (meta.isArm ? a.y - 0.45 : a.y - 0.7);
+      if (best) taken.add(`${meta.isArm}${best.id}`);
+    }
+    updateIK();
+  }
+
+  // After editing around the climber: each hand or foot takes the block now closest to it,
+  // so a block you nudged pulls the limb along, and one you moved away or removed lets go.
+  function regrip() {
+    const { anchors } = getBodyAnchors(state.pelvisX, state.pelvisY, state.tilt);
+    const taken = new Set();
+    for (const k of LIMB_KEYS) {
+      const limb = state.limbs[k];
+      if (limb.holdId === null) continue;
+      const meta = LIMB_META[k];
+      const hold = findNearestHold(limb.x, limb.y, CONFIG.holdSnapRadius);
+      limb.holdId = null;
+      limb.pullStrain = 0;
+      if (hold && !taken.has(`${meta.isArm}${hold.id}`) &&
+          dist(anchors[k].x, anchors[k].y, hold.x, hold.y) <= meta.fullReach * 1.08) {
+        taken.add(`${meta.isArm}${hold.id}`);
+        limb.holdId = hold.id;
+        limb.x = hold.x;
+        limb.y = hold.y;
+      }
+    }
+    // A fall that happened just before editing is forgotten
+    if (state.mode !== 'playing') placeClimber(test.x, test.y);
+    else updateIK();
+  }
+
+  function restart() {
+    if (test) placeClimber(test.x, test.y);
+    else resetGame();
   }
 
   function spawnChalk(x, y, count = 10, color = 'rgba(250,252,255,0.88)') {
@@ -385,7 +460,7 @@
 
     if (state.input.mode !== 'body' && state.mode === 'playing') {
       // Subtle sag when hanging off the floor on fewer limbs
-      if (!bothFeetOnFloor) {
+      if (!bothFeetOnFloor && !sandbox()) {
         const supportFactor =
           anchoredFeet.length >= 2 ? 0.25 :
           anchoredFeet.length === 1 ? 0.60 :
@@ -521,7 +596,7 @@
     const handsHolding =
       (state.limbs.LH.holdId !== null ? 1 : 0) +
       (state.limbs.RH.holdId !== null ? 1 : 0);
-    if (state.mode === 'playing' && !anyFootOnFloor && handsHolding === 0) {
+    if (state.mode === 'playing' && !sandbox() && !anyFootOnFloor && handsHolding === 0) {
       triggerFall('Lost Both Hands!');
       return;
     }
@@ -605,7 +680,7 @@
       }
 
       // Recoverable SLIP if limb is abused at red until fatigue maxes out
-      if (onWall && limb.holdId !== null && limb.fatigue >= 1.0) {
+      if (onWall && !sandbox() && limb.holdId !== null && limb.fatigue >= 1.0) {
         limb.holdId = null;
         limb.onFloor = false;
         limb.fatigue = CONFIG.slipFatigueReset;
@@ -623,7 +698,7 @@
     const handsHoldingAfter =
       (state.limbs.LH.holdId !== null ? 1 : 0) +
       (state.limbs.RH.holdId !== null ? 1 : 0);
-    if (state.mode === 'playing' && !anyFootOnFloorAfter && handsHoldingAfter === 0) {
+    if (state.mode === 'playing' && !sandbox() && !anyFootOnFloorAfter && handsHoldingAfter === 0) {
       triggerFall('Lost Both Hands!');
       return;
     }
@@ -662,6 +737,10 @@
   }
 
   function triggerWin(topHold) {
+    if (sandbox()) {
+      spawnFloater(topHold.x, topHold.y + 0.18, 'FINISH!', '#f43f5e');
+      return;
+    }
     state.mode = 'won';
     state.input.mode = 'idle';
     state.input.pointerId = null;
@@ -750,7 +829,10 @@
 
     const pt = getCanvasPoint(e);
     const hit = hitTestPad(pt.x, pt.y);
-    if (hit.type === 'wall') return;
+    if (hit.type === 'wall') {
+      if (test) placeClimber(state.camX + pt.x / view.scale, state.camBottom + (view.wallHeightPx - pt.y) / view.scale);
+      return;
+    }
 
     dismissHint();
     canvas.setPointerCapture?.(e.pointerId);
@@ -982,8 +1064,8 @@
   window.addEventListener('pointerup', onPointerUp);
   window.addEventListener('pointercancel', onPointerUp);
 
-  restartBtn.addEventListener('click', () => resetGame());
-  playAgainBtn.addEventListener('click', () => resetGame());
+  restartBtn.addEventListener('click', () => restart());
+  playAgainBtn.addEventListener('click', () => restart());
 
   // Position guide: the climb is paused while it is open
   const guideOverlayEl = document.getElementById('guideOverlay');
@@ -1015,7 +1097,9 @@
     drawHolds();
     if (!editing) drawReachAndAimOverlay();
     if (editing) drawSpawn();
-    else drawClimber();
+    ctx.globalAlpha = editing ? 0.6 : 1;
+    if (!editing || (test && state.mode === 'playing')) drawClimber();
+    ctx.globalAlpha = 1;
     if (!editing) drawPullStrainArcs();
     drawParticlesAndFloaters();
 
@@ -1212,6 +1296,16 @@
       ctx.fill();
 
       // Grab-ready highlight ring when aiming a limb over this hold
+      if (editing && selected >= 0 && h.id === `b${selected}`) {
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 3;
+        ctx.setLineDash([5, 4]);
+        ctx.beginPath();
+        ctx.arc(sx, sy, rPx * 1.7, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+
       if (isHovered) {
         const pulse = 1 + Math.sin(state.time * 12) * 0.08;
         ctx.strokeStyle = '#38bdf8';
@@ -1791,8 +1885,36 @@
       level = next;
       applyLevel();
     },
+    select(index) { selected = index; },
+    // Test the wall. A climber left there while editing carries on; otherwise one is dropped mid-view.
+    startTest() {
+      editing = false;
+      selected = -1;
+      if (test) {
+        regrip();
+        return;
+      }
+      const x = state.camX + view.width / view.scale / 2;
+      const y = state.camBottom + view.wallHeightPx / view.scale / 2;
+      test = { x, y, real: false };
+      placeClimber(x, y);
+    },
+    setReal(on) { if (test) test.real = on; },
+    get testing() { return test !== null; },
     setEditing(on) {
+      selected = -1;
+      endOverlayEl.classList.add('hidden');
+      hintBannerEl.classList.add('hidden');
       editing = on;
+      // From a test, the climber stays on the wall as a reference while you edit
+      if (on && test) {
+        state.input.mode = 'idle';
+        state.input.pointerId = null;
+        state.input.limbKey = null;
+        state.input.hoveredHold = null;
+        return;
+      }
+      test = null;
       resetGame();
       hintBannerEl.classList.add('hidden');
     },

@@ -20,6 +20,7 @@ Effort is the score: it only goes up and never ends the climb. A fall happens on
 | E7 | With one foot, the further your hips are from it, the harder. A straight leg costs less than a bent one. | P8, P15, P16, P17 | |
 | E8 | Swinging out past your feet (barn door) strains the opposite arm. | P9 | counter-arm pull in `evaluatePose` |
 | E9 | Every hand move made with no leg helping costs a burst of effort, so moving fast does not make arms-only climbing cheap. | in game only | `campusMoveCost` |
+| E10 | With one hand and one foot, what counts is how long your body is. Both arm and leg long is the best (Easy), either one bent is Tiring, both bent is Hard: the hand and foot are close and muscle has to hold you. | P6, P14, P19, P20 | `foldedElbowDeg`, `foldedKneeDeg`, `oneLimbFoldDrain`, `bothFoldedDrain` |
 
 ## Technique taught in the tips
 
@@ -53,7 +54,7 @@ The **?** guide animates these (`SEQUENCES` in `guide.js`): step one foot up and
 
 - Big and small holds: let both hands or both feet join only on a hold that is big enough (`occupantOf` in `game.js`).
 
-- Flag: the free leg should work as a counterweight. Today only the hips count as the centre of mass, so P18 is Easy without it.
+- Flag: the free leg should work as a counterweight. Today only the hips count as the centre of mass, so P18 is rated like any long arm over a bent leg (Tiring), though it was first proposed as Easy.
 
 Note moves that feel wrong here, with what you did and what you expected.
 
