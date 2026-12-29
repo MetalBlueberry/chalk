@@ -88,6 +88,28 @@
     ctx.fill();
     ctx.stroke();
 
+    // Balance cue: where the hips hang compared with the span of the feet on holds
+    const feet = ['LF', 'RF'].filter((k) => pose.limbs[k].anchored).map((k) => pose.limbs[k]);
+    if (pose.onWall && feet.length) {
+      const lowY = toY(Math.min(...feet.map((f) => f.y))) + 13;
+      const xs = feet.map((f) => toX(f.x));
+      ctx.save();
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineCap = 'round';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(Math.min(...xs) - 9, lowY);
+      ctx.lineTo(Math.max(...xs) + 9, lowY);
+      ctx.stroke();
+      ctx.lineWidth = 2;
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath();
+      ctx.moveTo(toX(b.pelvisX), toY(b.pelvisY));
+      ctx.lineTo(toX(b.pelvisX), lowY);
+      ctx.stroke();
+      ctx.restore();
+    }
+
     // CoM dot
     ctx.fillStyle = '#ffffff';
     ctx.strokeStyle = '#0f172a';

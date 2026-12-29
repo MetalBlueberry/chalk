@@ -706,7 +706,7 @@
     },
     {
       name: 'Side pull on straight right arm',
-      effort: 'Easy', guide: { title: 'Straight arm + legs', tip: 'Pull with the legs and let the arm stay long.' },
+      effort: 'Easy',
       note: 'Hanging off to the left, right arm and legs extended = comfortable, not RED',
       onWall: true,
       pelvisX: 1.30, pelvisY: 1.05, tilt: 0,
@@ -717,6 +717,20 @@
         RF: { x: 1.83, y: 0.39, anchored: true },
       },
       expect: { RH: ['green', 'yellow'], LF: ['green', 'yellow'], RF: ['green', 'yellow'], drainMax: 2.0 },
+    },
+    {
+      name: 'Straight arm over one leg',
+      note: 'One leg under the hips, one long arm overhead = easy way to pull up',
+      effort: 'Rest', guide: { title: 'Straight arm + one leg', tip: 'Leg under your hips, arm long. Let the leg do the work.' },
+      onWall: true,
+      pelvisX: 1.30, pelvisY: 1.05, tilt: 0,
+      limbs: {
+        LH: { x: 1.00, y: 1.00, anchored: false },
+        RH: { x: 1.52, y: 2.10, anchored: true },
+        LF: { x: 1.30, y: 0.28, anchored: true },
+        RF: { x: 1.52, y: 0.55, anchored: false },
+      },
+      expect: { RH: ['green', 'yellow'], LF: 'green', drainMax: 2.0 },
     },
     {
       name: 'One straight arm, no feet',
@@ -734,7 +748,7 @@
     },
     {
       name: 'Off-balance barn door',
-      effort: 'Tiring', guide: { title: 'Barn door', tip: 'Body swung out past your feet.' },
+      effort: 'Tiring', guide: { title: 'Barn door', tip: 'Body far out from your feet, legs barely helping.' },
       note: 'CoM swung far right outside feet = counter-arm LH stressed',
       onWall: true,
       pelvisX: 1.66, pelvisY: 1.10, tilt: 0.14,

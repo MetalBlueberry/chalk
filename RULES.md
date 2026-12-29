@@ -8,7 +8,7 @@ and the ones with a `guide` entry appear in the game under the **?** button.
 
 | # | Rule | Checked by (pose in `physics.js`) | Tuning |
 |---|---|---|---|
-| E1 | **A fully extended limb is comfortable**, but a straight arm only when a leg is taking weight. Pulling up with a leg and a long arm is easy. | Side pull on straight right arm; Rest stance (straight) | `straightJointDeg`, `bentJointDeg`, `straightMaxTension`, `footSupportForRest` |
+| E1 | **A fully extended limb is comfortable**, but a straight arm only when a leg is taking weight. Pulling up with a leg and a long arm is easy. | Straight arm over one leg; Side pull on straight right arm; Rest stance (straight) | `straightJointDeg`, `bentJointDeg`, `straightMaxTension`, `footSupportForRest` |
 | E2 | Feet under the body carry the weight, so the hands stay light. | Rest stance; Starter 4-hold crouch; 3-hold stance | foot support in `evaluatePose` |
 | E3 | With no foot support, stamina drains: tiring on two arms, very quickly on one. **You can't climb by hanging from straight arms.** | Straight-arm dead hang; One straight arm, no feet | `twoArmHangDrain`, `oneArmHangDrain` |
 | E9 | Every hand move made with no leg helping costs a burst of core, so moving fast does not make arms-only climbing work. | in game only | `campusMoveCost` |
