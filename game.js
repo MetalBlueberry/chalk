@@ -26,6 +26,7 @@
     stressToColor,
     stressToRGBA,
     solveTwoBoneIK,
+    minLimbDist,
     getBodyAnchors,
     evaluatePose,
   } = window.ChalkPhysics;
@@ -278,7 +279,7 @@
         limb.y = lerp(limb.y, restY, Math.min(1, dt * 8));
         limb.pullStrain = 0;
       }
-      updateIK();
+      updateIK(dt);
       updateCamera(dt);
       return;
     }
@@ -343,6 +344,15 @@
       const anchor = prelimBody.anchors[k];
       const fullReach = LIMB_META[k].fullReach;
       const d = dist(anchor.x, anchor.y, limb.x, limb.y);
+
+      // Gently push the body away when chest/hips crowd a hand or foot past its fold limit
+      const foldLimit = minLimbDist(isArm);
+      if (d < foldLimit) {
+        const nx = d > 1e-4 ? (limb.x - anchor.x) / d : 0;
+        const ny = d > 1e-4 ? (limb.y - anchor.y) / d : (isArm ? 1 : -1);
+        pullBackX -= nx * (foldLimit - d);
+        pullBackY -= ny * (foldLimit - d);
+      }
 
       // Protect the last remaining hand from pull-release: clamp body to its reach circle
       if (isArm && handsStillHolding <= 1) {
@@ -456,7 +466,7 @@
     }
 
     // Compute IK pose
-    updateIK();
+    updateIK(dt);
 
     // Update highest point reached (only counts grabbed wall holds)
     for (const k of LIMB_KEYS) {
@@ -586,7 +596,7 @@
     endOverlayEl.classList.remove('hidden');
   }
 
-  function updateIK() {
+  function updateIK(dt = 0) {
     const body = getBodyAnchors(state.pelvisX, state.pelvisY, state.tilt);
     state.body = body;
     for (const k of LIMB_KEYS) {
@@ -603,7 +613,8 @@
         L1,
         L2,
         meta.side,
-        meta.isArm
+        meta.isArm,
+        { prev: state.ik[k], dt, anchored: limb.holdId !== null || limb.onFloor }
       );
     }
   }

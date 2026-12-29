@@ -44,6 +44,12 @@
     slipFatigueReset: 0.52,
     stressCoreDrain: 6.8,    // spillover core drain/sec per stressed limb
     bodySensitivity: 0.0046,
+
+    // Limb shape: tightest interior joint angle (deg) and elbow/knee side memory
+    minElbowDeg: 40,
+    minKneeDeg: 38,
+    bendHysteresis: 0.08,     // the other side must score this much better to flip
+    bendEaseRate: 14,         // how fast a flipping joint swings across (1/sec)
   };
 
   CONFIG.armFullReach = CONFIG.upperArm + CONFIG.foreArm;
@@ -122,6 +128,15 @@
   const lerp = (a, b, t) => a + (b - a) * t;
   const dist = (ax, ay, bx, by) => Math.hypot(bx - ax, by - ay);
   const radToDeg = (r) => (r * 180) / Math.PI;
+  const degToRad = (d) => (d * Math.PI) / 180;
+
+  // Closest a hand/foot can get to its shoulder/hip before the joint folds past its limit
+  function minLimbDist(isArm) {
+    const L1 = isArm ? CONFIG.upperArm : CONFIG.thigh;
+    const L2 = isArm ? CONFIG.foreArm : CONFIG.shin;
+    const minAngle = degToRad(isArm ? CONFIG.minElbowDeg : CONFIG.minKneeDeg);
+    return Math.sqrt(L1 * L1 + L2 * L2 - 2 * L1 * L2 * Math.cos(minAngle));
+  }
 
   function stressToBand(value) {
     if (value <= CONFIG.greenMax) return 'green';
@@ -164,77 +179,72 @@
   }
 
   // Analytical 2-bone IK solver (allows crisp full extension to 100% of L1 + L2)
-  function solveTwoBoneIK(rootX, rootY, targetX, targetY, L1, L2, side, isArm) {
-    let dx = targetX - rootX;
-    let dy = targetY - rootY;
-    const rawDist = Math.hypot(dx, dy);
-    const minDist = Math.abs(L1 - L2) + 0.008;
+  // opts.prev     - last frame's result, so the elbow/knee keeps its side and swings smoothly
+  // opts.dt       - frame time used to ease a side change
+  // opts.anchored - keep the hand/foot exactly on its target even inside the fold limit
+  function solveTwoBoneIK(rootX, rootY, targetX, targetY, L1, L2, side, isArm, opts = {}) {
+    const { prev, dt = 0, anchored = false } = opts;
+    const rawDist = Math.hypot(targetX - rootX, targetY - rootY);
+    const minDist = minLimbDist(isArm);
     const fullLen = L1 + L2;
 
-    if (rawDist < 1e-5) {
-      dx = side * 0.01;
-      dy = isArm ? 0.01 : -0.01;
-    }
+    let nx = rawDist > 1e-5 ? (targetX - rootX) / rawDist : 0;
+    let ny = rawDist > 1e-5 ? (targetY - rootY) / rawDist : 0;
 
-    const nx = rawDist > 1e-5 ? dx / rawDist : 0;
-    const ny = rawDist > 1e-5 ? dy / rawDist : (isArm ? 1 : -1);
-
-    // Full extension: snap cleanly to a straight line instead of staying artificially bent
-    if (rawDist >= fullLen * 0.992) {
-      const d = Math.min(rawDist, fullLen);
-      const jointX = rootX + nx * L1;
-      const jointY = rootY + ny * L1;
-      const endX = rootX + nx * d;
-      const endY = rootY + ny * d;
-      return {
-        rootX,
-        rootY,
-        jointX,
-        jointY,
-        endX,
-        endY,
-        rawDist,
-        straightness: clamp(rawDist / fullLen, 0, 1),
-        jointAngleDeg: 180,
-      };
+    // Close to the shoulder/hip the aim direction spins wildly: fade toward a rest direction
+    if (rawDist < minDist) {
+      const t = rawDist / minDist;
+      const restLen = Math.hypot(1, 0.3);
+      const restX = (isArm ? side : side * 0.3) / restLen;
+      const restY = (isArm ? 0.3 : -1) / restLen;
+      const bx = nx * t + restX * (1 - t);
+      const by = ny * t + restY * (1 - t);
+      const len = Math.hypot(bx, by);
+      nx = len > 1e-5 ? bx / len : restX;
+      ny = len > 1e-5 ? by / len : restY;
     }
 
     const d = clamp(rawDist, minDist, fullLen);
-    const baseAngle = Math.atan2(dy, dx);
+    // Full extension: snap cleanly to a straight line instead of staying artificially bent
+    const straight = rawDist >= fullLen * 0.992;
+
     const cosAlpha = clamp((L1 * L1 + d * d - L2 * L2) / (2 * L1 * d), -1, 1);
-    const alpha = Math.acos(cosAlpha);
+    const sinAlpha = Math.sqrt(1 - cosAlpha * cosAlpha);
 
-    const a1 = baseAngle + alpha;
-    const a2 = baseAngle - alpha;
-    const j1x = rootX + Math.cos(a1) * L1;
-    const j1y = rootY + Math.sin(a1) * L1;
-    const j2x = rootX + Math.cos(a2) * L1;
-    const j2y = rootY + Math.sin(a2) * L1;
-
-    // Outward X strongly preferred (prevents elbows/knees from flipping across torso)
+    // Outward X strongly preferred (prevents elbows/knees from flipping across torso).
+    // lean >= 0 means the +1 side of the root->target line is the better looking one.
     const yWeight = isArm ? -0.18 : 0.18;
-    const score1 = (j1x - rootX) * side * 1.4 + (j1y - rootY) * yWeight;
-    const score2 = (j2x - rootX) * side * 1.4 + (j2y - rootY) * yWeight;
+    const lean = -ny * side * 1.4 + nx * yWeight;
 
-    const jointX = score1 >= score2 ? j1x : j2x;
-    const jointY = score1 >= score2 ? j1y : j2y;
-    const endX = rootX + nx * d;
-    const endY = rootY + ny * d;
+    let bend = lean >= 0 ? 1 : -1;
+    // Keep last frame's side unless the other one is clearly better (or the limb is nearly straight)
+    if (prev && rawDist < fullLen * 0.97 && bend !== prev.bend) {
+      const gain = 2 * L1 * sinAlpha * Math.abs(lean);
+      if (gain < CONFIG.bendHysteresis) bend = prev.bend;
+    }
+    const bendBlend = prev
+      ? lerp(prev.bendBlend, bend, Math.min(1, dt * CONFIG.bendEaseRate))
+      : bend;
+
+    const along = straight ? L1 : L1 * cosAlpha;
+    const across = straight ? 0 : L1 * sinAlpha * bendBlend;
+    const onTarget = anchored && rawDist < minDist;
 
     // True interior joint angle (180 deg = straight, 90 deg = right angle)
     const cosInterior = clamp((L1 * L1 + L2 * L2 - d * d) / (2 * L1 * L2), -1, 1);
-    const jointAngleDeg = radToDeg(Math.acos(cosInterior));
 
     return {
       rootX,
       rootY,
-      jointX,
-      jointY,
-      endX,
-      endY,
+      jointX: rootX + nx * along - ny * across,
+      jointY: rootY + ny * along + nx * across,
+      endX: onTarget ? targetX : rootX + nx * d,
+      endY: onTarget ? targetY : rootY + ny * d,
       rawDist,
       straightness: clamp(rawDist / fullLen, 0, 1),
-      jointAngleDeg,
+      jointAngleDeg: straight ? 180 : radToDeg(Math.acos(cosInterior)),
+      bend,
+      bendBlend,
     };
   }
 
@@ -282,7 +292,8 @@
         meta.L1,
         meta.L2,
         meta.side,
-        meta.isArm
+        meta.isArm,
+        { anchored: limb.anchored ?? (limb.holdId != null || limb.onFloor) }
       );
     }
     return { body, ik };
@@ -635,6 +646,7 @@
     stressToColor,
     stressToRGBA,
     solveTwoBoneIK,
+    minLimbDist,
     getBodyAnchors,
     computeSkeleton,
     evaluatePose,
