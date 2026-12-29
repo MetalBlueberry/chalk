@@ -49,6 +49,9 @@
     straightJointDeg: 150,    // at or above this a limb counts as extended (see RULES.md)
     bentJointDeg: 115,        // at or below this it counts as fully bent
     straightMaxTension: 0.52, // an extended limb never works harder than this (medium)
+    restKneeDeg: 90,          // resting needs both knees at least this open
+    restFootMargin: 0.06,     // how far past a foot the hips may hang and still rest (m)
+    workDrain: 0.6,           // every other position on the wall costs at least this (core/sec)
     footSupportForRest: 0.4,  // feet must carry this share before a straight arm counts as resting
     twoArmHangDrain: 2.5,     // extra core drain/sec hanging with no foot support
     oneArmHangDrain: 8,       // ...and when only one hand is on
@@ -512,7 +515,7 @@
       const baseHang = baseShare * 0.92;
       const lockOff = baseShare * bendCost * 1.15;
       const mantle = baseShare * belowShoulder * 0.50;
-      const sidePull = outsidePenalty * (isCounterArm ? 0.50 : 0.10);
+      const sidePull = outsidePenalty * (isCounterArm ? 0.38 : 0.10);
 
       const rawTension = clamp(baseHang + lockOff + mantle + sidePull, 0, 1);
       const tension = lerp(rawTension, relieveStraightLimb(rawTension, elbowDeg), legHelp);
@@ -585,6 +588,23 @@
       coreDrain += 0.6;
     }
 
+    // A true rest: four holds, long arms, open knees, hips between the feet. Anything less is Easy at best.
+    const feetX = activeFeet.map((k) => limbs[k].x);
+    const resting = activeHands.length === 2 && activeFeet.length === 2 &&
+      activeHands.every((k) => ik[k].jointAngleDeg >= CONFIG.straightJointDeg) &&
+      activeFeet.every((k) => ik[k].jointAngleDeg >= CONFIG.restKneeDeg) &&
+      pelvisX >= Math.min(...feetX) - CONFIG.restFootMargin &&
+      pelvisX <= Math.max(...feetX) + CONFIG.restFootMargin;
+    if (resting) {
+      for (const k of LIMB_KEYS) {
+        result.tensions[k] = Math.min(result.tensions[k], CONFIG.greenMax);
+        result.bands[k] = 'green';
+      }
+      coreDrain = 0;
+    } else {
+      coreDrain = Math.max(coreDrain, CONFIG.workDrain);
+    }
+
     result.coreDrain = coreDrain;
     return result;
   }
@@ -593,9 +613,9 @@
   const BENCHMARK_POSES = [
     {
       name: 'One-arm reach, arm to the side',
-      id: 'P18', proposed: 'Easy', draft: true,
+      id: 'P18', effort: 'Easy',
+      note: 'Flag: same-side hand and foot, the free leg as counterweight',
       guide: { title: 'One-arm reach', tip: 'Right hand and right foot on. The long left leg counterbalances while the left hand reaches up.' },
-      note: 'Draft drawing: its effort is not agreed yet',
       onWall: true,
       pelvisX: 1.30, pelvisY: 1.05, tilt: 0,
       limbs: {
@@ -608,9 +628,9 @@
     },
     {
       name: 'Straight arm, straight leg far out',
-      id: 'P17', proposed: 'Tiring', draft: true,
+      id: 'P17', effort: 'Tiring',
+      note: 'A straight leg costs less than a bent one',
       guide: { title: 'Straight arm + straight leg far out', tip: 'Same hips as P15, but the long leg holds you with less work.' },
-      note: 'Draft drawing: its effort is not agreed yet',
       onWall: true,
       pelvisX: 1.30, pelvisY: 1.05, tilt: 0,
       limbs: {
@@ -623,9 +643,9 @@
     },
     {
       name: 'Bent arm, one leg under',
-      id: 'P14', proposed: 'Tiring', draft: true,
+      id: 'P14', effort: 'Tiring',
+      note: 'One leg under the hips, the arm pulling',
       guide: { title: 'Bent arm + one leg', tip: 'Leg under your hips, but the arm is pulling.' },
-      note: 'Draft drawing: its effort is not agreed yet',
       onWall: true,
       pelvisX: 1.30, pelvisY: 1.30, tilt: 0,
       limbs: {
@@ -638,9 +658,9 @@
     },
     {
       name: 'Straight arm, one leg far out',
-      id: 'P15', proposed: 'Hard', draft: true,
+      id: 'P15', effort: 'Hard',
+      note: 'Bent leg far out to the side on one arm',
       guide: { title: 'Straight arm + leg far out', tip: 'Long arm, but the foot is well off to the side.' },
-      note: 'Draft drawing: its effort is not agreed yet',
       onWall: true,
       pelvisX: 1.30, pelvisY: 1.05, tilt: 0,
       limbs: {
@@ -653,9 +673,9 @@
     },
     {
       name: 'Bent arm, one leg far out',
-      id: 'P16', proposed: 'Very hard', draft: true,
+      id: 'P16', effort: 'Very hard',
+      note: 'Bent arm and bent leg far out',
       guide: { title: 'Bent arm + leg far out', tip: 'Pulling on a bent arm with the foot far away.' },
-      note: 'Draft drawing: its effort is not agreed yet',
       onWall: true,
       pelvisX: 1.30, pelvisY: 1.30, tilt: 0,
       limbs: {
@@ -668,9 +688,9 @@
     },
     {
       name: 'One leg, hips far out',
-      id: 'P8', proposed: 'Tiring', draft: true,
+      id: 'P8', effort: 'Tiring',
+      note: 'Two long arms help, but the only foot is far out',
       guide: { title: 'One leg, hips far out', tip: 'The only foot is well off to one side, so the leg works hard.' },
-      note: 'Draft drawing: its effort is not agreed yet',
       onWall: true,
       pelvisX: 1.55, pelvisY: 1.05, tilt: 0,
       limbs: {
@@ -698,8 +718,8 @@
     },
     {
       name: 'Rest stance (straight)',
-      id: 'P1', proposed: 'Rest',
-      effort: 'Rest', guide: { title: 'Standing tall', tip: 'Straight legs under you. Recover here.' },
+      id: 'P1',
+      effort: 'Rest', guide: { title: 'Standing tall', tip: 'Arms long, feet under you. Recover here.' },
       note: 'Straight legs under CoM, straight arms above',
       onWall: true,
       pelvisX: 1.30, pelvisY: 1.06, tilt: 0,
@@ -713,7 +733,7 @@
     },
     {
       name: 'Starter 4-hold crouch',
-      id: 'P3', proposed: 'Easy',
+      id: 'P3',
       effort: 'Easy', guide: { title: 'Frog crouch', tip: 'Hips low over both feet, arms relaxed.' },
       note: 'Feet under core, slight bent arms = green + mild slow drain',
       onWall: true,
@@ -728,7 +748,7 @@
     },
     {
       name: 'Straight-arm dead hang',
-      id: 'P10', proposed: 'Tiring',
+      id: 'P10',
       effort: 'Tiring', guide: { title: 'Dead hang', tip: 'No feet. Fine for a moment, get a foot on.' },
       note: 'No feet, full weight on straight arms = YELLOW',
       onWall: true,
@@ -743,7 +763,7 @@
     },
     {
       name: 'Bent-arm lock-off',
-      id: 'P13', proposed: 'Very hard',
+      id: 'P13',
       effort: 'Very hard', guide: { title: 'Lock-off, no feet', tip: 'Bent arms holding all your weight.' },
       note: 'No feet, chest pulled up sharply = RED',
       onWall: true,
@@ -758,14 +778,14 @@
     },
     {
       name: '3-hold stance (LF under CoM)',
-      id: 'P4', proposed: 'Easy',
-      effort: 'Rest', guide: { title: 'Three points', tip: 'One leg under the hips frees the other.' },
-      note: '2 hands (1 extended) + LF below CoM, RF free = comfortable',
+      id: 'P4',
+      effort: 'Easy', guide: { title: 'Three points', tip: 'One foot under the hips. Easy, but not a full rest.' },
+      note: 'Two long arms + one foot under the hips = easy, not rest',
       onWall: true,
       pelvisX: 1.18, pelvisY: 1.04, tilt: 0,
       limbs: {
         LH: { x: 0.98, y: 2.08, anchored: true },
-        RH: { x: 1.54, y: 1.88, anchored: true },
+        RH: { x: 1.54, y: 2.06, anchored: true },
         LF: { x: 1.14, y: 0.28, anchored: true },
         RF: { x: 1.40, y: 0.48, anchored: false },
       },
@@ -774,7 +794,7 @@
     {
       name: 'Adding unloaded RF (high/wide)',
       id: 'T2',
-      effort: 'Rest',
+      effort: 'Easy',
       note: 'Weight stays on LF; placing RF must NOT turn red or hurt!',
       onWall: true,
       pelvisX: 1.18, pelvisY: 1.04, tilt: 0,
@@ -788,7 +808,7 @@
     },
     {
       name: 'High step, lower foot on',
-      id: 'P5', proposed: 'Easy',
+      id: 'P5',
       note: 'Bent high leg but the lower leg still holds you = not tiring',
       effort: 'Easy', guide: { title: 'High step, foot below', tip: 'Lower foot still on: it carries you, the bent leg waits.' },
       onWall: true,
@@ -803,7 +823,7 @@
     },
     {
       name: 'High-step loaded (weight on LF)',
-      id: 'P11', proposed: 'Hard',
+      id: 'P11',
       note: 'Lower foot released: everything is on the bent leg = RED',
       effort: 'Hard', guide: { title: 'Stand up on a high step', tip: 'Lower foot off: one deeply bent leg lifts you.' },
       onWall: true,
@@ -818,22 +838,22 @@
     },
     {
       name: 'Wide split (weight centered)',
-      id: 'P2', proposed: 'Rest',
-      effort: 'Easy', guide: { title: 'Wide split', tip: 'Stable, but the legs work.' },
-      note: 'Both feet splayed far sideways bearing weight = YELLOW',
+      id: 'P2',
+      effort: 'Rest', guide: { title: 'Wide split', tip: 'Hips centered, arms long: a rest, even with wide legs.' },
+      note: 'Wide but centered with long arms = a rest',
       onWall: true,
       pelvisX: 1.30, pelvisY: 0.96, tilt: 0,
       limbs: {
-        LH: { x: 0.96, y: 1.94, anchored: true },
-        RH: { x: 1.64, y: 1.94, anchored: true },
+        LH: { x: 0.95, y: 1.98, anchored: true },
+        RH: { x: 1.65, y: 1.98, anchored: true },
         LF: { x: 0.66, y: 0.44, anchored: true },
         RF: { x: 1.94, y: 0.44, anchored: true },
       },
-      expect: { LF: ['yellow', 'red'], RF: ['yellow', 'red'] },
+      expect: { LF: 'green', RF: 'green', drainMax: 0.05 },
     },
     {
       name: 'Side pull on straight right arm',
-      id: 'P7', proposed: 'Easy', guide: { title: 'Side pull', tip: 'One long arm, both legs off to one side.' },
+      id: 'P7', guide: { title: 'Side pull', tip: 'One long arm, both legs off to one side.' },
       effort: 'Easy',
       note: 'Hanging off to the left, right arm and legs extended = comfortable, not RED',
       onWall: true,
@@ -848,9 +868,9 @@
     },
     {
       name: 'Straight arm over one leg',
-      id: 'P6', proposed: 'Easy',
+      id: 'P6',
       note: 'One leg under the hips, one long arm overhead = easy way to pull up',
-      effort: 'Rest', guide: { title: 'Straight arm + one leg', tip: 'Leg under your hips, arm long. Let the leg do the work.' },
+      effort: 'Easy', guide: { title: 'Straight arm + one leg', tip: 'Leg under your hips, arm long. Let the leg do the work.' },
       onWall: true,
       pelvisX: 1.30, pelvisY: 1.05, tilt: 0,
       limbs: {
@@ -863,7 +883,7 @@
     },
     {
       name: 'One straight arm, no feet',
-      id: 'P12', proposed: 'Very hard',
+      id: 'P12',
       note: 'Lose the leg and a straight arm can barely hold you: climbing this way must not work',
       effort: 'Very hard', guide: { title: 'One arm, no feet', tip: 'You can barely hold on. Stamina pours out.' },
       onWall: true,
@@ -878,7 +898,7 @@
     },
     {
       name: 'Off-balance barn door',
-      id: 'P9', proposed: 'Tiring',
+      id: 'P9',
       effort: 'Tiring', guide: { title: 'Barn door', tip: 'Body far out from your feet, legs barely helping.' },
       note: 'CoM swung far right outside feet = counter-arm LH stressed',
       onWall: true,

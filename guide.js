@@ -295,8 +295,7 @@
       .sort(byId)
       .map((pose) => {
         const ev = P.evaluatePose(pose.pelvisX, pose.pelvisY, pose.tilt, pose.limbs, pose.onWall);
-        // A draft has no game rule yet, so show the label we are proposing for it
-        const effort = pose.draft ? pose.proposed : P.effortOf(ev);
+        const effort = P.effortOf(ev);
         return { pose, ev, effort };
       });
 
@@ -323,7 +322,7 @@
       card.className = 'guide-card';
       card.innerHTML = `
         <canvas></canvas>
-        <span class="effort effort-${effort.toLowerCase().replace(' ', '-')}">${effort}${pose.draft ? ' · draft' : ''}</span>
+        <span class="effort effort-${effort.toLowerCase().replace(' ', '-')}">${effort}</span>
         <h3>${titleOf(pose)}</h3>
         <p>${pose.guide.tip}</p>`;
       container.appendChild(card);

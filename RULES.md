@@ -1,22 +1,27 @@
 # Chalk — Movement Rules
 
 What counts as a good move and a bad move. Change a rule here first, then the code and its benchmark pose.
-Each pose in `physics.js` has an effort label (Rest, Easy, Tiring, Hard, Very hard); `poses.html` checks them,
-and the ones with a `guide` entry appear in the game under the **?** button.
+Each pose in `physics.js` has an id (P1…) and an effort label (Rest, Easy, Tiring, Hard, Very hard); `poses.html` checks them,
+and the P poses appear in the game under the **?** button. T poses are test-only.
 
 ## Effort
 
-| # | Rule | Checked by (pose in `physics.js`) | Tuning |
+| # | Rule | Checked by (pose) | Tuning |
 |---|---|---|---|
-| E1 | **A fully extended limb is comfortable**, but a straight arm only when a leg is taking weight. Pulling up with a leg and a long arm is easy. | Straight arm over one leg; Side pull on straight right arm; Rest stance (straight) | `straightJointDeg`, `bentJointDeg`, `straightMaxTension`, `footSupportForRest` |
-| E2 | Feet under the body carry the weight, so the hands stay light. | Rest stance; Starter 4-hold crouch; 3-hold stance | foot support in `evaluatePose` |
-| E3 | With no foot support, stamina drains: tiring on two arms, very quickly on one. **You can't climb by hanging from straight arms.** | Straight-arm dead hang; One straight arm, no feet | `twoArmHangDrain`, `oneArmHangDrain` |
+| E0 | **Rest is strict:** both hands on with long arms, both feet on, knees open to at least a right angle, hips between the feet. Wide legs are fine. Every other position on the wall is Easy at best. | P1, P2; P3–P7 | `restKneeDeg`, `restFootMargin`, `workDrain` |
+| E1 | **A long arm is comfortable**, but only when a leg is taking weight. Bending it is harder. | P6, P7, P14 | `straightJointDeg`, `bentJointDeg`, `straightMaxTension`, `footSupportForRest` |
+| E2 | More points of contact is easier: four holds, then three, then one hand and one foot. | P1, P4, P6 | foot support in `evaluatePose` |
+| E3 | With no foot support, stamina drains: tiring on two arms, very quickly on one. **You can't climb by hanging from straight arms.** | P10, P12 | `twoArmHangDrain`, `oneArmHangDrain` |
+| E4 | A bent-arm lock-off with no feet is very hard. | P13 | `minElbowDeg` |
+| E5 | Adding a foot never makes the stance worse; a foot with no weight on it stays green. | T2 | |
+| E6 | A high, deeply bent leg is not tiring while the other foot is on a hold below. Once you stand up on the bent leg alone, it is hard. | P5, P11 | |
+| E7 | With one foot, the further your hips are from it, the harder. A straight leg costs less than a bent one. | P8, P15, P16, P17 | |
+| E8 | Swinging out past your feet (barn door) strains the opposite arm. | P9 | counter-arm pull in `evaluatePose` |
 | E9 | Every hand move made with no leg helping costs a burst of core, so moving fast does not make arms-only climbing work. | in game only | `campusMoveCost` |
-| E4 | A bent-arm lock-off with no feet is very hard (red). | Bent-arm lock-off | `minElbowDeg` |
-| E5 | Adding a foot never makes the stance worse; a foot with no weight on it stays green. | Adding unloaded RF | |
-| E6 | A high, deeply bent leg is not tiring while the other foot is on a hold below. Once that lower foot comes off and you stand up on the bent leg alone, it is hard. | High step, lower foot on; High-step loaded | |
-| E7 | A wide split with weight on both feet takes some effort. | Wide split | |
-| E8 | Swinging out past your feet (barn door) strains the opposite arm. Limited by E1 while that arm is extended. | Off-balance barn door | |
+
+## Technique taught in the tips
+
+The **?** guide animates these (`SEQUENCES` in `guide.js`): step one foot up and push on it, keep the holding arm long (S1, S2); move your hips towards a foot before letting go (S3); don't pull up with your arms (S4).
 
 ## Body limits
 
@@ -41,6 +46,8 @@ and the ones with a `guide` entry appear in the game under the **?** button.
 | R1 | One hold colour per climb, graded: yellow easy (many holds), blue medium (fewer), red hard (risky moves). |
 
 ## Ideas and open questions
+
+- Flag: the free leg should work as a counterweight. Today only the hips count as the centre of mass, so P18 is Easy without it.
 
 Note moves that feel wrong here, with what you did and what you expected.
 

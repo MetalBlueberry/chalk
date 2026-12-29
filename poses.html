@@ -101,7 +101,6 @@
     .badge.pass { background: rgba(34, 197, 94, 0.22); color: #86efac; }
     .badge.fail { background: rgba(239, 68, 68, 0.25); color: #fca5a5; }
     .note { margin: 0; font-size: 11px; color: var(--muted); }
-    .proposed { margin: 0; font-size: 12px; }
     .card canvas {
       width: 100%;
       height: 220px;
@@ -157,7 +156,7 @@
     <main id="grid" class="grid"></main>
     <aside class="app">
       <h2>In the app</h2>
-      <p class="guide-intro">Straight limbs rest, as long as a leg is taking weight. Dashed line: where your hips hang. Black bar: your feet.</p>
+      <p class="guide-intro">Full rest: both arms long, both feet on, hips between your feet, knees open. Dashed line: where your hips hang. Black bar: your feet.</p>
       <div class="guide-grid" id="guideGrid"></div>
     </aside>
   </div>
@@ -190,19 +189,18 @@
         issues.push(`drain: ${ev.coreDrain.toFixed(2)}/s > max ${pose.expect.drainMax}`);
       }
       const effort = P.effortOf(ev);
-      if (!pose.draft && effort !== pose.effort) issues.push(`effort: got ${effort}, expected ${pose.effort}`);
+      if (effort !== pose.effort) issues.push(`effort: got ${effort}, expected ${pose.effort}`);
       const ok = issues.length === 0;
-      if (ok && !pose.draft) passCount++;
+      if (ok) passCount++;
 
       const card = document.createElement('section');
       card.className = 'card';
       card.innerHTML = `
         <div class="card-top">
           <h2>${titleOf(pose)}</h2>
-          <span class="badge ${ok ? 'pass' : 'fail'}">${pose.draft ? 'DRAFT' : ok ? 'PASS' : 'FAIL'}</span>
+          <span class="badge ${ok ? 'pass' : 'fail'}">${ok ? 'PASS' : 'FAIL'}</span>
         </div>
         <p class="note">${pose.note}</p>
-        ${pose.proposed ? `<p class="proposed">Proposed: <b>${pose.proposed}</b> · Game today: <b>${effort}</b></p>` : ''}
         <canvas></canvas>
         <div class="metrics">
           ${P.LIMB_KEYS.map((k) => `
@@ -225,7 +223,7 @@
     window.ChalkGuide.renderGuide(document.getElementById('guideGrid'));
 
     const summary = document.getElementById('summary');
-    const total = P.BENCHMARK_POSES.filter((pose) => !pose.draft).length;
+    const total = P.BENCHMARK_POSES.length;
     summary.textContent = `${passCount} / ${total} benchmark poses passing`;
     if (passCount < total) summary.classList.add('fail');
   </script>
