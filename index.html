@@ -59,33 +59,30 @@
       </div>
 
       <div class="editor hidden" id="editorPanel">
-        <p class="editor-help">Tap the wall to add a block. Tap a block to select it, then drag to move it. Drag labels, or tap to edit them. Drag the wall to scroll, pinch to zoom.</p>
-        <div class="editor-row">
-          <button type="button" data-tool="hold">Blocks</button>
-          <button type="button" id="finishToggle">Finish</button>
-          <button type="button" id="bothBtn">2-way</button>
-          <button type="button" id="turnBtn">Turn ↻</button>
-        </div>
+        <p class="editor-help">Tap to add or select a block, then drag it. Drag the wall to scroll, pinch to zoom.</p>
         <div class="editor-row" id="editorKinds">
-          <button type="button" data-kind="jug">Jug</button>
-          <button type="button" data-kind="sloper">Sloper</button>
-          <button type="button" data-kind="edge">Edge</button>
-          <button type="button" data-kind="chip">Foot</button>
-          <button type="button" id="bigToggle">Big</button>
+          <button type="button" class="tool" data-kind="jug">Jug</button>
+          <button type="button" class="tool" data-kind="sloper">Sloper</button>
+          <button type="button" class="tool" data-kind="edge">Edge</button>
+          <button type="button" class="tool" data-kind="chip">Foot</button>
+          <span class="divider"></span>
+          <button type="button" class="tool" id="bigToggle">Big</button>
         </div>
-        <div class="editor-row" id="editorColors">
-          <label class="custom-color">Custom <input type="color" id="customColor" value="#ff66cc" /></label>
-        </div>
+        <div class="editor-row" id="editorColors" role="group" aria-label="Colour"></div>
         <div class="editor-row">
-          <button type="button" data-tool="label">Label</button>
-          <button type="button" data-tool="start">Start spot</button>
-          <button type="button" id="deleteBtn" disabled>Delete block</button>
+          <button type="button" class="tool" id="finishToggle"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V4M5 4h13l-3 4.5 3 4.5H5"/></svg><span>Finish</span></button>
+          <button type="button" class="tool edge-only" id="bothBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M7 8l5-5 5 5M7 16l5 5 5-5"/></svg><span>2-way</span></button>
+          <button type="button" class="tool edge-only" id="turnBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.6-5.9M20 3v5h-5"/></svg><span>Turn</span></button>
+          <button type="button" class="tool" id="deleteBtn" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/></svg><span>Delete</span></button>
+          <span class="divider"></span>
+          <button type="button" class="tool" data-tool="label"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12V4h8l10 10-8 8z"/><path d="M7.5 8.5h.01"/></svg><span>Label</span></button>
+          <button type="button" class="tool" data-tool="start"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="6" r="2.5"/><path d="M12 9v7M8 21l4-5 4 5M7 12h10"/></svg><span>Start</span></button>
         </div>
-        <div class="editor-row">
-          <button type="button" id="textBtn">Layout text</button>
-          <button type="button" id="resetLevelBtn">Restore original</button>
-          <button type="button" class="editor-done" id="testBtn">Test</button>
-          <button type="button" class="editor-done" id="editDoneBtn">Climb</button>
+        <div class="editor-row editor-actions">
+          <button type="button" class="tool" id="textBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 7l-5 5 5 5M16 7l5 5-5 5"/></svg><span>As text</span></button>
+          <button type="button" class="tool danger" id="resetLevelBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3L2 20h20zM12 10v4M12 17h.01"/></svg><span>Restore</span></button>
+          <button type="button" class="go test" id="testBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4l12 8-12 8z"/></svg><span>Test</span></button>
+          <button type="button" class="go climb" id="editDoneBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20l7-12 4 6 2-3 5 9zM10 8V3l4 1.5-4 1.5"/></svg><span>Climb</span></button>
         </div>
         <div class="editor-text hidden" id="layoutBox">
           <textarea id="layoutText" spellcheck="false" aria-label="Layout as JSON"></textarea>

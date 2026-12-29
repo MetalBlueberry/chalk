@@ -7,7 +7,7 @@
   const canvas = game.canvas;
   const panel = $('editorPanel');
 
-  const COLORS = ['yellow', 'blue', 'red', 'green', 'purple', 'orange', 'teal', 'coral', 'white', 'black'];
+  const COLORS = ['yellow', 'blue', 'red', 'green', 'purple', 'teal', 'white', 'black'];
   const pick = { tool: 'hold', color: 'yellow', finish: false, kind: 'jug', big: false, both: false, dir: 0 };
   const H = global.ChalkHolds;
   let selected = -1;
@@ -63,11 +63,10 @@
     for (const b of panel.querySelectorAll('[data-tool]')) b.classList.toggle('on', b.dataset.tool === pick.tool);
     $('finishToggle').classList.toggle('on', pick.finish);
     $('bigToggle').classList.toggle('on', pick.big);
-    $('turnBtn').disabled = pick.kind !== 'edge';
-    $('bothBtn').disabled = pick.kind !== 'edge';
+    for (const b of panel.querySelectorAll('.edge-only')) b.classList.toggle('hidden', pick.kind !== 'edge');
     $('bothBtn').classList.toggle('on', pick.kind === 'edge' && pick.both);
     drawIcons();
-    for (const b of panel.querySelectorAll('[data-kind]')) b.classList.toggle('on', b.dataset.kind === pick.kind);
+    for (const b of panel.querySelectorAll('[data-kind]')) b.classList.toggle('on', pick.tool === 'hold' && b.dataset.kind === pick.kind);
     $('deleteBtn').disabled = selected < 0;
     for (const b of panel.querySelectorAll('[data-color]')) b.classList.toggle('on', b.dataset.color === pick.color);
   }
@@ -169,13 +168,12 @@
     b.setAttribute('aria-label', color);
     b.style.background = game.paletteFor(color).fill;
     b.addEventListener('click', () => chooseColor(color));
-    $('editorColors').insertBefore(b, $('editorColors').lastElementChild);
+    $('editorColors').append(b);
   }
-  $('customColor').addEventListener('change', (e) => chooseColor(e.target.value));
   for (const b of panel.querySelectorAll('[data-tool]')) {
     b.addEventListener('click', () => {
       select(-1);
-      pick.tool = b.dataset.tool;
+      pick.tool = pick.tool === b.dataset.tool ? 'hold' : b.dataset.tool;
       refresh();
     });
   }
