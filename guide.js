@@ -300,6 +300,38 @@
     requestAnimationFrame(tick);
   }
 
+  // The kinds of hold, drawn with every variant the wall uses
+  const HOLD_GUIDE = [
+    { title: 'Jug', tip: 'Easy from any direction. Has a bolt in the middle.', hold: {} },
+    { title: 'Sloper', tip: 'Smooth and round. Your hand works much harder; feet stand on it as usual.', hold: { kind: 'sloper' } },
+    { title: 'Edge', tip: 'Flat, with a bright lip and an arrow. Load it the way the arrow points: hang below it, or stand right on top. Any other angle turns red fast, hands and feet.', hold: { kind: 'edge' }, turns: [0, 90, 180, 270] },
+    { title: 'Foot chip', tip: 'Tiny. Only feet can use it.', hold: { kind: 'chip' } },
+    { title: 'Big', tip: 'Any of jug, sloper or edge can be big: two limbs fit, so you can match hands or share with a foot.', hold: { big: true }, variants: [{ big: true }, { big: true, kind: 'sloper' }, { big: true, kind: 'edge' }] },
+  ];
+
+  function holdCard({ title, tip, hold, turns, variants }) {
+    const H = global.ChalkHolds;
+    const list = variants || H.SHAPES[hold.kind || 'jug'].map((_, shape) => ({ ...hold, shape, dir: turns ? turns[shape % turns.length] : 0 }));
+    const card = document.createElement('article');
+    card.className = 'guide-card hold-card';
+    card.innerHTML = `<canvas></canvas><h3>${title}</h3><p>${tip}</p>`;
+    const canvas = card.querySelector('canvas');
+    const dpr = Math.min(global.devicePixelRatio || 1, 2);
+    const w = 240, h = 70;
+    canvas.width = w * dpr;
+    canvas.height = h * dpr;
+    const ctx = canvas.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.fillStyle = '#e0d3bc';
+    ctx.fillRect(0, 0, w, h);
+    const step = w / list.length;
+    list.forEach((o, i) => {
+      // True relative sizes, scaled up to be readable
+      H.drawHold(ctx, step * (i + 0.5), h / 2 - (o.kind === 'edge' ? 4 : 0), H.radiusOf(o) * 140, { ...o, color: 'teal' });
+    });
+    return card;
+  }
+
   function renderGuide(container) {
     const items = P.BENCHMARK_POSES.filter((pose) => pose.id[0] === 'P')
       .sort(byId)
@@ -326,6 +358,8 @@
       container.appendChild(card);
       playSequence(card, seq);
     }
+    heading('Holds');
+    for (const entry of HOLD_GUIDE) container.appendChild(holdCard(entry));
     heading('Positions (reference)');
     for (const { pose, ev, effort } of items) {
       const card = document.createElement('article');

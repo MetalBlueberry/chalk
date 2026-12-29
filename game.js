@@ -16,7 +16,6 @@
   // ---------------------------------------------------------------------------
   const {
     CONFIG,
-    HOLD_PALETTE,
     LIMB_KEYS,
     LIMB_META,
     clamp,
@@ -30,6 +29,8 @@
     evaluatePose,
   } = window.ChalkPhysics;
 
+  const { paletteFor, radiusOf, drawHold } = window.ChalkHolds;
+
   // The wall layout (see level.js). The editor changes `level` and calls applyLevel().
   let level = window.ChalkLevel.load();
   let HOLDS = [];
@@ -39,18 +40,10 @@
   const sandbox = () => test !== null && !test.real; // nothing can slip or fall
 
   function applyLevel() {
-    HOLDS = level.holds.map((h, i) => ({ ...h, id: `b${i}`, r: h.type === 'finish' ? 0.135 : 0.1 }));
+    HOLDS = level.holds.map((h, i) => ({ ...h, id: `b${i}`, r: radiusOf(h) }));
   }
   applyLevel();
 
-  function paletteFor(color) {
-    if (HOLD_PALETTE[color]) return HOLD_PALETTE[color];
-    if (!/^#[0-9a-f]{6}$/i.test(color)) return HOLD_PALETTE.teal;
-    const mix = (to, k) => '#' + [1, 3, 5]
-      .map((i) => Math.round(lerp(parseInt(color.slice(i, i + 2), 16), to, k)).toString(16).padStart(2, '0'))
-      .join('');
-    return { fill: color, dark: mix(0, 0.4), rim: mix(255, 0.45) };
-  }
 
   // ---------------------------------------------------------------------------
   // Game State
@@ -189,7 +182,6 @@
     state.camBottom = Math.max(-0.26, py - (view.wallHeightPx / view.scale) * 0.3);
 
     const { anchors } = getBodyAnchors(px, py, 0);
-    const taken = new Set();
     // Where each limb would like to be, relative to its shoulder or hip
     const wish = { LH: [-0.08, 0.45], RH: [0.08, 0.45], LF: [-0.1, -0.65], RF: [0.1, -0.65] };
     for (const k of LIMB_KEYS) {
@@ -202,14 +194,14 @@
       for (const h of HOLDS) {
         const reach = dist(a.x, a.y, h.x, h.y);
         const usable = reach <= meta.fullReach && reach >= minLimbDist(meta.isArm) &&
-          (meta.isArm || h.y <= py + CONFIG.footMaxAboveHip) && !taken.has(h.id);
+          (meta.isArm ? h.kind !== 'chip' : h.y <= py + CONFIG.footMaxAboveHip) && !occupantOf(h.id, k);
         if (usable && (!best || dist(wx, wy, h.x, h.y) < dist(wx, wy, best.x, best.y))) best = h;
       }
       limb.onFloor = false;
-      limb.holdId = best ? best.id : null;
-      limb.x = best ? best.x : wx;
-      limb.y = best ? best.y : (meta.isArm ? a.y - 0.45 : a.y - 0.7);
-      if (best) taken.add(best.id);
+      limb.holdId = null;
+      limb.x = wx;
+      limb.y = meta.isArm ? a.y - 0.45 : a.y - 0.7;
+      if (best) take(k, best);
     }
     updateIK();
   }
@@ -218,20 +210,16 @@
   // so a block you nudged pulls the limb along, and one you moved away or removed lets go.
   function regrip() {
     const { anchors } = getBodyAnchors(state.pelvisX, state.pelvisY, state.tilt);
-    const taken = new Set();
-    for (const k of LIMB_KEYS) {
+    const held = LIMB_KEYS.filter((k) => state.limbs[k].holdId !== null);
+    for (const k of held) state.limbs[k].holdId = null; // ids shift when blocks are removed
+    for (const k of held) {
       const limb = state.limbs[k];
-      if (limb.holdId === null) continue;
       const meta = LIMB_META[k];
-      const hold = findNearestHold(limb.x, limb.y, CONFIG.holdSnapRadius);
-      limb.holdId = null;
+      const hold = findNearestHold(limb.x, limb.y, CONFIG.holdSnapRadius, k);
       limb.pullStrain = 0;
-      if (hold && !taken.has(hold.id) &&
+      if (hold && !occupantOf(hold.id, k) &&
           dist(anchors[k].x, anchors[k].y, hold.x, hold.y) <= meta.fullReach * 1.08) {
-        taken.add(hold.id);
-        limb.holdId = hold.id;
-        limb.x = hold.x;
-        limb.y = hold.y;
+        take(k, hold);
       }
     }
     // A fall that happened just before editing is forgotten
@@ -281,10 +269,12 @@
     return HOLDS.find((h) => h.id === id) || null;
   }
 
-  function findNearestHold(x, y, radius) {
+  // The closest hold this limb can use: foot chips are no good to a hand
+  function findNearestHold(x, y, radius, key) {
     let best = null;
     let bestD = radius;
     for (const h of HOLDS) {
+      if (h.kind === 'chip' && LIMB_META[key].isArm) continue;
       const d = dist(x, y, h.x, h.y);
       if (d <= bestD + h.r * 0.35) {
         best = h;
@@ -292,6 +282,27 @@
       }
     }
     return best;
+  }
+
+  // Where a limb sits on a hold: a big one has a left and a right side
+  function seat(key, hold) {
+    if (!hold.big) return { x: hold.x, y: hold.y };
+    const other = LIMB_KEYS.find((k) => k !== key && state.limbs[k].holdId === hold.id);
+    const side = other ? (state.limbs[other].x > hold.x ? -1 : 1) : LIMB_META[key].side;
+    return { x: hold.x + side * 0.07, y: hold.y };
+  }
+
+  function take(key, hold) {
+    const limb = state.limbs[key];
+    Object.assign(limb, seat(key, hold));
+    limb.holdId = hold.id;
+    limb.onFloor = false;
+    limb.pullStrain = 0;
+  }
+
+  // The physics needs to know what each limb is on
+  function syncGrips() {
+    for (const k of LIMB_KEYS) state.limbs[k].grip = getHoldById(state.limbs[k].holdId);
   }
 
   // ---------------------------------------------------------------------------
@@ -347,7 +358,7 @@
     const dx = inp.px - inp.startPx;
     const over = Math.abs(dx) - CONFIG.walkDragPx;
     if (over <= 0) return;
-    const step = Math.sign(dx) * Math.min(1, over / 40) * CONFIG.walkSpeed * dt;
+    const step = Math.sign(dx) * Math.min(CONFIG.walkBoost, over / 40) * CONFIG.walkSpeed * dt;
     inp.startPelvisX = clamp(
       inp.startPelvisX + step,
       CONFIG.maxWallMargin - Math.sign(dx) * CONFIG.walkDragPx * CONFIG.bodySensitivity,
@@ -367,10 +378,16 @@
     }
     if (!state.isOnFloor) return;
 
+    // However fast you walk, a foot never trails far behind
+    for (const foot of [LF, RF]) {
+      const rest = state.pelvisX + LIMB_META[foot.key].side * 0.14;
+      foot.x = clamp(foot.x, rest - 0.4, rest + 0.4);
+    }
+
     const moving = LF.step ? LF : RF.step ? RF : null;
     if (moving) {
       const s = moving.step;
-      s.t = Math.min(1, s.t + dt / 0.11);
+      s.t = Math.min(1, s.t + dt / s.duration);
       moving.x = lerp(s.from, s.to, s.t);
       moving.y = Math.sin(s.t * Math.PI) * 0.07;
       if (s.t >= 1) {
@@ -384,7 +401,10 @@
     const foot = Math.abs(gap(LF)) > Math.abs(gap(RF)) ? LF : RF;
     const g = gap(foot);
     // Overshoot a little in the walking direction so the stride keeps up
-    if (Math.abs(g) > 0.16) foot.step = { from: foot.x, to: foot.x + g + Math.sign(g) * 0.14, t: 0 };
+    if (Math.abs(g) > 0.16) {
+      const duration = clamp(0.035 / Math.abs(g), 0.045, 0.11); // quicker steps when left behind
+      foot.step = { from: foot.x, to: foot.x + g + Math.sign(g) * 0.14, t: 0, duration };
+    }
   }
 
   // ---------------------------------------------------------------------------
@@ -658,6 +678,7 @@
     );
     const onWall = !state.isOnFloor && (activeHands.length > 0 || state.pelvisY > 0.90);
 
+    syncGrips();
     const evaluation = evaluatePose(
       state.pelvisX,
       state.pelvisY,
@@ -665,6 +686,7 @@
       state.limbs,
       onWall
     );
+    state.offAngle = evaluation.offAngle;
 
     for (const k of LIMB_KEYS) {
       const limb = state.limbs[k];
@@ -796,7 +818,7 @@
     const maxBottom = Math.max(minBottom, level.size.height + 0.3 - visibleH);
     const clampedTarget = clamp(desiredBottom, minBottom, maxBottom);
     state.camBottom = lerp(state.camBottom, clampedTarget, Math.min(1, dt * 5.2));
-    state.camX = lerp(state.camX, cameraTargetX(), Math.min(1, dt * 5.2));
+    state.camX = lerp(state.camX, cameraTargetX(), Math.min(1, dt * 8));
   }
 
   // ---------------------------------------------------------------------------
@@ -972,10 +994,11 @@
     inp.aimMoved = true;
   }
 
-  // A hold has room for one limb. Returns the other hand or foot already on it, if any.
+  // A hold takes one limb, a big one two. Returns the limb that has to leave to make room, if any.
   function occupantOf(holdId, key) {
-    const other = LIMB_KEYS.find((k) => k !== key && state.limbs[k].holdId === holdId);
-    return other ? state.limbs[other] : null;
+    const others = LIMB_KEYS.filter((k) => k !== key && state.limbs[k].holdId === holdId);
+    const room = getHoldById(holdId)?.big ? 2 : 1;
+    return others.length >= room ? state.limbs[others[0]] : null;
   }
 
   // Letting go of the body control plants any dangling foot that is right by a hold (or the mat)
@@ -984,7 +1007,7 @@
       const limb = state.limbs[k];
       if (limb.holdId !== null || limb.onFloor) continue;
       const anchor = state.body.anchors[k];
-      const hold = findNearestHold(limb.x, limb.y, CONFIG.holdSnapRadius);
+      const hold = findNearestHold(limb.x, limb.y, CONFIG.holdSnapRadius, k);
 
       if (
         hold &&
@@ -992,9 +1015,7 @@
         hold.y <= anchor.y + CONFIG.footMaxAboveHip &&
         dist(anchor.x, anchor.y, hold.x, hold.y) <= LIMB_META[k].fullReach
       ) {
-        limb.holdId = hold.id;
-        limb.x = hold.x;
-        limb.y = hold.y;
+        take(k, hold);
         spawnChalk(limb.x, limb.y, 11);
         triggerHaptic(16);
       } else if (limb.y <= CONFIG.floorSnapHeight) {
@@ -1039,7 +1060,7 @@
     tx = clamp(tx, 0.08, level.size.width - 0.08);
     ty = clamp(ty, 0, level.size.height);
 
-    const hold = findNearestHold(tx, ty, CONFIG.holdSnapRadius);
+    const hold = findNearestHold(tx, ty, CONFIG.holdSnapRadius, key);
     // A hand can also go into the chalk bag, unless a hold is closer
     const bag = chalkBag();
     const toBag = dist(tx, ty, bag.x, bag.y);
@@ -1056,8 +1077,9 @@
       inp.hoveredHold = hold;
       // The hold you just left can be re-grabbed, but must not pull the limb back while you move
       const magnet = hold.id !== inp.originHoldId;
-      inp.aimTargetX = magnet ? hold.x : tx;
-      inp.aimTargetY = magnet ? hold.y : ty;
+      const spot = magnet ? seat(key, hold) : { x: tx, y: ty };
+      inp.aimTargetX = spot.x;
+      inp.aimTargetY = spot.y;
     } else {
       inp.hoveredHold = null;
       inp.aimTargetX = tx;
@@ -1084,11 +1106,7 @@
           replaced.pullStrain = 0;
           spawnFloater(inp.hoveredHold.x, inp.hoveredHold.y + 0.14, 'SWAP', '#0ea5e9');
         }
-        limb.holdId = inp.hoveredHold.id;
-        limb.onFloor = false;
-        limb.x = inp.hoveredHold.x;
-        limb.y = inp.hoveredHold.y;
-        limb.pullStrain = 0;
+        take(inp.limbKey, inp.hoveredHold);
         spawnChalk(limb.x, limb.y, 11);
         triggerHaptic(16);
 
@@ -1274,19 +1292,6 @@
     ctx.restore();
   }
 
-  function drawHoldShape(sx, sy, rPx, shape) {
-    ctx.beginPath();
-    if (shape === 0) {
-      // Rounded jug pebble
-      ctx.ellipse(sx, sy, rPx * 1.18, rPx * 0.85, -0.18, 0, Math.PI * 2);
-    } else if (shape === 1) {
-      // Slight rounded blob
-      ctx.ellipse(sx, sy, rPx * 1.05, rPx * 0.92, 0.25, 0, Math.PI * 2);
-    } else {
-      // Wide positive hold
-      ctx.roundRect(sx - rPx * 1.18, sy - rPx * 0.72, rPx * 2.36, rPx * 1.44, rPx * 0.65);
-    }
-  }
 
   function drawHolds() {
     const hovered = state.input.mode === 'aiming' ? state.input.hoveredHold : null;
@@ -1319,38 +1324,8 @@
         ctx.restore();
       }
 
-      // Drop shadow
       ctx.save();
-      ctx.fillStyle = 'rgba(40, 28, 16, 0.28)';
-      drawHoldShape(sx + 2, sy + 4, rPx, h.shape);
-      ctx.fill();
-
-      // Main hold body
-      ctx.fillStyle = pal.fill;
-      ctx.strokeStyle = pal.dark;
-      ctx.lineWidth = 2;
-      drawHoldShape(sx, sy, rPx, h.shape);
-      ctx.fill();
-      ctx.stroke();
-
-      // Top rim highlight + chalk smudge
-      ctx.fillStyle = pal.rim;
-      ctx.globalAlpha = 0.55;
-      ctx.beginPath();
-      ctx.ellipse(sx - rPx * 0.18, sy - rPx * 0.28, rPx * 0.62, rPx * 0.22, -0.1, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.globalAlpha = isHeld ? 0.5 : 0.22;
-      ctx.fillStyle = '#f8fafc';
-      ctx.beginPath();
-      ctx.ellipse(sx + rPx * 0.12, sy - rPx * 0.16, rPx * 0.45, rPx * 0.22, 0.15, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.globalAlpha = 1;
-
-      // Bolt center dot
-      ctx.fillStyle = 'rgba(15, 23, 42, 0.45)';
-      ctx.beginPath();
-      ctx.arc(sx, sy + rPx * 0.08, Math.max(2, rPx * 0.16), 0, Math.PI * 2);
-      ctx.fill();
+      drawHold(ctx, sx, sy, rPx, h);
 
       // Grab-ready highlight ring when aiming a limb over this hold
       if (editing && selected >= 0 && h.id === `b${selected}`) {
@@ -1786,13 +1761,14 @@
         status = inp.hoveredBag ? (inp.chalkT >= 1 ? 'DRY!' : 'CHALKING…') : inp.hoveredHold ? 'RELEASE!' : 'AIMING';
       } else if (limb.pullStrain > 0.25) status = 'STRAIN!';
       else if (limb.fatigue > 0.72 && limb.holdId) status = 'SLIP RISK';
+      else if (limb.holdId && state.offAngle?.[q.key] > 0.2) status = 'BAD ANGLE';
       else if (limb.sweat > 0.45) status = 'SWEATY';
       else if (limb.onFloor) status = 'FLOOR';
       else if (limb.holdId) status = 'HELD';
 
       ctx.font = '700 10px system-ui, sans-serif';
       ctx.fillStyle =
-        status === 'STRAIN!' || status === 'SLIP RISK'
+        status === 'STRAIN!' || status === 'SLIP RISK' || status === 'BAD ANGLE'
           ? '#fca5a5'
           : isActive
             ? '#bae6fd'

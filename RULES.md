@@ -39,9 +39,9 @@ The **?** guide animates these (`SEQUENCES` in `guide.js`): step one foot up and
 |---|---|
 | C1 | Drag a limb to the center and it follows the finger immediately, with no dead zone. The first movement releases it. Limbs only, not body control. |
 | C2 | Releasing the body control plants a dangling foot that is very close to a reachable hold or the mat. |
-| C3 | On the mat, dragging the body far sideways walks along the wall. |
+| C3 | On the mat, dragging the body far sideways walks along the wall, faster the further you drag. |
 | C4 | Pulling the body up peels the first foot off easily. The last foot holds and stops you at the top of your reach; it only comes off with a much harder, deliberate pull (a pull-up). |
-| C5 | A hold takes one limb. Grabbing one that is in use, with a hand or a foot, releases whatever was there. |
+| C5 | A hold takes one limb (a big one two, see G5). Grabbing one that is full, with a hand or a foot, releases whatever was there. |
 
 ## Sweat and chalk
 
@@ -52,6 +52,18 @@ The **?** guide animates these (`SEQUENCES` in `guide.js`): step one foot up and
 | H3 | Drag a free hand to the chalk bag at the back of the waist and keep it there for about a second to dry it. | `chalkTime`, `chalkSnapRadius` |
 | H4 | Standing on the mat dries both hands. | |
 
+## Holds
+
+A harder hold pushes the limb towards red, which also costs effort, tires it and makes hands sweat. Grabbing is never harder. Shapes within a type only change the look (`holds.js`).
+
+| # | Rule | Tuning |
+|---|---|---|
+| G1 | **Jug:** easy from any direction. | |
+| G2 | **Sloper:** a hand works harder from any angle. Feet stand on it like a jug. | `sloperGrip`, `sloperExtra` |
+| G3 | **Edge:** loads one way only. A hand pulls from the hold towards its shoulder, a foot pushes from the hip into it. Inside the good angle it is a jug; further off, redder. Feet get a wider angle. A foot carrying no weight doesn't care. | `edgeHandCone`, `edgeFootCone`, `edgeFalloff`, `edgePenalty` |
+| G4 | **Foot chip:** feet only, drawn tiny. | |
+| G5 | **Big** (jug, sloper or edge): takes two limbs. Every other hold takes one (C5). | |
+
 ## Routes
 
 | # | Rule |
@@ -60,12 +72,6 @@ The **?** guide animates these (`SEQUENCES` in `guide.js`): step one foot up and
 | R2 | Every built-in route can be climbed without jumping, with at least one foot on for every hand move. Red is hard because it needs extended arms and legs, never because it leaves you hanging from your hands. |
 
 ## Ideas and open questions
-
-- Planned, not built. Hold types (today every hold is a jug, easy from any angle):
-  - **Big and small:** only a big hold takes two limbs (`occupantOf` in `game.js`).
-  - **Edge:** directional; easy to hold along its axis, very hard from any other angle.
-  - **Sloper:** any angle works, but harder to hold than a jug.
-  - **Foot chip:** for feet only, never hands; drawn small.
 
 - Flag: the free leg should work as a counterweight. Today only the hips count as the centre of mass, so P18 is rated like any long arm over a bent leg (Tiring), though it was first proposed as Easy.
 

@@ -8,7 +8,8 @@
   const panel = $('editorPanel');
 
   const COLORS = ['yellow', 'blue', 'red', 'green', 'purple', 'orange', 'teal', 'coral', 'white', 'black'];
-  const pick = { tool: 'hold', color: 'yellow', finish: false };
+  const pick = { tool: 'hold', color: 'yellow', finish: false, kind: 'jug', big: false, dir: 0 };
+  const H = global.ChalkHolds;
   let selected = -1;
   let open = false;
   let drag = null;
@@ -28,6 +29,9 @@
       const h = game.level.holds[index];
       pick.color = h.color;
       pick.finish = h.type === 'finish';
+      pick.kind = h.kind || 'jug';
+      pick.big = Boolean(h.big);
+      pick.dir = h.dir || 0;
     } else {
       pick.finish = false;
     }
@@ -37,6 +41,9 @@
   function refresh() {
     for (const b of panel.querySelectorAll('[data-tool]')) b.classList.toggle('on', b.dataset.tool === pick.tool);
     $('finishToggle').classList.toggle('on', pick.finish);
+    $('bigToggle').classList.toggle('on', pick.big);
+    $('turnBtn').disabled = pick.kind !== 'edge';
+    for (const b of panel.querySelectorAll('[data-kind]')) b.classList.toggle('on', b.dataset.kind === pick.kind);
     $('deleteBtn').disabled = selected < 0;
     for (const b of panel.querySelectorAll('[data-color]')) b.classList.toggle('on', b.dataset.color === pick.color);
   }
@@ -66,6 +73,42 @@
     refresh();
   }
 
+  // Writes the picked kind, size and edge direction onto a block
+  function dress(hold) {
+    delete hold.kind;
+    delete hold.big;
+    delete hold.dir;
+    if (pick.kind !== 'jug') hold.kind = pick.kind;
+    if (pick.big) hold.big = true;
+    if (pick.kind === 'edge' && pick.dir) hold.dir = pick.dir;
+  }
+
+  for (const b of panel.querySelectorAll('[data-kind]')) {
+    b.addEventListener('click', () => {
+      pick.tool = 'hold';
+      pick.kind = b.dataset.kind;
+      if (pick.kind === 'chip') pick.big = pick.finish = false; // hands cannot use it
+      changeSelected((h) => {
+        dress(h);
+        h.shape = H.randomShape(pick.kind);
+        if (pick.kind === 'chip') delete h.type;
+      });
+      refresh();
+    });
+  }
+  $('bigToggle').addEventListener('click', () => {
+    pick.tool = 'hold';
+    pick.big = !pick.big;
+    if (pick.big && pick.kind === 'chip') pick.kind = 'jug';
+    changeSelected(dress);
+    refresh();
+  });
+  $('turnBtn').addEventListener('click', () => {
+    pick.dir = (pick.dir + 45) % 360;
+    changeSelected(dress);
+    refresh();
+  });
+
   for (const color of COLORS) {
     const b = document.createElement('button');
     b.type = 'button';
@@ -87,8 +130,9 @@
   $('finishToggle').addEventListener('click', () => {
     pick.tool = 'hold';
     pick.finish = !pick.finish;
+    if (pick.finish && pick.kind === 'chip') pick.kind = 'jug';
     const finish = pick.finish;
-    changeSelected((h) => { if (finish) h.type = 'finish'; else delete h.type; });
+    changeSelected((h) => { dress(h); if (finish) h.type = 'finish'; else delete h.type; });
     refresh();
   });
   $('deleteBtn').addEventListener('click', () => {
@@ -129,7 +173,8 @@
       // With a block selected, tapping elsewhere only lets go of it
       if (selected >= 0) return select(-1);
       if (y < 0.1 || y > height) return;
-      const hold = { x: px, y: round(y), color: pick.color, shape: Math.floor(Math.random() * 3) };
+      const hold = { x: px, y: round(y), color: pick.color, shape: H.randomShape(pick.kind) };
+      dress(hold);
       if (pick.finish) hold.type = 'finish';
       level.holds.push(hold);
       keepOneFinish(level, hold);

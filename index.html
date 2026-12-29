@@ -58,6 +58,14 @@
           <button type="button" data-tool="hold">Blocks</button>
           <button type="button" id="finishToggle">Finish</button>
         </div>
+        <div class="editor-row" id="editorKinds">
+          <button type="button" data-kind="jug">Jug</button>
+          <button type="button" data-kind="sloper">Sloper</button>
+          <button type="button" data-kind="edge">Edge</button>
+          <button type="button" data-kind="chip">Foot</button>
+          <button type="button" id="bigToggle">Big</button>
+          <button type="button" id="turnBtn">Turn ↻</button>
+        </div>
         <div class="editor-row" id="editorColors">
           <label class="custom-color">Custom <input type="color" id="customColor" value="#ff66cc" /></label>
         </div>
@@ -87,7 +95,7 @@
       <div class="overlay guide hidden" id="guideOverlay" role="dialog" aria-modal="true" aria-label="Position guide">
         <div class="guide-panel">
           <h2>Climbing tips</h2>
-          <p class="guide-intro">Full rest: both arms long, both feet on, hips between your feet, knees open. Dashed line: where your hips hang. Black bar: your feet.</p>
+          <p class="guide-intro">Colours show how hard a limb works. Full rest: both arms long, both feet on, hips between your feet, knees open. Dashed line: where your hips hang. Black bar: your feet.</p>
           <div class="guide-grid" id="guideGrid"></div>
           <button type="button" class="primary-btn" id="guideCloseBtn">Back to the wall</button>
         </div>
@@ -108,6 +116,7 @@
   </main>
 
   <script src="physics.js"></script>
+  <script src="holds.js"></script>
   <script src="level.js"></script>
   <script src="guide.js"></script>
   <script src="game.js"></script>

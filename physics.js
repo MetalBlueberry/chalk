@@ -54,6 +54,12 @@
     sweatPenalty: 1,          // extra fatigue at full sweat: 1 = tires twice as fast
     chalkTime: 0.9,           // seconds a hand stays in the bag to get dry
     chalkSnapRadius: 0.16,    // how close a dragged hand has to get to the bag (m)
+    sloperGrip: 1.45,         // a hand on a sloper works this much harder...
+    sloperExtra: 0.08,        // ...plus this, so it never feels like a jug
+    edgeHandCone: 45,         // degrees off the good direction an edge still feels like a jug (hands)
+    edgeFootCone: 60,         // ...and for feet
+    edgeFalloff: 45,          // degrees past the cone until it is as bad as it gets
+    edgePenalty: 0.7,         // tension added on a badly loaded edge
     workDrain: 0.6,           // every other position on the wall costs at least this (core/sec)
     // One hand and one foot: effort rises as the arm and leg fold (see RULES.md E10)
     foldedElbowDeg: 95,       // at or below this the arm counts as fully bent
@@ -65,7 +71,8 @@
     oneArmHangDrain: 8,       // ...and when only one hand is on
     footMaxAboveHip: 0.10,    // highest a foot can be lifted, relative to the hip (m)
     walkDragPx: 45,           // body drag beyond this (px) starts walking on the mat
-    walkSpeed: 1.2,           // m/s
+    walkSpeed: 2.4,           // m/s with a short drag...
+    walkBoost: 1.8,           // ...up to this many times that with a long one
 
     // Limb shape: tightest interior joint angle (deg) and elbow/knee side memory
     minElbowDeg: 40,
@@ -296,6 +303,19 @@
     return { body, ik };
   }
 
+  // 0 when the limb loads an edge the right way, up to 1 the further off it is (see holds.js for `dir`).
+  // A hand pulls from the hold towards its shoulder; a foot pushes from the hip into the hold.
+  function edgeMisload(dir, limb, anchor, isArm) {
+    const sign = isArm ? 1 : -1;
+    const lx = (anchor.x - limb.x) * sign;
+    const ly = (anchor.y - limb.y) * sign;
+    const want = degToRad(dir);
+    const cos = (lx * Math.sin(want) - ly * Math.cos(want)) / (Math.hypot(lx, ly) || 1);
+    const off = radToDeg(Math.acos(clamp(cos, -1, 1)));
+    const cone = isArm ? CONFIG.edgeHandCone : CONFIG.edgeFootCone;
+    return clamp((off - cone) / CONFIG.edgeFalloff, 0, 1);
+  }
+
   /* Load x Leverage tension evaluator
    * Core principles:
    *   1. When feet are beneath the CoM, feet carry most of the weight so hands stay light/green.
@@ -315,6 +335,7 @@
       handLoad: 0,
       outsidePenalty: 0,
       coreDrain: 0,
+      offAngle: {},     // 0..1 per limb on a badly loaded edge
     };
 
     if (!onWall) {
@@ -540,6 +561,31 @@
         coreDrain,
         CONFIG.workDrain + CONFIG.oneLimbFoldDrain * (arm + leg) + CONFIG.bothFoldedDrain * arm * leg
       );
+    }
+
+    // Harder holds push the limb towards red (see holds.js). The extra also counts as effort.
+    const spillDrain = (t) => (t > CONFIG.restThreshold
+      ? Math.pow((t - CONFIG.restThreshold) / (1 - CONFIG.restThreshold), 1.35) * CONFIG.stressCoreDrain
+      : 0);
+    for (const k of [...activeHands, ...activeFeet]) {
+      const grip = limbs[k].grip;
+      if (!grip || !grip.kind) continue;
+      const isArm = LIMB_META[k].isArm;
+      const before = result.tensions[k];
+      let after = before;
+      if (grip.kind === 'sloper' && isArm) {
+        after = before * CONFIG.sloperGrip + CONFIG.sloperExtra;
+      } else if (grip.kind === 'edge') {
+        const wrong = edgeMisload(grip.dir || 0, limbs[k], body.anchors[k], isArm);
+        result.offAngle[k] = wrong;
+        // A foot that carries nothing does not care how it sits
+        const loaded = isArm ? 1 : clamp(footSupport * (footShares[k] || 0) / 0.15, 0, 1);
+        after = before + wrong * loaded * CONFIG.edgePenalty;
+      }
+      after = clamp(after, 0, 1);
+      result.tensions[k] = after;
+      result.bands[k] = stressToBand(after);
+      coreDrain += spillDrain(after) - spillDrain(before);
     }
 
     result.coreDrain = coreDrain;

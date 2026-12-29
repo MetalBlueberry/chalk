@@ -1,6 +1,7 @@
 /* Chalk — the wall layout. A level is plain JSON (metres); edits made in the game are saved in this browser.
  *   size:   the board            spawn: where you stand on the floor
- *   holds:  x, y, color (palette name or #rrggbb), shape 0-2, type "finish" to end a climb
+ *   holds:  x, y, color (palette name or #rrggbb), shape (variant), type "finish" to end a climb,
+ *           kind "sloper" / "edge" / "chip" (none = jug), big (takes two limbs), dir (edge, degrees)
  *   labels: text on the mat
  */
 (function (global) {
@@ -10,7 +11,7 @@
 
   const DEFAULT = {
   "version": 1,
-  "size": {"width":12,"height":8},
+  "size": {"width":15,"height":8},
   "spawn": {"x":3.94},
   "holds": [
     {"x":1,"y":0.3,"color":"yellow","shape":0},
@@ -78,13 +79,30 @@
     {"x":10,"y":2.46,"color":"purple","shape":2},
     {"x":9.23,"y":2.71,"color":"purple","shape":2},
     {"x":9.37,"y":3.86,"color":"purple","shape":0,"type":"finish"},
-    {"x":10.11,"y":3.28,"color":"purple","shape":1}
+    {"x":10.11,"y":3.28,"color":"purple","shape":1},
+    {"x":13.25,"y":0.32,"color":"teal","shape":3},
+    {"x":14.08,"y":0.45,"color":"teal","shape":1,"kind":"chip"},
+    {"x":13.67,"y":0.95,"color":"teal","shape":4,"big":true},
+    {"x":13.22,"y":1.55,"color":"teal","shape":0,"kind":"sloper"},
+    {"x":13.88,"y":1.62,"color":"teal","shape":0,"kind":"edge"},
+    {"x":13.6,"y":2.15,"color":"teal","shape":1,"kind":"sloper","big":true},
+    {"x":12.96,"y":2.45,"color":"teal","shape":2,"kind":"edge","dir":90},
+    {"x":13.78,"y":2.78,"color":"teal","shape":0},
+    {"x":13.42,"y":3.2,"color":"teal","shape":3,"kind":"edge"},
+    {"x":13.82,"y":3.55,"color":"teal","shape":2,"kind":"sloper"},
+    {"x":13.14,"y":3.93,"color":"teal","shape":1,"kind":"edge","dir":90},
+    {"x":13.62,"y":4.25,"color":"teal","shape":2,"big":true},
+    {"x":13.5,"y":4.66,"color":"teal","shape":0,"type":"finish"},
+    {"x":13.3,"y":1.05,"color":"teal","shape":2,"kind":"chip"},
+    {"x":13.25,"y":2.0,"color":"teal","shape":1,"kind":"edge","dir":180},
+    {"x":13.95,"y":2.3,"color":"teal","shape":0,"kind":"chip"}
   ],
   "labels": [
     {"x":1.3,"text":"Yellow - Easy","color":"yellow"},
     {"x":3.9,"text":"Blue - Medium","color":"blue"},
     {"x":6.5,"text":"Red - Hard","color":"red"},
-    {"x":9.07,"text":"Boulder","color":"purple"}
+    {"x":9.07,"text":"Boulder","color":"purple"},
+    {"x":13.5,"text":"Teal - Holds lab","color":"teal"}
   ]
 };
 
@@ -101,7 +119,11 @@
       if (!num(h.x, 0, width) || !num(h.y, 0, height) || typeof h.color !== 'string') {
         throw new Error(`Hold ${i + 1} is missing x, y or color, or is off the board.`);
       }
-      const hold = { x: h.x, y: h.y, color: h.color, shape: [0, 1, 2].includes(h.shape) ? h.shape : 0 };
+      const shape = Number.isInteger(h.shape) && h.shape >= 0 && h.shape < 16 ? h.shape : 0;
+      const hold = { x: h.x, y: h.y, color: h.color, shape };
+      if (['sloper', 'edge', 'chip'].includes(h.kind)) hold.kind = h.kind;
+      if (h.big && hold.kind !== 'chip') hold.big = true;
+      if (hold.kind === 'edge' && num(h.dir, 0, 359)) hold.dir = h.dir;
       if (h.type === 'finish') hold.type = 'finish';
       return hold;
     });

@@ -27,7 +27,7 @@ jobs:
       - name: Collect site files
         run: |
           mkdir _site
-          cp index.html poses.html styles.css guide.css level.js editor.js game.js guide.js physics.js LICENSE.md _site/
+          cp index.html poses.html styles.css guide.css holds.js level.js editor.js game.js guide.js physics.js LICENSE.md _site/
 
       - uses: actions/configure-pages@v6
 
