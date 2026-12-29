@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Chalk — Pose Tension Validator</title>
+  <link rel="stylesheet" href="guide.css" />
   <style>
     :root {
       --bg: #182028;
@@ -24,7 +25,7 @@
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     }
     header {
-      max-width: 1120px;
+      max-width: 1500px;
       margin: 0 auto 18px;
       display: flex;
       flex-wrap: wrap;
@@ -46,12 +47,34 @@
       color: #fca5a5;
     }
     .grid {
-      max-width: 1120px;
+      max-width: 1500px;
       margin: 0 auto;
       display: grid;
       grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
       gap: 14px;
     }
+    .board {
+      max-width: 1500px;
+      margin: 0 auto;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-start;
+      gap: 20px;
+    }
+    .board .grid { flex: 1 1 540px; min-width: 0; max-width: none; margin: 0; }
+    .app {
+      flex: 0 1 390px;
+      position: sticky;
+      top: 12px;
+      max-height: calc(100vh - 24px);
+      overflow-y: auto;
+      padding: 12px;
+      border-radius: 22px;
+      background: #232b35;
+      border: 1px solid var(--border);
+    }
+    .app h2 { margin: 0 0 6px; font-size: 16px; text-align: center; }
+    .guide-intro { margin: 0 0 10px; font-size: 12px; text-align: center; color: var(--muted); }
     .card {
       background: var(--card);
       border: 1px solid var(--border);
@@ -78,7 +101,8 @@
     .badge.pass { background: rgba(34, 197, 94, 0.22); color: #86efac; }
     .badge.fail { background: rgba(239, 68, 68, 0.25); color: #fca5a5; }
     .note { margin: 0; font-size: 11px; color: var(--muted); }
-    canvas {
+    .proposed { margin: 0; font-size: 12px; }
+    .card canvas {
       width: 100%;
       height: 220px;
       border-radius: 10px;
@@ -129,14 +153,21 @@
     </div>
     <div id="summary" class="summary">Checking poses…</div>
   </header>
-  <main id="grid" class="grid"></main>
+  <div class="board">
+    <main id="grid" class="grid"></main>
+    <aside class="app">
+      <h2>In the app</h2>
+      <p class="guide-intro">Straight limbs rest, as long as a leg is taking weight. Dashed line: where your hips hang. Black bar: your feet.</p>
+      <div class="guide-grid" id="guideGrid"></div>
+    </aside>
+  </div>
 
   <script src="physics.js"></script>
   <script src="guide.js"></script>
   <script>
     const P = window.ChalkPhysics;
     const grid = document.getElementById('grid');
-    const { drawPose } = window.ChalkGuide;
+    const { drawPose, byId, titleOf } = window.ChalkGuide;
     let passCount = 0;
 
     function bandMatches(actual, expected) {
@@ -144,7 +175,7 @@
       return Array.isArray(expected) ? expected.includes(actual) : actual === expected;
     }
 
-    for (const pose of P.BENCHMARK_POSES) {
+    for (const pose of [...P.BENCHMARK_POSES].sort(byId)) {
       const ev = P.evaluatePose(pose.pelvisX, pose.pelvisY, pose.tilt, pose.limbs, pose.onWall);
       const issues = [];
       for (const k of P.LIMB_KEYS) {
@@ -159,18 +190,19 @@
         issues.push(`drain: ${ev.coreDrain.toFixed(2)}/s > max ${pose.expect.drainMax}`);
       }
       const effort = P.effortOf(ev);
-      if (effort !== pose.effort) issues.push(`effort: got ${effort}, expected ${pose.effort}`);
+      if (!pose.draft && effort !== pose.effort) issues.push(`effort: got ${effort}, expected ${pose.effort}`);
       const ok = issues.length === 0;
-      if (ok) passCount++;
+      if (ok && !pose.draft) passCount++;
 
       const card = document.createElement('section');
       card.className = 'card';
       card.innerHTML = `
         <div class="card-top">
-          <h2>${pose.name}</h2>
-          <span class="badge ${ok ? 'pass' : 'fail'}">${ok ? 'PASS' : 'FAIL'}</span>
+          <h2>${titleOf(pose)}</h2>
+          <span class="badge ${ok ? 'pass' : 'fail'}">${pose.draft ? 'DRAFT' : ok ? 'PASS' : 'FAIL'}</span>
         </div>
         <p class="note">${pose.note}</p>
+        ${pose.proposed ? `<p class="proposed">Proposed: <b>${pose.proposed}</b> · Game today: <b>${effort}</b></p>` : ''}
         <canvas></canvas>
         <div class="metrics">
           ${P.LIMB_KEYS.map((k) => `
@@ -190,8 +222,10 @@
       drawPose(card.querySelector('canvas'), pose, ev);
     }
 
+    window.ChalkGuide.renderGuide(document.getElementById('guideGrid'));
+
     const summary = document.getElementById('summary');
-    const total = P.BENCHMARK_POSES.length;
+    const total = P.BENCHMARK_POSES.filter((pose) => !pose.draft).length;
     summary.textContent = `${passCount} / ${total} benchmark poses passing`;
     if (passCount < total) summary.classList.add('fail');
   </script>

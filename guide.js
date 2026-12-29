@@ -5,7 +5,7 @@
   'use strict';
   const P = global.ChalkPhysics;
 
-  function drawPose(canvas, pose, ev) {
+  function drawPose(canvas, pose, ev, view) {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const w = 240, h = 220;
     canvas.width = w * dpr;
@@ -15,7 +15,7 @@
 
     // Fit world around pelvis
     const scale = 84;
-    const minY = Math.min(0, pose.pelvisY - 1.15);
+    const minY = view ? view.minY : Math.min(0, pose.pelvisY - 1.15);
     const cx = w * 0.5;
     const toX = (wx) => cx + (wx - 1.30) * scale;
     const toY = (wy) => h - 18 - (wy - minY) * scale;
@@ -39,15 +39,15 @@
       ctx.fillRect(0, matY, w, h - matY);
     }
 
-    // Draw holds under anchored limbs
-    for (const k of P.LIMB_KEYS) {
-      const l = pose.limbs[k];
-      if (!l.anchored || (!pose.onWall && l.y === 0)) continue;
+    // Draw holds: all of them for a sequence, otherwise those under anchored limbs
+    const holds = view ? view.holds : P.LIMB_KEYS.map((k) => pose.limbs[k])
+      .filter((l) => l.anchored && (pose.onWall || l.y !== 0)).map((l) => [l.x, l.y]);
+    for (const [hx, hy] of holds) {
       ctx.fillStyle = '#f97316';
       ctx.strokeStyle = '#7c2d12';
       ctx.lineWidth = 1.5;
       ctx.beginPath();
-      ctx.arc(toX(l.x), toY(l.y), 7, 0, Math.PI * 2);
+      ctx.arc(toX(hx), toY(hy), 7, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
     }
@@ -151,30 +151,185 @@
     ctx.restore();
   }
 
-  const EFFORT_ORDER = ['Rest', 'Easy', 'Tiring', 'Hard', 'Very hard'];
+  // Board order: P1, P2, ... then the test-only T poses
+  const byId = (a, b) => a.id[0].localeCompare(b.id[0]) || a.id.slice(1) - b.id.slice(1);
+  const titleOf = (pose) => `${pose.id} · ${pose.guide ? pose.guide.title : pose.name}`;
+
+  // Lessons: hand-made key positions, played in a loop. Colours and effort come from the game's physics.
+  // A frame lists the hips and each limb as [x, y], with a leading 0 for a limb that is on no hold.
+  // `swing` names the hand the body turns around, so that arm stays long while the legs push.
+  const step = (say, move, wait, hips, lh, rh, lf, rf, swing) => {
+    const limb = (p) => (p.length === 3 ? { x: p[1], y: p[2], anchored: false } : { x: p[0], y: p[1], anchored: true });
+    return { say, move, wait, hips, swing, LH: limb(lh), RH: limb(rh), LF: limb(lf), RF: limb(rf) };
+  };
+  const pane = (mark, minY, frames) => {
+    const holds = new Map();
+    for (const f of frames) {
+      for (const k of ['LH', 'RH', 'LF', 'RF']) if (f[k].anchored) holds.set(`${f[k].x},${f[k].y}`, [f[k].x, f[k].y]);
+    }
+    return { mark, view: { minY, holds: [...holds.values()] }, frames };
+  };
+
+  // S3 starting position: four holds, feet wide
+  const WIDE = [[1.05, 2.10], [1.55, 2.10], [0.80, 0.50], [1.64, 0.50]];
+  // S4 starting position: four holds
+  const SQUARE = [[1.05, 2.10], [1.55, 2.10], [1.15, 0.45], [1.45, 0.45]];
+
+  // In lesson order; the ids stay fixed so we can refer to them
+  const SEQUENCES = [
+    { id: 'S2', title: 'How to climb up', panes: [pane('', 0.30, [
+      step('Hang low on long arms', 0, 1.4, [1.486, 0.969], [0.824, 1.766], [1.78, 2.00], [1.00, 0.36], [1.50, 0.48]),
+      step('Step one foot up: the left one', 0.8, 0.5, [1.486, 0.969], [0.824, 1.766], [1.78, 2.00], [1.08, 0.62], [1.50, 0.48]),
+      step('Let go with the left hand', 0.5, 0.3, [1.486, 0.969], [0, 0.78, 1.45], [1.78, 2.00], [1.08, 0.62], [1.50, 0.48]),
+      step('Push on the high foot. The right arm stays long', 1.6, 0.4, [1.118, 1.203], [0, 0.66, 1.75], [1.78, 2.00], [1.08, 0.62], [1.50, 0.48], 'RH'),
+      step('Reach up with the left hand', 0.8, 0.8, [1.118, 1.203], [0.824, 2.234], [1.78, 2.00], [1.08, 0.62], [1.50, 0.48]),
+      step('Now step the right foot up', 0.8, 0.5, [1.118, 1.203], [0.824, 2.234], [1.78, 2.00], [1.08, 0.62], [1.45, 0.84]),
+      step('Let go with the right hand', 0.5, 0.3, [1.118, 1.203], [0.824, 2.234], [0, 1.72, 1.65], [1.08, 0.62], [1.45, 0.84]),
+      step('Push on the right foot. The left arm stays long', 1.6, 0.4, [1.486, 1.437], [0.824, 2.234], [0, 1.96, 1.98], [0, 1.12, 0.70], [1.45, 0.84], 'LH'),
+      step('Reach up with the right hand', 0.8, 0.8, [1.486, 1.437], [0.824, 2.234], [1.78, 2.468], [0, 1.12, 0.70], [1.45, 0.84]),
+      step('Put the other foot back on', 0.7, 1.6, [1.486, 1.437], [0.824, 2.234], [1.78, 2.468], [1.20, 0.75], [1.45, 0.84]),
+    ])] },
+    { id: 'S1', title: 'Stand up on a straight arm', panes: [pane('', 0.40, [
+      step('High step with the right foot, left foot below', 0, 1.2, [1.57, 1.40], [1.10, 2.25], [1.75, 2.40], [1.28, 0.62], [1.48, 0.90]),
+      step('Move the body until the right arm is straight', 0.8, 0.8, [1.555, 1.355], [1.10, 2.25], [1.75, 2.40], [1.28, 0.62], [1.48, 0.90]),
+      step('Push up on the right leg, keeping the right arm straight', 2.2, 0.8, [1.062, 1.634], [1.10, 2.25], [1.75, 2.40], [0, 1.00, 0.95], [1.48, 0.90], 'RH'),
+      step('Grab the next hold with the left hand', 1.0, 0.7, [1.062, 1.634], [0.80, 2.42], [1.75, 2.40], [0, 1.00, 0.95], [1.48, 0.90]),
+      step('Lower the body until both arms are long, and rest', 1.5, 2.0, [1.28, 1.44], [0.80, 2.42], [1.75, 2.40], [0, 1.00, 0.80], [1.48, 0.90]),
+    ])] },
+    { id: 'S3', title: 'Hips over your foot', panes: [
+      pane("✗ Don't", 0.30, [
+        step('Four holds', 0, 1.4, [1.30, 1.15], ...WIDE),
+        step('Let go with your hips in the middle', 1.2, 0.7, [1.36, 1.10], [0, 1.05, 1.45], WIDE[1], WIDE[2], [0, 1.68, 0.50]),
+        step('Your arm takes the weight', 1.0, 2.0, [1.36, 1.10], [0, 1.00, 1.95], WIDE[1], WIDE[2], [0, 1.68, 0.50]),
+      ]),
+      pane('✓ Do', 0.30, [
+        step('Four holds', 0, 1.4, [1.30, 1.15], ...WIDE),
+        step('First move your hips towards one foot', 1.2, 0.7, [1.08, 1.15], ...WIDE),
+        step('Then let go and reach: easy', 1.0, 2.0, [1.08, 1.15], [0.85, 2.12], WIDE[1], WIDE[2], [0, 1.30, 0.55]),
+      ]),
+    ] },
+    { id: 'S4', title: "Don't pull up with your arms", panes: [
+      pane("✗ Don't", 0.30, [
+        step('Four holds', 0, 1.2, [1.30, 1.15], ...SQUARE),
+        step('Dragging straight up: feet come off', 1.2, 2.4, [1.30, 1.42], SQUARE[0], SQUARE[1], [0, 1.18, 0.72], [0, 1.42, 0.72]),
+        step('Your arms burn out', 1.0, 1.5, [1.30, 1.42], SQUARE[0], SQUARE[1], [0, 1.18, 0.72], [0, 1.42, 0.72]),
+      ]),
+      pane('✓ Do', 0.30, [
+        step('Four holds', 0, 1.2, [1.30, 1.15], ...SQUARE),
+        step('Step one foot up', 1.0, 0.5, [1.30, 1.15], SQUARE[0], SQUARE[1], [1.05, 0.70], SQUARE[3]),
+        step('Push on that leg, one arm long', 1.6, 0.5, [0.918, 1.263], [0, 0.66, 1.60], SQUARE[1], [1.05, 0.70], [0, 1.30, 0.55], 'RH'),
+        step('Reach up: easy', 0.9, 1.6, [0.918, 1.263], [0.80, 2.30], SQUARE[1], [1.05, 0.70], [0, 1.30, 0.55]),
+      ]),
+    ] },
+  ];
+
+  const smooth = (t) => t * t * (3 - 2 * t);
+
+  // Position of a pane `time` seconds into its loop
+  function frameAt(seq, time) {
+    const total = seq.frames.reduce((s, f) => s + f.move + f.wait, 0);
+    let t = time % total;
+    let i = 0;
+    while (t >= seq.frames[i].move + seq.frames[i].wait) {
+      t -= seq.frames[i].move + seq.frames[i].wait;
+      i++;
+    }
+    const to = seq.frames[i];
+    const from = seq.frames[Math.max(0, i - 1)];
+    const k = to.move ? smooth(Math.min(1, t / to.move)) : 1;
+    const mix = (a, b) => a + (b - a) * k;
+
+    let hips = [mix(from.hips[0], to.hips[0]), mix(from.hips[1], to.hips[1])];
+    if (to.swing) {
+      // Turn that shoulder around its hand at an even radius, so the arm does not fold on the way
+      const hand = to[to.swing];
+      const sx = (to.swing === 'RH' ? 1 : -1) * P.CONFIG.shoulderHalfWidth;
+      const sy = P.CONFIG.torsoHeight;
+      const polar = (h) => [Math.atan2(h[1] + sy - hand.y, h[0] + sx - hand.x), Math.hypot(h[0] + sx - hand.x, h[1] + sy - hand.y)];
+      const [a0, r0] = polar(from.hips);
+      const [a1, r1] = polar(to.hips);
+      hips = [hand.x + Math.cos(mix(a0, a1)) * mix(r0, r1) - sx, hand.y + Math.sin(mix(a0, a1)) * mix(r0, r1) - sy];
+    }
+
+    const limbs = {};
+    for (const key of P.LIMB_KEYS) {
+      limbs[key] = {
+        x: mix(from[key].x, to[key].x),
+        y: mix(from[key].y, to[key].y),
+        // a limb stays on its hold until it moves, and is on the new one once it arrives
+        anchored: k >= 1 ? to[key].anchored
+          : from[key].anchored && from[key].x === to[key].x && from[key].y === to[key].y && to[key].anchored,
+      };
+    }
+    return { say: to.say, pose: { onWall: true, pelvisX: hips[0], pelvisY: hips[1], tilt: 0, limbs } };
+  }
+
+  function playSequence(card, seq) {
+    const views = [...card.querySelectorAll('.pane')].map((el, i) => ({
+      part: seq.panes[i],
+      canvas: el.querySelector('canvas'),
+      badge: el.querySelector('.effort'),
+      caption: el.querySelector('p'),
+    }));
+    const start = performance.now();
+    const tick = (now) => {
+      if (!card.isConnected) return; // the guide was rebuilt
+      if (getComputedStyle(card).visibility !== 'hidden') {
+        for (const { part, canvas, badge, caption } of views) {
+          const { say, pose } = frameAt(part, Math.max(0, now - start) / 1000);
+          const ev = P.evaluatePose(pose.pelvisX, pose.pelvisY, pose.tilt, pose.limbs, true);
+          const effort = P.effortOf(ev);
+          drawPose(canvas, pose, ev, part.view);
+          badge.textContent = effort;
+          badge.className = `effort effort-${effort.toLowerCase().replace(' ', '-')}`;
+          caption.textContent = say;
+        }
+      }
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  }
 
   function renderGuide(container) {
-    const items = P.BENCHMARK_POSES.filter((pose) => pose.guide)
+    const items = P.BENCHMARK_POSES.filter((pose) => pose.id[0] === 'P')
+      .sort(byId)
       .map((pose) => {
         const ev = P.evaluatePose(pose.pelvisX, pose.pelvisY, pose.tilt, pose.limbs, pose.onWall);
-        return { pose, ev, effort: P.effortOf(ev) };
-      })
-      .sort((a, b) => a.ev.coreDrain - b.ev.coreDrain ||
-        EFFORT_ORDER.indexOf(a.effort) - EFFORT_ORDER.indexOf(b.effort));
+        // A draft has no game rule yet, so show the label we are proposing for it
+        const effort = pose.draft ? pose.proposed : P.effortOf(ev);
+        return { pose, ev, effort };
+      });
 
     container.textContent = '';
+    const heading = (text) => {
+      const h = document.createElement('h4');
+      h.className = 'guide-heading';
+      h.textContent = text;
+      container.appendChild(h);
+    };
+    heading('How to climb');
+    for (const seq of SEQUENCES) {
+      const card = document.createElement('article');
+      card.className = seq.panes.length > 1 ? 'guide-card sequence compare' : 'guide-card sequence';
+      const panes = seq.panes.map((part) =>
+        `<div class="pane">${part.mark ? `<b>${part.mark}</b>` : ''}<canvas></canvas><span class="effort"></span><p></p></div>`).join('');
+      card.innerHTML = `<h3>${seq.id} · ${seq.title}</h3><div class="panes">${panes}</div>`;
+      container.appendChild(card);
+      playSequence(card, seq);
+    }
+    heading('Positions (reference)');
     for (const { pose, ev, effort } of items) {
       const card = document.createElement('article');
       card.className = 'guide-card';
       card.innerHTML = `
         <canvas></canvas>
-        <span class="effort effort-${effort.toLowerCase().replace(' ', '-')}">${effort}</span>
-        <h3>${pose.guide.title}</h3>
+        <span class="effort effort-${effort.toLowerCase().replace(' ', '-')}">${effort}${pose.draft ? ' · draft' : ''}</span>
+        <h3>${titleOf(pose)}</h3>
         <p>${pose.guide.tip}</p>`;
       container.appendChild(card);
       drawPose(card.querySelector('canvas'), pose, ev);
     }
   }
 
-  global.ChalkGuide = { drawPose, renderGuide };
+  global.ChalkGuide = { drawPose, renderGuide, byId, titleOf, SEQUENCES, frameAt };
 })(window);
