@@ -1,0 +1,298 @@
+:root {
+  --bg-backdrop: #1b2229;
+  --frame-border: #303a45;
+  --hud-bg: rgba(24, 30, 38, 0.72);
+  --hud-text: #f3f6f9;
+  --core-green: #38c172;
+  --core-yellow: #f4c430;
+  --core-red: #ef4444;
+  --accent: #38bdf8;
+}
+
+* {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
+  background: radial-gradient(circle at 50% 25%, #2a3440 0%, var(--bg-backdrop) 70%);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  color: var(--hud-text);
+}
+
+.stage {
+  width: 100%;
+  height: 100dvh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.phone-frame {
+  position: relative;
+  width: 100%;
+  height: 100dvh;
+  overflow: hidden;
+  background: #222933;
+  touch-action: none;
+}
+
+/* Desktop / landscape presentation: crisp portrait phone frame */
+@media (min-width: 520px) and (min-height: 540px) {
+  .stage {
+    padding: 16px;
+  }
+
+  .phone-frame {
+    height: min(94dvh, 880px);
+    width: auto;
+    aspect-ratio: 9 / 19;
+    max-width: 440px;
+    border-radius: 30px;
+    border: 6px solid var(--frame-border);
+    box-shadow:
+      0 24px 70px rgba(0, 0, 0, 0.55),
+      0 0 0 1px rgba(255, 255, 255, 0.08);
+  }
+}
+
+#gameCanvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  cursor: grab;
+}
+
+#gameCanvas:active {
+  cursor: grabbing;
+}
+
+/* Top HUD */
+.hud {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  padding: max(12px, env(safe-area-inset-top)) 12px 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  pointer-events: none;
+  z-index: 4;
+}
+
+.core-meter {
+  flex: 1;
+  max-width: 230px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 10px;
+  border-radius: 999px;
+  background: var(--hud-bg);
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  transition: transform 0.2s ease, border-color 0.2s ease;
+}
+
+.core-meter.draining {
+  border-color: rgba(239, 68, 68, 0.72);
+  animation: pulseBar 0.75s ease-in-out infinite alternate;
+}
+
+@keyframes pulseBar {
+  from {
+    box-shadow: 0 0 0 rgba(239, 68, 68, 0);
+  }
+  to {
+    box-shadow: 0 0 14px rgba(239, 68, 68, 0.55);
+  }
+}
+
+.core-label {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: rgba(255, 255, 255, 0.82);
+}
+
+.core-track {
+  flex: 1;
+  height: 9px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.16);
+  overflow: hidden;
+}
+
+.core-fill {
+  height: 100%;
+  width: 100%;
+  border-radius: 999px;
+  background: var(--core-green);
+  transition: width 0.08s linear, background-color 0.18s ease;
+}
+
+.core-pct {
+  min-width: 32px;
+  text-align: right;
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.hud-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.height-pill {
+  padding: 6px 9px;
+  border-radius: 999px;
+  background: var(--hud-bg);
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+}
+
+.icon-btn {
+  pointer-events: auto;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: var(--hud-bg);
+  backdrop-filter: blur(8px);
+  color: var(--hud-text);
+  font-size: 17px;
+  line-height: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: transform 0.12s ease, background 0.12s ease;
+}
+
+.icon-btn:active {
+  transform: scale(0.92);
+  background: rgba(255, 255, 255, 0.22);
+}
+
+/* First-touch hint pill centered neatly along the wall/pad split seam */
+.hint-banner {
+  position: absolute;
+  left: 50%;
+  top: 57%;
+  transform: translate(-50%, -50%);
+  padding: 6px 13px;
+  border-radius: 999px;
+  background: rgba(20, 26, 34, 0.9);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  backdrop-filter: blur(8px);
+  color: rgba(255, 255, 255, 0.95);
+  font-size: 11px;
+  white-space: nowrap;
+  pointer-events: none;
+  z-index: 5;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.32);
+  transition: opacity 0.3s ease, transform 0.3s ease;
+}
+
+.hint-banner.hidden {
+  opacity: 0;
+  transform: translate(-50%, -30%);
+}
+
+/* End overlay */
+.overlay {
+  position: absolute;
+  inset: 0;
+  background: rgba(15, 20, 26, 0.62);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  z-index: 10;
+  transition: opacity 0.25s ease;
+}
+
+.overlay.hidden {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.overlay-card {
+  width: 100%;
+  max-width: 280px;
+  background: #232b35;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 22px;
+  padding: 24px 20px;
+  text-align: center;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+}
+
+.overlay-badge {
+  display: inline-block;
+  padding: 4px 12px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  background: rgba(56, 193, 114, 0.2);
+  color: #5eead4;
+  margin-bottom: 10px;
+}
+
+.overlay-badge.fall {
+  background: rgba(239, 68, 68, 0.2);
+  color: #fca5a5;
+}
+
+.overlay-card h2 {
+  margin: 0 0 8px;
+  font-size: 24px;
+  font-weight: 800;
+}
+
+.overlay-stats {
+  margin: 0 0 18px;
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.72);
+  line-height: 1.55;
+  white-space: pre-line;
+}
+
+.primary-btn {
+  width: 100%;
+  padding: 12px 16px;
+  border: none;
+  border-radius: 14px;
+  background: linear-gradient(135deg, #38bdf8, #2563eb);
+  color: #fff;
+  font-size: 15px;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 8px 20px rgba(37, 99, 235, 0.35);
+  transition: transform 0.12s ease, filter 0.12s ease;
+}
+
+.primary-btn:active {
+  transform: scale(0.97);
+  filter: brightness(0.95);
+}

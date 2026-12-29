@@ -1,0 +1,643 @@
+/* Chalk — Shared Physics, 2-Bone IK & Load-Based Tension Model
+ * Exposed as window.ChalkPhysics so both index.html (game) and poses.html (pose validator)
+ * execute the exact same math.
+ */
+(function (global) {
+  'use strict';
+
+  const CONFIG = {
+    charHeight: 1.75,
+    wallWidth: 2.6,
+    viewportHeights: 2.5,
+    topSplitRatio: 0.57,
+
+    // Skeleton proportions (meters)
+    hipHalfWidth: 0.115,
+    shoulderHalfWidth: 0.195,
+    torsoHeight: 0.47,
+    neckLength: 0.095,
+    headRadius: 0.108,
+    upperArm: 0.30,
+    foreArm: 0.28,
+    thigh: 0.40,
+    shin: 0.39,
+
+    // Gameplay / feel tuning
+    holdSnapRadius: 0.24,
+    floorSnapHeight: 0.24,
+    // Allow crisp full extension (100%) before pull-off strain begins
+    softStretchRatio: 1.01,
+    snapStretchRatio: 1.22,
+    gravitySagRate: 0.09,
+    minPelvisY: 0.34,
+    maxWallMargin: 0.18,
+
+    // Tension color thresholds (0..1)
+    greenMax: 0.34,
+    yellowMax: 0.66,
+
+    // Two-tier energy & recovery tuning
+    restThreshold: 0.34,     // <= green recovers limb fatigue
+    fatigueRate: 0.30,       // fatigue/sec at max stress
+    holdRecoveryRate: 0.18,  // recovery/sec while resting on hold
+    freeRecoveryRate: 0.30,  // recovery/sec while dangling free
+    slipFatigueReset: 0.52,
+    stressCoreDrain: 6.8,    // spillover core drain/sec per stressed limb
+    bodySensitivity: 0.0046,
+  };
+
+  CONFIG.armFullReach = CONFIG.upperArm + CONFIG.foreArm;
+  CONFIG.legFullReach = CONFIG.thigh + CONFIG.shin;
+  // Slightly inside full reach for aim clamping so IK still solves cleanly straight
+  CONFIG.armMaxReach = CONFIG.armFullReach * 0.999;
+  CONFIG.legMaxReach = CONFIG.legFullReach * 0.999;
+
+  const HOLD_PALETTE = {
+    teal:   { fill: '#14b8a6', dark: '#0f766e', rim: '#5eead4' },
+    orange: { fill: '#f97316', dark: '#c2410c', rim: '#fdba74' },
+    yellow: { fill: '#eab308', dark: '#a16207', rim: '#fde047' },
+    blue:   { fill: '#3b82f6', dark: '#1d4ed8', rim: '#93c5fd' },
+    coral:  { fill: '#f43f5e', dark: '#be123c', rim: '#fda4af' },
+  };
+
+  // Single vertical indoor gym route (all holds type: 'standard' for v1)
+  // Dense, friendly spacing (~0.30-0.38m vertical steps) so climbs flow smoothly
+  const ROUTE_HOLDS = [
+    // Low starter footholds (athletic crouch right off the mat)
+    { id: 'h1',   x: 1.00, y: 0.30, r: 0.095, shape: 0, color: 'teal',   type: 'standard', isTop: false },
+    { id: 'h2',   x: 1.60, y: 0.38, r: 0.095, shape: 1, color: 'orange', type: 'standard', isTop: false },
+    { id: 'h2b',  x: 1.30, y: 0.66, r: 0.098, shape: 2, color: 'yellow', type: 'standard', isTop: false },
+
+    // Lower bridge (comfortable feet & chest-level hands from standing)
+    { id: 'h2c',  x: 0.88, y: 0.88, r: 0.100, shape: 1, color: 'blue',   type: 'standard', isTop: false },
+    { id: 'h2d',  x: 1.72, y: 0.94, r: 0.100, shape: 0, color: 'teal',   type: 'standard', isTop: false },
+    { id: 'h5',   x: 1.26, y: 1.12, r: 0.105, shape: 1, color: 'teal',   type: 'standard', isTop: false },
+    { id: 'h5b',  x: 1.02, y: 1.30, r: 0.098, shape: 0, color: 'orange', type: 'standard', isTop: false },
+    { id: 'h5c',  x: 1.56, y: 1.32, r: 0.098, shape: 2, color: 'blue',   type: 'standard', isTop: false },
+
+    // Starter overhead handholds (easy reach standing on mat)
+    { id: 'h3',   x: 0.94, y: 1.58, r: 0.115, shape: 2, color: 'blue',   type: 'standard', isTop: false },
+    { id: 'h4',   x: 1.62, y: 1.62, r: 0.115, shape: 0, color: 'yellow', type: 'standard', isTop: false },
+    { id: 'h4b',  x: 1.30, y: 1.78, r: 0.105, shape: 1, color: 'teal',   type: 'standard', isTop: false },
+
+    // Mid-low sequence
+    { id: 'h6a',  x: 1.82, y: 1.98, r: 0.100, shape: 2, color: 'orange', type: 'standard', isTop: false },
+    { id: 'h6',   x: 0.92, y: 2.08, r: 0.112, shape: 0, color: 'orange', type: 'standard', isTop: false },
+    { id: 'h7',   x: 1.52, y: 2.22, r: 0.115, shape: 2, color: 'blue',   type: 'standard', isTop: false },
+    { id: 'h7b',  x: 1.22, y: 2.38, r: 0.102, shape: 0, color: 'teal',   type: 'standard', isTop: false },
+    { id: 'h7c',  x: 0.84, y: 2.52, r: 0.100, shape: 1, color: 'yellow', type: 'standard', isTop: false },
+
+    // Mid center jug & traverse options
+    { id: 'h8',   x: 1.28, y: 2.70, r: 0.120, shape: 1, color: 'yellow', type: 'standard', isTop: false },
+    { id: 'h8b',  x: 1.64, y: 2.68, r: 0.102, shape: 2, color: 'orange', type: 'standard', isTop: false },
+    { id: 'h9',   x: 1.80, y: 3.00, r: 0.110, shape: 0, color: 'teal',   type: 'standard', isTop: false },
+    { id: 'h10',  x: 0.96, y: 3.02, r: 0.112, shape: 2, color: 'orange', type: 'standard', isTop: false },
+
+    // Upper sequence
+    { id: 'h11',  x: 1.32, y: 3.22, r: 0.104, shape: 1, color: 'blue',   type: 'standard', isTop: false },
+    { id: 'h11b', x: 1.62, y: 3.30, r: 0.098, shape: 0, color: 'yellow', type: 'standard', isTop: false },
+    { id: 'h11c', x: 0.98, y: 3.40, r: 0.098, shape: 1, color: 'teal',   type: 'standard', isTop: false },
+    { id: 'h12',  x: 1.56, y: 3.60, r: 0.112, shape: 0, color: 'yellow', type: 'standard', isTop: false },
+    { id: 'h13',  x: 1.00, y: 3.70, r: 0.112, shape: 2, color: 'teal',   type: 'standard', isTop: false },
+    { id: 'h13b', x: 1.30, y: 3.84, r: 0.102, shape: 1, color: 'blue',   type: 'standard', isTop: false },
+
+    // Finish sequence
+    { id: 'h14',  x: 1.64, y: 4.04, r: 0.110, shape: 1, color: 'orange', type: 'standard', isTop: false },
+    { id: 'h15',  x: 1.06, y: 4.16, r: 0.112, shape: 0, color: 'blue',   type: 'standard', isTop: false },
+    { id: 'h15b', x: 1.36, y: 4.34, r: 0.105, shape: 2, color: 'yellow', type: 'standard', isTop: false },
+
+    // TOP hold (taped)
+    { id: 'hTop', x: 1.34, y: 4.66, r: 0.135, shape: 2, color: 'coral',  type: 'standard', isTop: true },
+  ];
+
+  const LIMB_KEYS = ['LH', 'RH', 'LF', 'RF'];
+  const LIMB_META = {
+    LH: { label: 'LH', isArm: true,  side: -1, L1: CONFIG.upperArm, L2: CONFIG.foreArm, fullReach: CONFIG.armFullReach, maxReach: CONFIG.armMaxReach },
+    RH: { label: 'RH', isArm: true,  side:  1, L1: CONFIG.upperArm, L2: CONFIG.foreArm, fullReach: CONFIG.armFullReach, maxReach: CONFIG.armMaxReach },
+    LF: { label: 'LF', isArm: false, side: -1, L1: CONFIG.thigh,    L2: CONFIG.shin,    fullReach: CONFIG.legFullReach, maxReach: CONFIG.legMaxReach },
+    RF: { label: 'RF', isArm: false, side:  1, L1: CONFIG.thigh,    L2: CONFIG.shin,    fullReach: CONFIG.legFullReach, maxReach: CONFIG.legMaxReach },
+  };
+
+  const clamp = (v, min, max) => (v < min ? min : v > max ? max : v);
+  const lerp = (a, b, t) => a + (b - a) * t;
+  const dist = (ax, ay, bx, by) => Math.hypot(bx - ax, by - ay);
+  const radToDeg = (r) => (r * 180) / Math.PI;
+
+  function stressToBand(value) {
+    if (value <= CONFIG.greenMax) return 'green';
+    if (value <= CONFIG.yellowMax) return 'yellow';
+    return 'red';
+  }
+
+  function stressToColor(value) {
+    const t = clamp(value, 0, 1);
+    let r, g, b;
+    if (t < 0.5) {
+      const k = t / 0.5;
+      r = lerp(34, 250, k);
+      g = lerp(197, 204, k);
+      b = lerp(94, 21, k);
+    } else {
+      const k = (t - 0.5) / 0.5;
+      r = lerp(250, 239, k);
+      g = lerp(204, 68, k);
+      b = lerp(21, 68, k);
+    }
+    return `rgb(${Math.round(r)}, ${Math.round(g)}, ${Math.round(b)})`;
+  }
+
+  function stressToRGBA(value, alpha) {
+    const t = clamp(value, 0, 1);
+    let r, g, b;
+    if (t < 0.5) {
+      const k = t / 0.5;
+      r = lerp(34, 250, k);
+      g = lerp(197, 204, k);
+      b = lerp(94, 21, k);
+    } else {
+      const k = (t - 0.5) / 0.5;
+      r = lerp(250, 239, k);
+      g = lerp(204, 68, k);
+      b = lerp(21, 68, k);
+    }
+    return `rgba(${Math.round(r)}, ${Math.round(g)}, ${Math.round(b)}, ${alpha})`;
+  }
+
+  // Analytical 2-bone IK solver (allows crisp full extension to 100% of L1 + L2)
+  function solveTwoBoneIK(rootX, rootY, targetX, targetY, L1, L2, side, isArm) {
+    let dx = targetX - rootX;
+    let dy = targetY - rootY;
+    const rawDist = Math.hypot(dx, dy);
+    const minDist = Math.abs(L1 - L2) + 0.008;
+    const fullLen = L1 + L2;
+
+    if (rawDist < 1e-5) {
+      dx = side * 0.01;
+      dy = isArm ? 0.01 : -0.01;
+    }
+
+    const nx = rawDist > 1e-5 ? dx / rawDist : 0;
+    const ny = rawDist > 1e-5 ? dy / rawDist : (isArm ? 1 : -1);
+
+    // Full extension: snap cleanly to a straight line instead of staying artificially bent
+    if (rawDist >= fullLen * 0.992) {
+      const d = Math.min(rawDist, fullLen);
+      const jointX = rootX + nx * L1;
+      const jointY = rootY + ny * L1;
+      const endX = rootX + nx * d;
+      const endY = rootY + ny * d;
+      return {
+        rootX,
+        rootY,
+        jointX,
+        jointY,
+        endX,
+        endY,
+        rawDist,
+        straightness: clamp(rawDist / fullLen, 0, 1),
+        jointAngleDeg: 180,
+      };
+    }
+
+    const d = clamp(rawDist, minDist, fullLen);
+    const baseAngle = Math.atan2(dy, dx);
+    const cosAlpha = clamp((L1 * L1 + d * d - L2 * L2) / (2 * L1 * d), -1, 1);
+    const alpha = Math.acos(cosAlpha);
+
+    const a1 = baseAngle + alpha;
+    const a2 = baseAngle - alpha;
+    const j1x = rootX + Math.cos(a1) * L1;
+    const j1y = rootY + Math.sin(a1) * L1;
+    const j2x = rootX + Math.cos(a2) * L1;
+    const j2y = rootY + Math.sin(a2) * L1;
+
+    // Outward X strongly preferred (prevents elbows/knees from flipping across torso)
+    const yWeight = isArm ? -0.18 : 0.18;
+    const score1 = (j1x - rootX) * side * 1.4 + (j1y - rootY) * yWeight;
+    const score2 = (j2x - rootX) * side * 1.4 + (j2y - rootY) * yWeight;
+
+    const jointX = score1 >= score2 ? j1x : j2x;
+    const jointY = score1 >= score2 ? j1y : j2y;
+    const endX = rootX + nx * d;
+    const endY = rootY + ny * d;
+
+    // True interior joint angle (180 deg = straight, 90 deg = right angle)
+    const cosInterior = clamp((L1 * L1 + L2 * L2 - d * d) / (2 * L1 * L2), -1, 1);
+    const jointAngleDeg = radToDeg(Math.acos(cosInterior));
+
+    return {
+      rootX,
+      rootY,
+      jointX,
+      jointY,
+      endX,
+      endY,
+      rawDist,
+      straightness: clamp(rawDist / fullLen, 0, 1),
+      jointAngleDeg,
+    };
+  }
+
+  function getBodyAnchors(pelvisX, pelvisY, tilt) {
+    const cosT = Math.cos(tilt);
+    const sinT = Math.sin(tilt);
+
+    const hipRightX = cosT * CONFIG.hipHalfWidth;
+    const hipRightY = sinT * CONFIG.hipHalfWidth;
+    const chestX = pelvisX - sinT * CONFIG.torsoHeight;
+    const chestY = pelvisY + cosT * CONFIG.torsoHeight;
+    const shRightX = cosT * CONFIG.shoulderHalfWidth;
+    const shRightY = sinT * CONFIG.shoulderHalfWidth;
+    const headX = chestX - sinT * (CONFIG.neckLength + CONFIG.headRadius);
+    const headY = chestY + cosT * (CONFIG.neckLength + CONFIG.headRadius);
+
+    return {
+      pelvisX,
+      pelvisY,
+      chestX,
+      chestY,
+      headX,
+      headY,
+      anchors: {
+        LH: { x: chestX - shRightX, y: chestY - shRightY },
+        RH: { x: chestX + shRightX, y: chestY + shRightY },
+        LF: { x: pelvisX - hipRightX, y: pelvisY - hipRightY },
+        RF: { x: pelvisX + hipRightX, y: pelvisY + hipRightY },
+      },
+    };
+  }
+
+  function computeSkeleton(pelvisX, pelvisY, tilt, limbs) {
+    const body = getBodyAnchors(pelvisX, pelvisY, tilt);
+    const ik = {};
+    for (const k of LIMB_KEYS) {
+      const meta = LIMB_META[k];
+      const anchor = body.anchors[k];
+      const limb = limbs[k];
+      ik[k] = solveTwoBoneIK(
+        anchor.x,
+        anchor.y,
+        limb.x,
+        limb.y,
+        meta.L1,
+        meta.L2,
+        meta.side,
+        meta.isArm
+      );
+    }
+    return { body, ik };
+  }
+
+  /* Load x Leverage tension evaluator
+   * Core principles:
+   *   1. When feet are beneath the CoM, feet carry most of the weight so hands stay light/green.
+   *   2. Straight-arm dead hang (no feet) = yellow (tiring, not red).
+   *   3. Bent-arm lock-off under heavy load = red.
+   *   4. Athletic crouch (~90-140 deg knee under hips) stays green; deep cramped high-step or wide splay turns yellow/red.
+   *   5. Moderate bent arms while crouching on solid feet stay green with only a slight slow core drain.
+   */
+  function evaluatePose(pelvisX, pelvisY, tilt, limbs, onWall) {
+    const { body, ik } = computeSkeleton(pelvisX, pelvisY, tilt, limbs);
+    const result = {
+      body,
+      ik,
+      tensions: { LH: 0, RH: 0, LF: 0, RF: 0 },
+      bands: { LH: 'green', RH: 'green', LF: 'green', RF: 'green' },
+      footSupport: 0,
+      handLoad: 0,
+      outsidePenalty: 0,
+      coreDrain: 0,
+    };
+
+    if (!onWall) {
+      result.tensions = { LH: 0.04, RH: 0.04, LF: 0.06, RF: 0.06 };
+      return result;
+    }
+
+    const activeFeet = LIMB_KEYS.filter(
+      (k) => !LIMB_META[k].isArm && (limbs[k].anchored ?? (limbs[k].holdId !== null || limbs[k].onFloor))
+    );
+    const activeHands = LIMB_KEYS.filter(
+      (k) => LIMB_META[k].isArm && (limbs[k].anchored ?? (limbs[k].holdId !== null))
+    );
+
+    // 1. Horizontal balance relative to feet base of support
+    //    Key invariant: adding another foot ONLY adds support (never hurts an already-balanced pose).
+    let footSupport = 0;
+    let outsidePenalty = 0;
+    let supportCenterX = pelvisX;
+    const footShares = {};
+    const footCaps = {};
+
+    if (activeFeet.length > 0) {
+      const fxs = activeFeet.map((k) => limbs[k].x);
+      const minFX = Math.min(...fxs);
+      const maxFX = Math.max(...fxs);
+      supportCenterX = fxs.reduce((a, b) => a + b, 0) / fxs.length;
+
+      // Comfortable stance margin around feet (allows small natural hip shift)
+      const margin = activeFeet.length >= 2 ? 0.06 : 0.12;
+      const distOutside =
+        pelvisX < minFX - margin ? (minFX - margin) - pelvisX :
+        pelvisX > maxFX + margin ? pelvisX - (maxFX + margin) : 0;
+      outsidePenalty = clamp(distOutside / 0.44, 0, 1);
+
+      let totalWeight = 0;
+      const capList = [];
+
+      for (const k of activeFeet) {
+        const f = limbs[k];
+        const anchor = body.anchors[k];
+        const dx = Math.abs(f.x - anchor.x);
+        const dy = Math.max(0.05, pelvisY - f.y);
+        const angleFromVertDeg = radToDeg(Math.atan2(dx, dy));
+
+        // How cleanly this single foot sits beneath the CoM and can hold weight
+        const belowFactor = f.y < pelvisY - 0.10
+          ? 1
+          : clamp(1 - (f.y - (pelvisY - 0.10)) / 0.42, 0.06, 1);
+        const vertFactor = clamp(1 - (angleFromVertDeg - 26) / 48, 0.08, 1);
+        const horizProx = 1 / (0.16 + Math.abs(f.x - pelvisX) * 2.2);
+        const cap = belowFactor * vertFactor;
+        footCaps[k] = cap;
+        capList.push(cap);
+
+        // Actual weight share: well-positioned feet right under CoM carry the load;
+        // high/wide free feet added onto a hold carry very little until you shift weight onto them!
+        const w = Math.pow(belowFactor, 1.8) * Math.pow(vertFactor, 1.6) * horizProx;
+        footShares[k] = w;
+        totalWeight += w;
+      }
+
+      for (const k of activeFeet) {
+        footShares[k] /= Math.max(0.0001, totalWeight);
+      }
+
+      // Best foot carries up to 68%; a second foot only ADDS support (never averages it down!)
+      capList.sort((a, b) => b - a);
+      const rawSupport = capList.length === 1
+        ? capList[0] * 0.68
+        : Math.min(0.86, capList[0] * 0.68 + capList[1] * 0.28);
+      footSupport = clamp(rawSupport * (1 - 0.60 * outsidePenalty), 0, 0.86);
+    }
+
+    const handLoad = activeHands.length > 0 ? clamp(1 - footSupport, 0.14, 1.0) : 0;
+    result.footSupport = footSupport;
+    result.handLoad = handLoad;
+    result.outsidePenalty = outsidePenalty;
+
+    // 2. Per-limb tension from load × leverage
+    let coreDrain = 0;
+    let totalArmBendDrain = 0;
+
+    for (const k of activeHands) {
+      const limb = limbs[k];
+      const meta = LIMB_META[k];
+      const limbIK = ik[k];
+
+      // Off-balance barn-door pulls disproportionately on the opposite-side arm
+      const comDir = Math.sign(pelvisX - supportCenterX);
+      const isCounterArm = outsidePenalty > 0.1 && meta.side === -comDir;
+      const baseShare = handLoad / activeHands.length;
+
+      // Elbow bend cost: straight (>=150°) = 0, slight bend = tiny, sharp lock-off (<115°) = high
+      const elbowDeg = limbIK.jointAngleDeg;
+      const bendCost =
+        elbowDeg >= 150 ? 0 :
+        elbowDeg >= 115 ? ((150 - elbowDeg) / 35) * 0.28 :
+        clamp(0.28 + ((115 - elbowDeg) / 68) * 0.72, 0.28, 1);
+
+      // Hand below shoulder = mantle/push awkwardness
+      const belowShoulder = limb.y < limbIK.rootY - 0.04
+        ? clamp((limbIK.rootY - 0.04 - limb.y) / 0.34, 0, 0.42)
+        : 0;
+
+      // Base hang load gives ~0.46 (solid YELLOW) on 2-arm straight dead hang
+      // and ~0.92 (RED) on 1-arm straight hang
+      const baseHang = baseShare * 0.92;
+      const lockOff = baseShare * bendCost * 1.15;
+      const mantle = baseShare * belowShoulder * 0.50;
+      const sidePull = outsidePenalty * (isCounterArm ? 0.50 : 0.10);
+
+      const tension = clamp(baseHang + lockOff + mantle + sidePull, 0, 1);
+      result.tensions[k] = tension;
+      result.bands[k] = stressToBand(tension);
+
+      // Mild slow drain if arms are bent even while balanced on feet
+      if (bendCost > 0.18 && footSupport > 0.55) {
+        totalArmBendDrain += (bendCost - 0.18) * 0.9;
+      }
+
+      if (tension > CONFIG.restThreshold) {
+        const spill = (tension - CONFIG.restThreshold) / (1 - CONFIG.restThreshold);
+        coreDrain += Math.pow(spill, 1.35) * CONFIG.stressCoreDrain;
+      }
+    }
+
+    for (const k of activeFeet) {
+      const limb = limbs[k];
+      const limbIK = ik[k];
+      const kneeDeg = limbIK.jointAngleDeg;
+
+      // Knee bend comfort zone: standing (180°) down to athletic crouch (~92°) stays low/green!
+      const squatCost =
+        kneeDeg >= 100 ? 0 :
+        kneeDeg >= 72 ? ((100 - kneeDeg) / 28) * 0.22 :
+        clamp(0.22 + ((72 - kneeDeg) / 38) * 0.78, 0.22, 1);
+
+      // Foot near or above pelvis height = demanding high-step
+      const highStep = limb.y > pelvisY - 0.20
+        ? clamp((limb.y - (pelvisY - 0.20)) / 0.34, 0, 0.72)
+        : 0;
+
+      // Angle of hip -> foot vector from straight vertical down (wide splay penalty)
+      const fdx = Math.abs(limb.x - limbIK.rootX);
+      const fdy = Math.max(0.05, limbIK.rootY - limb.y);
+      const angleFromVertDeg = radToDeg(Math.atan2(fdx, fdy));
+      const splayCost = angleFromVertDeg <= 30 ? 0 : clamp((angleFromVertDeg - 30) / 30, 0, 1);
+
+      const share = footShares[k] || 0;
+      // True fraction of body weight carried by this foot (no artificial load floor on unloaded feet!)
+      const actualLoad = footSupport * share;
+      const loadFactor = clamp(actualLoad / 0.44, 0, 1.35);
+
+      const baseStand = 0.11;
+      const tension = clamp(
+        loadFactor * (baseStand + 0.52 * squatCost + 0.62 * highStep + 0.92 * splayCost) +
+        outsidePenalty * 0.14 * share,
+        0,
+        1
+      );
+      result.tensions[k] = tension;
+      result.bands[k] = stressToBand(tension);
+
+      if (tension > CONFIG.restThreshold) {
+        const spill = (tension - CONFIG.restThreshold) / (1 - CONFIG.restThreshold);
+        coreDrain += Math.pow(spill, 1.35) * CONFIG.stressCoreDrain;
+      }
+    }
+
+    // Small base core cost if dead hanging or holding bent arms in a crouch
+    const anyStressed = LIMB_KEYS.some((k) => result.tensions[k] > CONFIG.restThreshold);
+    coreDrain += totalArmBendDrain;
+    if (!anyStressed && footSupport < 0.4) {
+      coreDrain += 0.6;
+    }
+
+    result.coreDrain = coreDrain;
+    return result;
+  }
+
+  // Readable benchmark pose truth table (used by poses.html)
+  const BENCHMARK_POSES = [
+    {
+      name: 'Standing on mat',
+      note: 'Relaxed upright stance at base',
+      onWall: false,
+      pelvisX: 1.30, pelvisY: 0.72, tilt: 0,
+      limbs: {
+        LH: { x: 0.96, y: 0.70, anchored: false },
+        RH: { x: 1.64, y: 0.70, anchored: false },
+        LF: { x: 1.16, y: 0.00, anchored: true },
+        RF: { x: 1.44, y: 0.00, anchored: true },
+      },
+      expect: { LH: 'green', RH: 'green', LF: 'green', RF: 'green', drainMax: 0.05 },
+    },
+    {
+      name: 'Rest stance (straight)',
+      note: 'Straight legs under CoM, straight arms above',
+      onWall: true,
+      pelvisX: 1.30, pelvisY: 1.06, tilt: 0,
+      limbs: {
+        LH: { x: 1.06, y: 2.11, anchored: true },
+        RH: { x: 1.54, y: 2.11, anchored: true },
+        LF: { x: 1.16, y: 0.27, anchored: true },
+        RF: { x: 1.44, y: 0.27, anchored: true },
+      },
+      expect: { LH: 'green', RH: 'green', LF: 'green', RF: 'green', drainMax: 0.25 },
+    },
+    {
+      name: 'Starter 4-hold crouch',
+      note: 'Feet under core, slight bent arms = green + mild slow drain',
+      onWall: true,
+      pelvisX: 1.30, pelvisY: 0.84, tilt: 0,
+      limbs: {
+        LH: { x: 0.94, y: 1.56, anchored: true },
+        RH: { x: 1.62, y: 1.62, anchored: true },
+        LF: { x: 1.00, y: 0.30, anchored: true },
+        RF: { x: 1.60, y: 0.38, anchored: true },
+      },
+      expect: { LH: 'green', RH: 'green', LF: 'green', RF: 'green', drainMax: 1.2 },
+    },
+    {
+      name: 'Straight-arm dead hang',
+      note: 'No feet, full weight on straight arms = YELLOW',
+      onWall: true,
+      pelvisX: 1.30, pelvisY: 1.10, tilt: 0,
+      limbs: {
+        LH: { x: 1.08, y: 2.15, anchored: true },
+        RH: { x: 1.52, y: 2.15, anchored: true },
+        LF: { x: 1.20, y: 0.36, anchored: false },
+        RF: { x: 1.40, y: 0.36, anchored: false },
+      },
+      expect: { LH: 'yellow', RH: 'yellow', LF: 'green', RF: 'green', drainMin: 1.0, drainMax: 4.5 },
+    },
+    {
+      name: 'Bent-arm lock-off',
+      note: 'No feet, chest pulled up sharply = RED',
+      onWall: true,
+      pelvisX: 1.30, pelvisY: 1.38, tilt: 0,
+      limbs: {
+        LH: { x: 0.96, y: 1.88, anchored: true },
+        RH: { x: 1.64, y: 1.88, anchored: true },
+        LF: { x: 1.20, y: 0.72, anchored: false },
+        RF: { x: 1.40, y: 0.72, anchored: false },
+      },
+      expect: { LH: 'red', RH: 'red', drainMin: 5.0 },
+    },
+    {
+      name: '3-hold stance (LF under CoM)',
+      note: '2 hands (1 extended) + LF below CoM, RF free = comfortable',
+      onWall: true,
+      pelvisX: 1.18, pelvisY: 1.04, tilt: 0,
+      limbs: {
+        LH: { x: 0.98, y: 2.08, anchored: true },
+        RH: { x: 1.54, y: 1.88, anchored: true },
+        LF: { x: 1.14, y: 0.28, anchored: true },
+        RF: { x: 1.40, y: 0.48, anchored: false },
+      },
+      expect: { LH: 'green', RH: 'green', LF: 'green', RF: 'green', drainMax: 0.6 },
+    },
+    {
+      name: 'Adding unloaded RF (high/wide)',
+      note: 'Weight stays on LF; placing RF must NOT turn red or hurt!',
+      onWall: true,
+      pelvisX: 1.18, pelvisY: 1.04, tilt: 0,
+      limbs: {
+        LH: { x: 0.98, y: 2.08, anchored: true },
+        RH: { x: 1.54, y: 1.88, anchored: true },
+        LF: { x: 1.14, y: 0.28, anchored: true },
+        RF: { x: 1.72, y: 0.90, anchored: true },
+      },
+      expect: { LH: 'green', RH: 'green', LF: 'green', RF: 'green', drainMax: 0.6 },
+    },
+    {
+      name: 'High-step loaded (weight on LF)',
+      note: 'Body shifted OVER high bent LF = YELLOW/RED',
+      onWall: true,
+      pelvisX: 1.06, pelvisY: 1.14, tilt: 0,
+      limbs: {
+        LH: { x: 0.96, y: 2.02, anchored: true },
+        RH: { x: 1.52, y: 2.06, anchored: true },
+        LF: { x: 1.04, y: 1.02, anchored: true },
+        RF: { x: 1.62, y: 0.56, anchored: false },
+      },
+      expect: { LF: ['yellow', 'red'], drainMin: 1.5 },
+    },
+    {
+      name: 'Wide split (weight centered)',
+      note: 'Both feet splayed far sideways bearing weight = YELLOW',
+      onWall: true,
+      pelvisX: 1.30, pelvisY: 0.96, tilt: 0,
+      limbs: {
+        LH: { x: 0.96, y: 1.94, anchored: true },
+        RH: { x: 1.64, y: 1.94, anchored: true },
+        LF: { x: 0.66, y: 0.44, anchored: true },
+        RF: { x: 1.94, y: 0.44, anchored: true },
+      },
+      expect: { LF: ['yellow', 'red'], RF: ['yellow', 'red'] },
+    },
+    {
+      name: 'Off-balance barn door',
+      note: 'CoM swung far right outside feet = counter-arm LH stressed',
+      onWall: true,
+      pelvisX: 1.66, pelvisY: 1.10, tilt: 0.14,
+      limbs: {
+        LH: { x: 1.04, y: 1.96, anchored: true },
+        RH: { x: 1.68, y: 2.08, anchored: true },
+        LF: { x: 0.94, y: 0.42, anchored: true },
+        RF: { x: 1.22, y: 0.40, anchored: true },
+      },
+      expect: { LH: ['yellow', 'red'], drainMin: 2.0 },
+    },
+  ];
+
+  global.ChalkPhysics = {
+    CONFIG,
+    HOLD_PALETTE,
+    ROUTE_HOLDS,
+    LIMB_KEYS,
+    LIMB_META,
+    clamp,
+    lerp,
+    dist,
+    stressToBand,
+    stressToColor,
+    stressToRGBA,
+    solveTwoBoneIK,
+    getBodyAnchors,
+    computeSkeleton,
+    evaluatePose,
+    BENCHMARK_POSES,
+  };
+})(window);

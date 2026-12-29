@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta
+    name="viewport"
+    content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+  />
+  <meta name="theme-color" content="#1e242b" />
+  <title>Chalk — Climbing Demo</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <main class="stage">
+    <div class="phone-frame" id="phoneFrame">
+      <canvas id="gameCanvas" aria-label="Chalk climbing game"></canvas>
+
+      <!-- Top HUD overlay (pointer-events only on interactive buttons) -->
+      <header class="hud" id="hud">
+        <div class="core-meter" id="coreMeter">
+          <span class="core-label">CORE</span>
+          <div class="core-track">
+            <div class="core-fill" id="coreFill"></div>
+          </div>
+          <span class="core-pct" id="corePct">100%</span>
+        </div>
+
+        <div class="hud-right">
+          <div class="height-pill" id="heightPill">0.0m</div>
+          <button
+            type="button"
+            class="icon-btn"
+            id="restartBtn"
+            aria-label="Restart climb"
+            title="Restart"
+          >
+            ↻
+          </button>
+        </div>
+      </header>
+
+      <!-- Subtle first-touch hint -->
+      <div class="hint-banner" id="hintBanner">
+        Drag a limb to <strong>+</strong> to move · Drag <strong>+</strong> for body
+      </div>
+
+      <!-- Win / Fall overlay -->
+      <div class="overlay hidden" id="endOverlay" role="dialog" aria-modal="true">
+        <div class="overlay-card">
+          <div class="overlay-badge" id="endBadge">TOP!</div>
+          <h2 id="endTitle">Route Sent!</h2>
+          <p class="overlay-stats" id="endStats"></p>
+          <button type="button" class="primary-btn" id="playAgainBtn">
+            Climb Again
+          </button>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <script src="physics.js"></script>
+  <script src="game.js"></script>
+</body>
+</html>

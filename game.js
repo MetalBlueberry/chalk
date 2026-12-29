@@ -1,0 +1,1584 @@
+/* Chalk — Mobile-first 2D IK Climbing Demo
+ * Decoupled subsystems:
+ *   1. Config & Route Data
+ *   2. Analytical 2-Bone IK Solver
+ *   3. Per-Limb Tension, Recovery, Pull-Off Strain & Core Energy
+ *   4. Pointer Input & '+' Control Pad State Machine
+ *   5. Indoor Climbing Gym Renderer & Camera
+ *   6. Main Loop & HUD Sync
+ */
+
+(() => {
+  'use strict';
+
+  // ---------------------------------------------------------------------------
+  // 1. Shared Physics, Config, Route & IK (from physics.js)
+  // ---------------------------------------------------------------------------
+  const {
+    CONFIG,
+    HOLD_PALETTE,
+    ROUTE_HOLDS,
+    LIMB_KEYS,
+    LIMB_META,
+    clamp,
+    lerp,
+    dist,
+    stressToColor,
+    stressToRGBA,
+    solveTwoBoneIK,
+    getBodyAnchors,
+    evaluatePose,
+  } = window.ChalkPhysics;
+
+  const TOP_HOLD = ROUTE_HOLDS[ROUTE_HOLDS.length - 1];
+
+  // ---------------------------------------------------------------------------
+  // Game State
+  // ---------------------------------------------------------------------------
+  const canvas = document.getElementById('gameCanvas');
+  const ctx = canvas.getContext('2d');
+  const coreMeterEl = document.getElementById('coreMeter');
+  const coreFillEl = document.getElementById('coreFill');
+  const corePctEl = document.getElementById('corePct');
+  const heightPillEl = document.getElementById('heightPill');
+  const hintBannerEl = document.getElementById('hintBanner');
+  const endOverlayEl = document.getElementById('endOverlay');
+  const endBadgeEl = document.getElementById('endBadge');
+  const endTitleEl = document.getElementById('endTitle');
+  const endStatsEl = document.getElementById('endStats');
+  const restartBtn = document.getElementById('restartBtn');
+  const playAgainBtn = document.getElementById('playAgainBtn');
+
+  let view = {
+    width: 390,
+    height: 820,
+    dpr: 1,
+    wallHeightPx: 468,
+    padTop: 468,
+    padHeight: 352,
+    centerX: 195,
+    centerY: 644,
+    centerRadius: 46,
+    joystickRadius: 112,
+    scale: 100, // px per meter
+    wallLeftPx: 0,
+    wallWidthPx: 390,
+  };
+
+  let state = null;
+  let lastTime = 0;
+
+  function createLimbState(key, x, y, onFloor = false) {
+    return {
+      key,
+      x,
+      y,
+      holdId: null,
+      onFloor,
+      tension: 0,      // instantaneous 0..1
+      fatigue: 0,      // accumulated 0..1 (recovers in green!)
+      pullStrain: 0,   // pull-off snap warning 0..1
+      slipFlash: 0,    // brief visual flash timer
+      vx: 0,
+      vy: 0,
+    };
+  }
+
+  function resetGame() {
+    state = {
+      mode: 'playing', // 'playing' | 'won' | 'fallen'
+      hasInteracted: false,
+      elapsedTime: 0,
+      slipCount: 0,
+      snapCount: 0,
+      maxHeight: 0,
+
+      // Climber core (relaxed upright athletic stance on mat with zero strain)
+      pelvisX: CONFIG.wallWidth * 0.5,
+      pelvisY: 0.72,
+      desiredPelvisX: CONFIG.wallWidth * 0.5,
+      desiredPelvisY: 0.72,
+      pelvisVelY: 0,
+      tilt: 0,
+      coreEnergy: 100,
+      coreDrainRate: 0,
+      isOnFloor: true,
+
+      // Camera (world Y at bottom of top viewport)
+      camBottom: -0.26,
+
+      // Four limbs: start standing on floor mat, hands relaxed down at sides
+      limbs: {
+        LH: createLimbState('LH', CONFIG.wallWidth * 0.5 - 0.34, 0.70, false),
+        RH: createLimbState('RH', CONFIG.wallWidth * 0.5 + 0.34, 0.70, false),
+        LF: createLimbState('LF', CONFIG.wallWidth * 0.5 - 0.14, 0, true),
+        RF: createLimbState('RF', CONFIG.wallWidth * 0.5 + 0.14, 0, true),
+      },
+
+      // Active pointer input state
+      input: {
+        pointerId: null,
+        mode: 'idle', // 'idle' | 'arming' | 'aiming' | 'body'
+        limbKey: null,
+        px: 0,
+        py: 0,
+        startPx: 0,
+        startPy: 0,
+        startPelvisX: 0,
+        startPelvisY: 0,
+        aimTargetX: 0,
+        aimTargetY: 0,
+        hoveredHold: null,
+        centerPop: 0,
+      },
+
+      // Visual juice
+      particles: [],
+      floaters: [],
+      time: 0,
+      ik: {},
+    };
+
+    updateIK();
+    hintBannerEl.classList.remove('hidden');
+    endOverlayEl.classList.add('hidden');
+    updateHUD();
+  }
+
+  function spawnChalk(x, y, count = 10, color = 'rgba(250,252,255,0.88)') {
+    for (let i = 0; i < count; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const spd = 0.25 + Math.random() * 0.85;
+      state.particles.push({
+        x,
+        y,
+        vx: Math.cos(a) * spd,
+        vy: Math.sin(a) * spd + 0.25,
+        r: 0.015 + Math.random() * 0.025,
+        life: 0.35 + Math.random() * 0.25,
+        maxLife: 0.6,
+        color,
+      });
+    }
+  }
+
+  function spawnFloater(x, y, text, color = '#ef4444') {
+    state.floaters.push({ x, y, text, color, life: 0.95, maxLife: 0.95 });
+  }
+
+  function triggerHaptic(ms = 12) {
+    if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+      try {
+        navigator.vibrate(ms);
+      } catch (_) {
+        // ignore unsupported errors
+      }
+    }
+  }
+
+  function getHoldById(id) {
+    if (!id) return null;
+    return ROUTE_HOLDS.find((h) => h.id === id) || null;
+  }
+
+  function findNearestHold(x, y, radius) {
+    let best = null;
+    let bestD = radius;
+    for (const h of ROUTE_HOLDS) {
+      const d = dist(x, y, h.x, h.y);
+      if (d <= bestD + h.r * 0.35) {
+        best = h;
+        bestD = d;
+      }
+    }
+    return best;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Layout & Coordinate Conversion
+  // ---------------------------------------------------------------------------
+  function resize() {
+    const rect = canvas.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = Math.round(rect.width * dpr);
+    canvas.height = Math.round(rect.height * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    view.width = rect.width;
+    view.height = rect.height;
+    view.dpr = dpr;
+
+    view.wallHeightPx = Math.round(rect.height * CONFIG.topSplitRatio);
+    view.padTop = view.wallHeightPx;
+    view.padHeight = rect.height - view.wallHeightPx;
+    view.centerX = rect.width * 0.5;
+    view.centerY = view.padTop + view.padHeight * 0.5;
+    view.centerRadius = clamp(Math.min(rect.width, view.padHeight) * 0.165, 38, 56);
+    view.releaseRadius = clamp(view.centerRadius * 0.38, 15, 20);
+    view.joystickRadius = Math.min(rect.width * 0.36, view.padHeight * 0.36);
+
+    // Top viewport displays ~2.5x character height vertically
+    const worldVisibleH = CONFIG.charHeight * CONFIG.viewportHeights;
+    view.scale = view.wallHeightPx / worldVisibleH;
+    view.wallWidthPx = CONFIG.wallWidth * view.scale;
+    view.wallLeftPx = (view.width - view.wallWidthPx) * 0.5;
+  }
+
+  function worldToScreenX(wx) {
+    return view.wallLeftPx + wx * view.scale;
+  }
+
+  function worldToScreenY(wy) {
+    return view.wallHeightPx - (wy - state.camBottom) * view.scale;
+  }
+
+  // ---------------------------------------------------------------------------
+  // 3. Physics, Per-Limb Tension, Recovery, Pull-Off Snap & Core Energy
+  // ---------------------------------------------------------------------------
+  function updatePhysicsAndEnergy(dt) {
+    state.time += dt;
+
+    // Update particles & floating labels regardless of mode
+    for (let i = state.particles.length - 1; i >= 0; i--) {
+      const p = state.particles[i];
+      p.life -= dt;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.vy -= 1.4 * dt;
+      if (p.life <= 0) state.particles.splice(i, 1);
+    }
+    for (let i = state.floaters.length - 1; i >= 0; i--) {
+      const f = state.floaters[i];
+      f.life -= dt;
+      f.y += 0.48 * dt;
+      if (f.life <= 0) state.floaters.splice(i, 1);
+    }
+    if (state.input.centerPop > 0) {
+      state.input.centerPop = Math.max(0, state.input.centerPop - dt * 3.8);
+    }
+
+    // Fall animation when core energy hit 0 or all holds lost high up
+    if (state.mode === 'fallen') {
+      state.pelvisVelY -= 9.2 * dt;
+      state.pelvisY += state.pelvisVelY * dt;
+      if (state.pelvisY <= 0.40) {
+        state.pelvisY = 0.40;
+        state.pelvisVelY = -state.pelvisVelY * 0.18;
+        if (Math.abs(state.pelvisVelY) < 0.25) state.pelvisVelY = 0;
+      }
+      // Limbs tumble gently relative to falling pelvis
+      for (const k of LIMB_KEYS) {
+        const limb = state.limbs[k];
+        const meta = LIMB_META[k];
+        const restX = state.pelvisX + meta.side * (meta.isArm ? 0.34 : 0.19);
+        const restY = Math.max(0.02, state.pelvisY + (meta.isArm ? 0.15 : -0.36));
+        limb.x = lerp(limb.x, restX, Math.min(1, dt * 8));
+        limb.y = lerp(limb.y, restY, Math.min(1, dt * 8));
+        limb.pullStrain = 0;
+      }
+      updateIK();
+      updateCamera(dt);
+      return;
+    }
+
+    if (state.mode === 'playing') {
+      state.elapsedTime += dt;
+    }
+
+    // Compute anchored stats
+    const anchoredKeys = LIMB_KEYS.filter(
+      (k) => state.limbs[k].holdId !== null || state.limbs[k].onFloor
+    );
+    const anchoredFeet = anchoredKeys.filter((k) => !LIMB_META[k].isArm);
+    const anchoredHands = anchoredKeys.filter((k) => LIMB_META[k].isArm);
+    const bothFeetOnFloor = state.limbs.LF.onFloor && state.limbs.RF.onFloor;
+    const anyOnHold = LIMB_KEYS.some((k) => state.limbs[k].holdId !== null);
+    state.isOnFloor = bothFeetOnFloor && !anyOnHold;
+
+    // Gentle body movement & gravity sag
+    let targetX = state.desiredPelvisX;
+    let targetY = state.desiredPelvisY;
+
+    if (state.input.mode !== 'body' && state.mode === 'playing') {
+      // Subtle sag when hanging off the floor on fewer limbs
+      if (!bothFeetOnFloor) {
+        const supportFactor =
+          anchoredFeet.length >= 2 ? 0.25 :
+          anchoredFeet.length === 1 ? 0.60 :
+          anchoredHands.length >= 2 ? 1.15 : 1.75;
+        targetY -= CONFIG.gravitySagRate * supportFactor * dt;
+
+        // Slight swing toward horizontal center of remaining supports
+        if (anchoredKeys.length > 0) {
+          let sumX = 0;
+          for (const k of anchoredKeys) sumX += state.limbs[k].x;
+          const avgX = sumX / anchoredKeys.length;
+          targetX = lerp(targetX, avgX, dt * 0.45);
+        }
+      }
+    }
+
+    // Check soft reach envelope & progressive pull-off strain on anchored limbs
+    const prelimBody = getBodyAnchors(targetX, targetY, state.tilt);
+    let pullBackX = 0;
+    let pullBackY = 0;
+    // Live count so we NEVER pull-release both hands (one hand stays anchored; both feet may release)
+    let handsStillHolding =
+      (state.limbs.LH.holdId !== null ? 1 : 0) +
+      (state.limbs.RH.holdId !== null ? 1 : 0);
+
+    for (const k of LIMB_KEYS) {
+      const limb = state.limbs[k];
+      const isArm = LIMB_META[k].isArm;
+      limb.slipFlash = Math.max(0, limb.slipFlash - dt * 2.2);
+
+      const isAnchored = limb.holdId !== null || limb.onFloor;
+      if (!isAnchored) {
+        limb.pullStrain = 0;
+        continue;
+      }
+
+      const anchor = prelimBody.anchors[k];
+      const fullReach = LIMB_META[k].fullReach;
+      const d = dist(anchor.x, anchor.y, limb.x, limb.y);
+
+      // Protect the last remaining hand from pull-release: clamp body to its reach circle
+      if (isArm && handsStillHolding <= 1) {
+        limb.pullStrain = Math.max(0, limb.pullStrain - dt * 8);
+        if (d > fullReach) {
+          const nx = (limb.x - anchor.x) / (d || 1);
+          const ny = (limb.y - anchor.y) / (d || 1);
+          const over = d - fullReach;
+          pullBackX += nx * over;
+          pullBackY += ny * over;
+        }
+        continue;
+      }
+
+      const softLimit = fullReach * CONFIG.softStretchRatio;
+      const snapLimit = fullReach * CONFIG.snapStretchRatio;
+
+      if (d > softLimit) {
+        const strain = clamp((d - softLimit) / (snapLimit - softLimit), 0, 1);
+        limb.pullStrain = strain;
+
+        // Gentle spring resistance ONLY after full 100% extension when over-pulling
+        const nx = (limb.x - anchor.x) / (d || 1);
+        const ny = (limb.y - anchor.y) / (d || 1);
+        const over = d - softLimit;
+        pullBackX += nx * over * 0.45;
+        pullBackY += ny * over * 0.45;
+
+        // Snap free when pulled past threshold (one hand max; both feet allowed for pull-ups)
+        if (strain >= 1.0 && state.mode === 'playing') {
+          const wasFloor = limb.onFloor;
+          limb.holdId = null;
+          limb.onFloor = false;
+          limb.pullStrain = 0;
+          limb.slipFlash = 1;
+          if (isArm) handsStillHolding -= 1;
+          state.snapCount += 1;
+          spawnChalk(limb.x, limb.y, 12, 'rgba(255,210,190,0.9)');
+          if (!wasFloor) {
+            spawnFloater(limb.x, limb.y + 0.12, 'SNAP!', '#f97316');
+          }
+          triggerHaptic(22);
+        }
+      } else {
+        limb.pullStrain = Math.max(0, limb.pullStrain - dt * 6);
+      }
+    }
+
+    // Apply clamped pelvis update
+    targetX = clamp(
+      targetX + pullBackX,
+      CONFIG.maxWallMargin,
+      CONFIG.wallWidth - CONFIG.maxWallMargin
+    );
+    targetY = clamp(targetY + pullBackY, CONFIG.minPelvisY, TOP_HOLD.y + 0.25);
+
+    // Keep standing feet comfortably grounded on floor mat without wild hovering
+    if (bothFeetOnFloor && targetY > 0.80) {
+      // Allow pulling slightly higher; strain above handles liftoff
+    }
+
+    state.pelvisX = lerp(state.pelvisX, targetX, Math.min(1, dt * 18));
+    state.pelvisY = lerp(state.pelvisY, targetY, Math.min(1, dt * 18));
+    if (state.input.mode !== 'body') {
+      state.desiredPelvisX = state.pelvisX;
+      state.desiredPelvisY = state.pelvisY;
+    }
+
+    // Subtle torso tilt based on hand/foot asymmetry
+    const targetTilt = clamp(
+      ((state.limbs.RH.y - state.limbs.LH.y) * 0.14) +
+      ((state.limbs.LF.x + state.limbs.RF.x) * 0.5 - state.pelvisX) * 0.22,
+      -0.26,
+      0.26
+    );
+    state.tilt = lerp(state.tilt, targetTilt, Math.min(1, dt * 7));
+
+    // Lose both hands while off the floor mat -> instant fall
+    const anyFootOnFloor = state.limbs.LF.onFloor || state.limbs.RF.onFloor;
+    const handsHolding =
+      (state.limbs.LH.holdId !== null ? 1 : 0) +
+      (state.limbs.RH.holdId !== null ? 1 : 0);
+    if (state.mode === 'playing' && !anyFootOnFloor && handsHolding === 0) {
+      triggerFall('Lost Both Hands!');
+      return;
+    }
+
+    // Animate free / dangling limbs naturally
+    const body = getBodyAnchors(state.pelvisX, state.pelvisY, state.tilt);
+    for (const k of LIMB_KEYS) {
+      const limb = state.limbs[k];
+      if (limb.holdId !== null || limb.onFloor) continue;
+      if (state.input.mode === 'aiming' && state.input.limbKey === k) {
+        limb.x = lerp(limb.x, state.input.aimTargetX, Math.min(1, dt * 24));
+        limb.y = lerp(limb.y, state.input.aimTargetY, Math.min(1, dt * 24));
+      } else {
+        const meta = LIMB_META[k];
+        const anchor = body.anchors[k];
+        const hangX = anchor.x + meta.side * (meta.isArm ? 0.15 : 0.06);
+        const hangY = Math.max(
+          0.02,
+          anchor.y - (meta.isArm ? 0.50 : 0.68)
+        );
+        limb.x = lerp(limb.x, hangX, Math.min(1, dt * 6));
+        limb.y = lerp(limb.y, hangY, Math.min(1, dt * 6));
+        if (!meta.isArm && limb.y <= 0.05 && state.pelvisY < 0.88) {
+          limb.y = 0;
+          limb.onFloor = true;
+        }
+      }
+    }
+
+    // Compute IK pose
+    updateIK();
+
+    // Update highest point reached (only counts grabbed wall holds)
+    for (const k of LIMB_KEYS) {
+      const limb = state.limbs[k];
+      if (limb.holdId !== null && limb.y > state.maxHeight && state.mode === 'playing') {
+        state.maxHeight = limb.y;
+      }
+    }
+
+    // -------------------------------------------------------------------------
+    // Per-Limb Tension, Recovery, Slip & Core Energy Drain (shared physics.js)
+    // -------------------------------------------------------------------------
+    if (state.mode !== 'playing') {
+      state.coreDrainRate = 0;
+      updateCamera(dt);
+      return;
+    }
+
+    const activeHands = LIMB_KEYS.filter(
+      (k) => LIMB_META[k].isArm && state.limbs[k].holdId !== null
+    );
+    const onWall = !state.isOnFloor && (activeHands.length > 0 || state.pelvisY > 0.90);
+
+    const evaluation = evaluatePose(
+      state.pelvisX,
+      state.pelvisY,
+      state.tilt,
+      state.limbs,
+      onWall
+    );
+
+    for (const k of LIMB_KEYS) {
+      const limb = state.limbs[k];
+      const isAnchored = limb.holdId !== null || limb.onFloor;
+      const targetTension = evaluation.tensions[k];
+
+      // Smooth visual transition
+      limb.tension = lerp(limb.tension, targetTension, Math.min(1, dt * 10));
+
+      // Fatigue update: restores completely in green / unloaded positions!
+      if (!isAnchored) {
+        limb.fatigue = Math.max(0, limb.fatigue - CONFIG.freeRecoveryRate * dt);
+      } else if (limb.tension <= CONFIG.restThreshold) {
+        limb.fatigue = Math.max(0, limb.fatigue - CONFIG.holdRecoveryRate * dt);
+      } else {
+        const excess = (limb.tension - CONFIG.restThreshold) / (1 - CONFIG.restThreshold);
+        limb.fatigue = clamp(limb.fatigue + CONFIG.fatigueRate * excess * dt, 0, 1);
+      }
+
+      // Recoverable SLIP if limb is abused at red until fatigue maxes out
+      if (onWall && limb.holdId !== null && limb.fatigue >= 1.0) {
+        limb.holdId = null;
+        limb.onFloor = false;
+        limb.fatigue = CONFIG.slipFatigueReset;
+        limb.tension = 0.25;
+        limb.slipFlash = 1.0;
+        state.slipCount += 1;
+        spawnChalk(limb.x, limb.y, 14, 'rgba(254, 140, 140, 0.95)');
+        spawnFloater(limb.x, limb.y + 0.14, 'SLIP!', '#ef4444');
+        triggerHaptic(35);
+      }
+    }
+
+    // Also catch losing the last hand due to a fatigue slip on this same frame
+    const anyFootOnFloorAfter = state.limbs.LF.onFloor || state.limbs.RF.onFloor;
+    const handsHoldingAfter =
+      (state.limbs.LH.holdId !== null ? 1 : 0) +
+      (state.limbs.RH.holdId !== null ? 1 : 0);
+    if (state.mode === 'playing' && !anyFootOnFloorAfter && handsHoldingAfter === 0) {
+      triggerFall('Lost Both Hands!');
+      return;
+    }
+
+    if (onWall) {
+      const coreDrain = evaluation.coreDrain;
+      state.coreDrainRate = coreDrain;
+      state.coreEnergy = Math.max(0, state.coreEnergy - coreDrain * dt);
+      if (state.coreEnergy <= 0) {
+        triggerFall('Core Exhausted');
+        return;
+      }
+    } else {
+      state.coreDrainRate = 0;
+      // Gentle core breather while standing resting on floor mat
+      if (state.isOnFloor && state.coreEnergy < 100) {
+        state.coreEnergy = Math.min(100, state.coreEnergy + 6 * dt);
+      }
+    }
+
+    updateCamera(dt);
+  }
+
+  function triggerFall(reason) {
+    state.mode = 'fallen';
+    state.pelvisVelY = 0;
+    for (const k of LIMB_KEYS) {
+      state.limbs[k].holdId = null;
+      state.limbs[k].onFloor = false;
+      state.limbs[k].pullStrain = 0;
+    }
+    state.input.mode = 'idle';
+    state.input.pointerId = null;
+    triggerHaptic(60);
+
+    endBadgeEl.textContent = 'FALL';
+    endBadgeEl.classList.add('fall');
+    endTitleEl.textContent = reason;
+    endStatsEl.textContent =
+      `Height: ${Math.max(0, state.maxHeight).toFixed(1)}m / ${TOP_HOLD.y.toFixed(1)}m\n` +
+      `Time: ${state.elapsedTime.toFixed(1)}s · Slips: ${state.slipCount}`;
+    endOverlayEl.classList.remove('hidden');
+  }
+
+  function triggerWin() {
+    state.mode = 'won';
+    state.input.mode = 'idle';
+    state.input.pointerId = null;
+    spawnChalk(TOP_HOLD.x, TOP_HOLD.y, 24, 'rgba(94, 234, 212, 0.95)');
+    triggerHaptic(45);
+
+    endBadgeEl.textContent = 'TOP!';
+    endBadgeEl.classList.remove('fall');
+    endTitleEl.textContent = 'Route Sent!';
+    endStatsEl.textContent =
+      `Time: ${state.elapsedTime.toFixed(1)}s · Core left: ${Math.round(state.coreEnergy)}%\n` +
+      `Slips: ${state.slipCount} · Snaps: ${state.snapCount}`;
+    endOverlayEl.classList.remove('hidden');
+  }
+
+  function updateIK() {
+    const body = getBodyAnchors(state.pelvisX, state.pelvisY, state.tilt);
+    state.body = body;
+    for (const k of LIMB_KEYS) {
+      const meta = LIMB_META[k];
+      const anchor = body.anchors[k];
+      const limb = state.limbs[k];
+      const L1 = meta.isArm ? CONFIG.upperArm : CONFIG.thigh;
+      const L2 = meta.isArm ? CONFIG.foreArm : CONFIG.shin;
+      state.ik[k] = solveTwoBoneIK(
+        anchor.x,
+        anchor.y,
+        limb.x,
+        limb.y,
+        L1,
+        L2,
+        meta.side,
+        meta.isArm
+      );
+    }
+  }
+
+  function updateCamera(dt) {
+    const visibleH = view.wallHeightPx / view.scale;
+    // Place climber's pelvis in the lower ~32% of the top viewport
+    const desiredBottom = state.pelvisY - visibleH * 0.30;
+    const minBottom = -0.26;
+    const maxBottom = Math.max(minBottom, TOP_HOLD.y + 0.65 - visibleH);
+    const clampedTarget = clamp(desiredBottom, minBottom, maxBottom);
+    state.camBottom = lerp(state.camBottom, clampedTarget, Math.min(1, dt * 5.2));
+  }
+
+  // ---------------------------------------------------------------------------
+  // 4. Pointer Input & '+' Control Pad State Machine
+  // ---------------------------------------------------------------------------
+  function getCanvasPoint(e) {
+    const rect = canvas.getBoundingClientRect();
+    return {
+      x: e.clientX - rect.left,
+      y: e.clientY - rect.top,
+    };
+  }
+
+  function hitTestPad(px, py) {
+    if (py < view.padTop) return { type: 'wall' };
+    const dx = px - view.centerX;
+    const dy = py - view.centerY;
+    if (Math.hypot(dx, dy) <= view.centerRadius) {
+      return { type: 'center' };
+    }
+    if (dx < 0 && dy < 0) return { type: 'limb', key: 'LH' };
+    if (dx >= 0 && dy < 0) return { type: 'limb', key: 'RH' };
+    if (dx < 0 && dy >= 0) return { type: 'limb', key: 'LF' };
+    return { type: 'limb', key: 'RF' };
+  }
+
+  function dismissHint() {
+    if (!state.hasInteracted) {
+      state.hasInteracted = true;
+      hintBannerEl.classList.add('hidden');
+    }
+  }
+
+  function onPointerDown(e) {
+    if (state.mode !== 'playing') return;
+    if (state.input.pointerId !== null) return; // single active touch drag for v1
+
+    const pt = getCanvasPoint(e);
+    const hit = hitTestPad(pt.x, pt.y);
+    if (hit.type === 'wall') return;
+
+    dismissHint();
+    canvas.setPointerCapture?.(e.pointerId);
+
+    const inp = state.input;
+    inp.pointerId = e.pointerId;
+    inp.px = pt.x;
+    inp.py = pt.y;
+    inp.startPx = pt.x;
+    inp.startPy = pt.y;
+    inp.hoveredHold = null;
+
+    if (hit.type === 'center') {
+      // Body control engages directly without releasing any limb
+      inp.mode = 'body';
+      inp.limbKey = null;
+      inp.startPelvisX = state.pelvisX;
+      inp.startPelvisY = state.pelvisY;
+      state.desiredPelvisX = state.pelvisX;
+      state.desiredPelvisY = state.pelvisY;
+      triggerHaptic(8);
+    } else if (hit.type === 'limb') {
+      // Drag-to-center gate: stays anchored until pointer enters center circle
+      inp.mode = 'arming';
+      inp.limbKey = hit.key;
+    }
+  }
+
+  function onPointerMove(e) {
+    const inp = state.input;
+    if (inp.pointerId !== e.pointerId || state.mode !== 'playing') return;
+
+    const pt = getCanvasPoint(e);
+    inp.px = pt.x;
+    inp.py = pt.y;
+
+    if (inp.mode === 'arming') {
+      // Release limb only when pointer truly reaches the inner center dot
+      const dCenter = Math.hypot(pt.x - view.centerX, pt.y - view.centerY);
+      if (dCenter <= view.releaseRadius) {
+        const limb = state.limbs[inp.limbKey];
+        if (limb.holdId || limb.onFloor) {
+          spawnChalk(limb.x, limb.y, 7);
+        }
+        limb.holdId = null;
+        limb.onFloor = false;
+        limb.pullStrain = 0;
+        inp.mode = 'aiming';
+        // Anchor aiming to the limb's current world position so there is zero jump
+        inp.aimStartX = limb.x;
+        inp.aimStartY = limb.y;
+        inp.aimTargetX = limb.x;
+        inp.aimTargetY = limb.y;
+        inp.centerPop = 1;
+        triggerHaptic(14);
+        updateAimTarget(pt.x, pt.y);
+      }
+    } else if (inp.mode === 'aiming') {
+      updateAimTarget(pt.x, pt.y);
+    } else if (inp.mode === 'body') {
+      const dx = pt.x - inp.startPx;
+      const dy = pt.y - inp.startPy;
+      state.desiredPelvisX = inp.startPelvisX + dx * CONFIG.bodySensitivity;
+      state.desiredPelvisY = inp.startPelvisY - dy * CONFIG.bodySensitivity;
+    }
+  }
+
+  function updateAimTarget(px, py) {
+    const inp = state.input;
+    const key = inp.limbKey;
+    const meta = LIMB_META[key];
+    const anchor = state.body.anchors[key];
+
+    const dx = px - view.centerX;
+    const dy = -(py - view.centerY); // flip screen Y -> world Y
+    const dragDist = Math.hypot(dx, dy);
+    const deadzone = view.releaseRadius;
+    const span = Math.max(1, view.joystickRadius - deadzone);
+    const norm = clamp((dragDist - deadzone) / span, 0, 1);
+    const nx = dragDist > 1e-4 ? dx / dragDist : 0;
+    const ny = dragDist > 1e-4 ? dy / dragDist : 0;
+
+    // Move relative to where the limb started when it hit the middle.
+    // 2.2x reach spans the full diameter (2x) from any opposite starting hold.
+    const travelRange = meta.fullReach * 2.2;
+    let tx = inp.aimStartX + nx * norm * travelRange;
+    let ty = inp.aimStartY + ny * norm * travelRange;
+
+    // Clamp smoothly within the limb's full reach circle around its shoulder/hip
+    const adx = tx - anchor.x;
+    const ady = ty - anchor.y;
+    const ad = Math.hypot(adx, ady);
+    if (ad > meta.fullReach) {
+      tx = anchor.x + (adx / ad) * meta.fullReach;
+      ty = anchor.y + (ady / ad) * meta.fullReach;
+    }
+
+    tx = clamp(tx, 0.08, CONFIG.wallWidth - 0.08);
+    ty = clamp(ty, 0, TOP_HOLD.y + 0.35);
+
+    const hold = findNearestHold(tx, ty, CONFIG.holdSnapRadius);
+    // Ensure hold is actually within reach of the limb
+    if (hold && dist(anchor.x, anchor.y, hold.x, hold.y) <= meta.fullReach * 1.08) {
+      inp.hoveredHold = hold;
+      inp.aimTargetX = hold.x;
+      inp.aimTargetY = hold.y;
+    } else {
+      inp.hoveredHold = null;
+      inp.aimTargetX = tx;
+      inp.aimTargetY = ty;
+    }
+  }
+
+  function onPointerUp(e) {
+    const inp = state.input;
+    if (inp.pointerId !== e.pointerId) return;
+
+    if (inp.mode === 'aiming' && inp.limbKey) {
+      const limb = state.limbs[inp.limbKey];
+      const meta = LIMB_META[inp.limbKey];
+
+      if (inp.hoveredHold) {
+        limb.holdId = inp.hoveredHold.id;
+        limb.onFloor = false;
+        limb.x = inp.hoveredHold.x;
+        limb.y = inp.hoveredHold.y;
+        limb.pullStrain = 0;
+        spawnChalk(limb.x, limb.y, 11);
+        triggerHaptic(16);
+
+        if (inp.hoveredHold.isTop && meta.isArm && state.mode === 'playing') {
+          triggerWin();
+        }
+      } else if (!meta.isArm && limb.y <= CONFIG.floorSnapHeight) {
+        limb.holdId = null;
+        limb.onFloor = true;
+        limb.y = 0;
+        spawnChalk(limb.x, 0.02, 6, 'rgba(200,225,255,0.65)');
+      } else {
+        // Released not over a hold: stays dangling free
+        limb.holdId = null;
+        limb.onFloor = false;
+      }
+    }
+
+    inp.pointerId = null;
+    inp.mode = 'idle';
+    inp.limbKey = null;
+    inp.hoveredHold = null;
+  }
+
+  canvas.addEventListener('pointerdown', onPointerDown);
+  window.addEventListener('pointermove', onPointerMove);
+  window.addEventListener('pointerup', onPointerUp);
+  window.addEventListener('pointercancel', onPointerUp);
+
+  restartBtn.addEventListener('click', () => resetGame());
+  playAgainBtn.addEventListener('click', () => resetGame());
+
+  // ---------------------------------------------------------------------------
+  // 5. Indoor Climbing Gym Renderer
+  // ---------------------------------------------------------------------------
+  function render() {
+    ctx.save();
+    ctx.clearRect(0, 0, view.width, view.height);
+
+    // Clip top climbing wall region
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, 0, view.width, view.wallHeightPx);
+    ctx.clip();
+
+    drawGymWall();
+    drawCrashMat();
+    drawRouteLineHint();
+    drawHolds();
+    drawReachAndAimOverlay();
+    drawClimber();
+    drawPullStrainArcs();
+    drawParticlesAndFloaters();
+
+    ctx.restore();
+
+    // Bottom '+' touch control pad
+    drawControlPad();
+
+    ctx.restore();
+  }
+
+  function drawGymWall() {
+    // Warm matte birch/plywood indoor gym backdrop
+    const grad = ctx.createLinearGradient(0, 0, 0, view.wallHeightPx);
+    grad.addColorStop(0, '#e5d9c3');
+    grad.addColorStop(1, '#d3c2a4');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, view.width, view.wallHeightPx);
+
+    // Subtle side wall borders if screen aspect is wider than wall
+    if (view.wallLeftPx > 0) {
+      ctx.fillStyle = '#c4b192';
+      ctx.fillRect(0, 0, view.wallLeftPx, view.wallHeightPx);
+      ctx.fillRect(view.wallLeftPx + view.wallWidthPx, 0, view.wallLeftPx + 2, view.wallHeightPx);
+    }
+
+    // Plywood panel seams (1.2m tall x 1.3m wide panels)
+    ctx.strokeStyle = 'rgba(110, 88, 60, 0.22)';
+    ctx.lineWidth = 1.5;
+    for (let y = 0; y <= 6.5; y += 1.2) {
+      const sy = worldToScreenY(y);
+      if (sy < -10 || sy > view.wallHeightPx + 10) continue;
+      ctx.beginPath();
+      ctx.moveTo(0, sy);
+      ctx.lineTo(view.width, sy);
+      ctx.stroke();
+    }
+    for (let x = 0; x <= CONFIG.wallWidth; x += 1.3) {
+      const sx = worldToScreenX(x);
+      ctx.beginPath();
+      ctx.moveTo(sx, 0);
+      ctx.lineTo(sx, view.wallHeightPx);
+      ctx.stroke();
+    }
+
+    // T-nut grid holes across wall panels
+    ctx.fillStyle = 'rgba(92, 72, 48, 0.22)';
+    for (let y = 0.25; y <= 6.2; y += 0.35) {
+      const sy = worldToScreenY(y);
+      if (sy < -8 || sy > view.wallHeightPx + 8) continue;
+      for (let x = 0.2; x <= CONFIG.wallWidth - 0.15; x += 0.35) {
+        const sx = worldToScreenX(x);
+        ctx.beginPath();
+        ctx.arc(sx, sy, 2.0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // Subtle gym banner strip near the top above TOP hold
+    const topLineY = worldToScreenY(TOP_HOLD.y + 0.42);
+    if (topLineY > -40 && topLineY < view.wallHeightPx) {
+      ctx.fillStyle = 'rgba(30, 41, 59, 0.08)';
+      ctx.fillRect(0, 0, view.width, topLineY);
+      ctx.strokeStyle = 'rgba(20, 184, 166, 0.45)';
+      ctx.setLineDash([6, 6]);
+      ctx.beginPath();
+      ctx.moveTo(0, topLineY);
+      ctx.lineTo(view.width, topLineY);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+  }
+
+  function drawCrashMat() {
+    const matY = worldToScreenY(0);
+    if (matY > view.wallHeightPx + 4) return;
+
+    // Soft contact shadow along wall-mat seam
+    const shadow = ctx.createLinearGradient(0, matY - 12, 0, matY + 4);
+    shadow.addColorStop(0, 'rgba(30, 24, 16, 0)');
+    shadow.addColorStop(1, 'rgba(30, 24, 16, 0.25)');
+    ctx.fillStyle = shadow;
+    ctx.fillRect(0, matY - 12, view.width, 16);
+
+    // Bright indoor gym blue foam crash mat
+    const matGrad = ctx.createLinearGradient(0, matY, 0, view.wallHeightPx);
+    matGrad.addColorStop(0, '#38bdf8');
+    matGrad.addColorStop(0.18, '#0284c7');
+    matGrad.addColorStop(1, '#0369a1');
+    ctx.fillStyle = matGrad;
+    ctx.fillRect(0, matY, view.width, view.wallHeightPx - matY + 4);
+
+    // Top seam highlight
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.35)';
+    ctx.fillRect(0, matY, view.width, 2.5);
+  }
+
+  function drawRouteLineHint() {
+    // Faint vertical tape guide connecting route center
+    ctx.save();
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
+    ctx.lineWidth = 3;
+    ctx.setLineDash([10, 12]);
+    ctx.beginPath();
+    ctx.moveTo(worldToScreenX(1.30), worldToScreenY(0.15));
+    ctx.lineTo(worldToScreenX(1.34), worldToScreenY(TOP_HOLD.y));
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawHoldShape(sx, sy, rPx, shape) {
+    ctx.beginPath();
+    if (shape === 0) {
+      // Rounded jug pebble
+      ctx.ellipse(sx, sy, rPx * 1.18, rPx * 0.85, -0.18, 0, Math.PI * 2);
+    } else if (shape === 1) {
+      // Slight rounded blob
+      ctx.ellipse(sx, sy, rPx * 1.05, rPx * 0.92, 0.25, 0, Math.PI * 2);
+    } else {
+      // Wide positive hold
+      ctx.roundRect(sx - rPx * 1.18, sy - rPx * 0.72, rPx * 2.36, rPx * 1.44, rPx * 0.65);
+    }
+  }
+
+  function drawHolds() {
+    const hovered = state.input.mode === 'aiming' ? state.input.hoveredHold : null;
+
+    for (const h of ROUTE_HOLDS) {
+      const sx = worldToScreenX(h.x);
+      const sy = worldToScreenY(h.y);
+      const rPx = h.r * view.scale;
+      if (sy < -rPx * 3 || sy > view.wallHeightPx + rPx * 3) continue;
+
+      const pal = HOLD_PALETTE[h.color] || HOLD_PALETTE.teal;
+      const isHovered = hovered && hovered.id === h.id;
+      const isHeld = LIMB_KEYS.some((k) => state.limbs[k].holdId === h.id);
+
+      // TOP tape V marker behind hold
+      if (h.isTop) {
+        ctx.save();
+        ctx.strokeStyle = '#f43f5e';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(sx - rPx * 1.7, sy - rPx * 1.5);
+        ctx.lineTo(sx - rPx * 0.6, sy - rPx * 0.9);
+        ctx.moveTo(sx + rPx * 1.7, sy - rPx * 1.5);
+        ctx.lineTo(sx + rPx * 0.6, sy - rPx * 0.9);
+        ctx.stroke();
+        ctx.fillStyle = '#be123c';
+        ctx.font = '800 10px system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('TOP', sx, sy - rPx * 1.55);
+        ctx.restore();
+      }
+
+      // Drop shadow
+      ctx.save();
+      ctx.fillStyle = 'rgba(40, 28, 16, 0.28)';
+      drawHoldShape(sx + 2, sy + 4, rPx, h.shape);
+      ctx.fill();
+
+      // Main hold body
+      ctx.fillStyle = pal.fill;
+      ctx.strokeStyle = pal.dark;
+      ctx.lineWidth = 2;
+      drawHoldShape(sx, sy, rPx, h.shape);
+      ctx.fill();
+      ctx.stroke();
+
+      // Top rim highlight + chalk smudge
+      ctx.fillStyle = pal.rim;
+      ctx.globalAlpha = 0.55;
+      ctx.beginPath();
+      ctx.ellipse(sx - rPx * 0.18, sy - rPx * 0.28, rPx * 0.62, rPx * 0.22, -0.1, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = isHeld ? 0.5 : 0.22;
+      ctx.fillStyle = '#f8fafc';
+      ctx.beginPath();
+      ctx.ellipse(sx + rPx * 0.12, sy - rPx * 0.16, rPx * 0.45, rPx * 0.22, 0.15, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+
+      // Bolt center dot
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.45)';
+      ctx.beginPath();
+      ctx.arc(sx, sy + rPx * 0.08, Math.max(2, rPx * 0.16), 0, Math.PI * 2);
+      ctx.fill();
+
+      // Grab-ready highlight ring when aiming a limb over this hold
+      if (isHovered) {
+        const pulse = 1 + Math.sin(state.time * 12) * 0.08;
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 3.5;
+        ctx.beginPath();
+        ctx.arc(sx, sy, rPx * 1.48 * pulse, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.9)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(sx, sy, rPx * 1.24, 0, Math.PI * 2);
+        ctx.stroke();
+      } else if (isHeld) {
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(sx, sy, rPx * 1.22, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      ctx.restore();
+    }
+  }
+
+  function drawReachAndAimOverlay() {
+    if (state.input.mode !== 'aiming' || !state.input.limbKey) return;
+    const key = state.input.limbKey;
+    const meta = LIMB_META[key];
+    const anchor = state.body.anchors[key];
+    const ax = worldToScreenX(anchor.x);
+    const ay = worldToScreenY(anchor.y);
+    const reachPx = meta.maxReach * view.scale;
+
+    ctx.save();
+    // Subtle reach circle
+    ctx.strokeStyle = 'rgba(15, 23, 42, 0.22)';
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([5, 5]);
+    ctx.beginPath();
+    ctx.arc(ax, ay, reachPx, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Faint starting-point marker & guide line from where the limb began moving
+    const ox = worldToScreenX(state.input.aimStartX);
+    const oy = worldToScreenY(state.input.aimStartY);
+    const tx = worldToScreenX(state.input.aimTargetX);
+    const ty = worldToScreenY(state.input.aimTargetY);
+
+    ctx.strokeStyle = 'rgba(15, 23, 42, 0.25)';
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([3, 4]);
+    ctx.beginPath();
+    ctx.moveTo(ox, oy);
+    ctx.lineTo(tx, ty);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.25)';
+    ctx.beginPath();
+    ctx.arc(ox, oy, 4, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Aim target reticle
+    ctx.strokeStyle = state.input.hoveredHold ? '#0ea5e9' : 'rgba(15, 23, 42, 0.55)';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.arc(tx, ty, 8, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function getLimbShake(limb) {
+    // Shake slightly when approaching slip (fatigue > 0.72) or pull-off snap
+    const slipShake = limb.fatigue > 0.72 ? (limb.fatigue - 0.72) / 0.28 : 0;
+    const pullShake = limb.pullStrain > 0.2 ? limb.pullStrain : 0;
+    const amp = Math.max(slipShake * 3.0, pullShake * 3.5);
+    if (amp <= 0.05) return { x: 0, y: 0 };
+    return {
+      x: Math.sin(state.time * 52 + (limb.key.charCodeAt(1) * 7)) * amp,
+      y: Math.cos(state.time * 47 + (limb.key.charCodeAt(0) * 5)) * amp,
+    };
+  }
+
+  function drawClimber() {
+    const body = state.body;
+    if (!body) return;
+
+    const pelvisSX = worldToScreenX(body.pelvisX);
+    const pelvisSY = worldToScreenY(body.pelvisY);
+    const chestSX = worldToScreenX(body.chestX);
+    const chestSY = worldToScreenY(body.chestY);
+    const headSX = worldToScreenX(body.headX);
+    const headSY = worldToScreenY(body.headY);
+
+    const drawOrder = ['LF', 'RF', 'LH', 'RH'];
+    // Draw legs behind torso, torso, then arms
+    for (const k of ['LF', 'RF']) {
+      drawSingleLimb(k);
+    }
+
+    // Torso (back-view athletic tank)
+    ctx.save();
+    ctx.translate(pelvisSX, pelvisSY);
+    ctx.rotate(-state.tilt);
+    const torsoH = CONFIG.torsoHeight * view.scale;
+    const shW = CONFIG.shoulderHalfWidth * view.scale;
+    const hipW = CONFIG.hipHalfWidth * view.scale;
+
+    // Subtle soft torso shadow
+    ctx.fillStyle = 'rgba(30, 22, 14, 0.16)';
+    ctx.beginPath();
+    ctx.moveTo(-hipW + 3, 2);
+    ctx.lineTo(hipW + 3, 2);
+    ctx.lineTo(shW + 5, -torsoH + 2);
+    ctx.lineTo(-shW + 1, -torsoH + 2);
+    ctx.closePath();
+    ctx.fill();
+
+    // Athletic shirt & climbing shorts (back view)
+    ctx.fillStyle = '#334155';
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.moveTo(-hipW * 1.05, torsoH * 0.08);
+    ctx.lineTo(hipW * 1.05, torsoH * 0.08);
+    ctx.lineTo(shW * 1.08, -torsoH);
+    ctx.lineTo(-shW * 1.08, -torsoH);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Subtle shoulder / shirt color band
+    ctx.fillStyle = '#0ea5e9';
+    ctx.beginPath();
+    ctx.moveTo(-hipW * 0.96, -torsoH * 0.14);
+    ctx.lineTo(hipW * 0.96, -torsoH * 0.14);
+    ctx.lineTo(shW * 1.04, -torsoH * 0.98);
+    ctx.lineTo(-shW * 1.04, -torsoH * 0.98);
+    ctx.closePath();
+    ctx.fill();
+
+    // Short pants waist band
+    ctx.fillStyle = '#1e293b';
+    ctx.beginPath();
+    ctx.roundRect(-hipW * 1.08, -torsoH * 0.15, hipW * 2.16, torsoH * 0.28, 6);
+    ctx.fill();
+    ctx.stroke();
+
+    // Chalk bag at lower back (signature climbing detail!)
+    ctx.fillStyle = '#f1f5f9';
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.roundRect(-hipW * 0.42, -torsoH * 0.12, hipW * 0.84, torsoH * 0.24, 5);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#ef4444';
+    ctx.fillRect(-hipW * 0.42, -torsoH * 0.06, hipW * 0.84, 3);
+    ctx.restore();
+
+    // Subtle Center-of-Mass (CoM) marker when off floor
+    if (!state.isOnFloor && state.mode === 'playing') {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(255,255,255,0.65)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(pelvisSX, (pelvisSY + chestSY) * 0.52, 4.5, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Arms on top
+    for (const k of ['LH', 'RH']) {
+      drawSingleLimb(k);
+    }
+
+    // Head (back view with dark hair cap)
+    const headR = CONFIG.headRadius * view.scale;
+    ctx.save();
+    ctx.fillStyle = '#f1c29b';
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.arc(headSX, headSY, headR, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Back of hair
+    ctx.fillStyle = '#1e293b';
+    ctx.beginPath();
+    ctx.arc(headSX, headSY - headR * 0.1, headR * 0.94, Math.PI * 0.95, Math.PI * 2.05);
+    ctx.fill();
+    ctx.restore();
+
+    void drawOrder;
+  }
+
+  function drawSingleLimb(k) {
+    const ik = state.ik[k];
+    const limb = state.limbs[k];
+    const meta = LIMB_META[k];
+    const shake = getLimbShake(limb);
+
+    const displayStress = Math.max(limb.tension, limb.fatigue * 0.92);
+    const color = limb.slipFlash > 0.25 ? '#ffffff' : stressToColor(displayStress);
+
+    const rx = worldToScreenX(ik.rootX) + shake.x * 0.35;
+    const ry = worldToScreenY(ik.rootY) + shake.y * 0.35;
+    const jx = worldToScreenX(ik.jointX) + shake.x * 0.85;
+    const jy = worldToScreenY(ik.jointY) + shake.y * 0.85;
+    const ex = worldToScreenX(ik.endX) + shake.x;
+    const ey = worldToScreenY(ik.endY) + shake.y;
+
+    const wUpper = (meta.isArm ? 0.082 : 0.108) * view.scale;
+    const wLower = (meta.isArm ? 0.068 : 0.088) * view.scale;
+
+    // Draw clean continuous limb outline first, then colored fill inside
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = wUpper + 4.4;
+    ctx.beginPath();
+    ctx.moveTo(rx, ry);
+    ctx.lineTo(jx, jy);
+    ctx.lineTo(ex, ey);
+    ctx.stroke();
+
+    ctx.strokeStyle = color;
+    ctx.lineWidth = wUpper;
+    ctx.beginPath();
+    ctx.moveTo(rx, ry);
+    ctx.lineTo(jx, jy);
+    ctx.stroke();
+
+    ctx.lineWidth = wLower;
+    ctx.beginPath();
+    ctx.moveTo(jx, jy);
+    ctx.lineTo(ex, ey);
+    ctx.stroke();
+    ctx.restore();
+
+    // Hand (chalked palm) or Climbing Shoe
+    const tipR = (meta.isArm ? 0.056 : 0.066) * view.scale;
+    ctx.fillStyle = meta.isArm ? '#f8fafc' : '#1e293b';
+    ctx.strokeStyle = limb.holdId || limb.onFloor ? '#0f172a' : 'rgba(15,23,42,0.55)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    if (meta.isArm) {
+      ctx.arc(ex, ey, tipR, 0, Math.PI * 2);
+    } else {
+      ctx.ellipse(ex, ey + tipR * 0.1, tipR * 1.15, tipR * 0.72, 0, 0, Math.PI * 2);
+    }
+    ctx.fill();
+    ctx.stroke();
+
+    // Colored ring on hand/foot when fatigue is near slip (>0.72)
+    if (limb.fatigue > 0.72 && limb.holdId !== null) {
+      const pulse = 0.65 + 0.35 * Math.sin(state.time * 18);
+      ctx.strokeStyle = `rgba(239, 68, 68, ${pulse})`;
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.arc(ex, ey, tipR * 1.65, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+  }
+
+  function drawPullStrainArcs() {
+    for (const k of LIMB_KEYS) {
+      const limb = state.limbs[k];
+      if (limb.pullStrain <= 0.04) continue;
+      const sx = worldToScreenX(limb.x);
+      const sy = worldToScreenY(limb.y);
+      const r = 0.19 * view.scale;
+
+      ctx.save();
+      ctx.strokeStyle = 'rgba(15, 23, 42, 0.35)';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(sx, sy, r, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.strokeStyle = stressToColor(clamp(0.35 + limb.pullStrain * 0.65, 0, 1));
+      ctx.lineWidth = 4.5;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.arc(sx, sy, r, -Math.PI * 0.5, -Math.PI * 0.5 + Math.PI * 2 * limb.pullStrain);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  function drawParticlesAndFloaters() {
+    for (const p of state.particles) {
+      const alpha = clamp(p.life / p.maxLife, 0, 1);
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.arc(worldToScreenX(p.x), worldToScreenY(p.y), p.r * view.scale, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+
+    ctx.textAlign = 'center';
+    for (const f of state.floaters) {
+      const alpha = clamp(f.life / f.maxLife, 0, 1);
+      ctx.globalAlpha = alpha;
+      ctx.font = '900 13px system-ui, sans-serif';
+      ctx.strokeStyle = 'rgba(15, 23, 42, 0.85)';
+      ctx.lineWidth = 3;
+      const sx = worldToScreenX(f.x);
+      const sy = worldToScreenY(f.y);
+      ctx.strokeText(f.text, sx, sy);
+      ctx.fillStyle = f.color;
+      ctx.fillText(f.text, sx, sy);
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Bottom '+' Control Pad
+  // ---------------------------------------------------------------------------
+  function drawControlPad() {
+    ctx.save();
+    const { width, padTop, padHeight, centerX, centerY, centerRadius } = view;
+    const inp = state.input;
+
+    // Base dark matte slate panel for crisp contrast against bright gym wall
+    const bg = ctx.createLinearGradient(0, padTop, 0, view.height);
+    bg.addColorStop(0, '#1e252e');
+    bg.addColorStop(1, '#151b22');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, padTop, width, padHeight);
+
+    // Subtle quadrant stress tints + labels + slim stamina bar
+    const quads = [
+      { key: 'LH', x: 0,       y: padTop,                 w: width / 2, h: padHeight / 2, lx: width * 0.25, ly: padTop + padHeight * 0.22 },
+      { key: 'RH', x: width/2, y: padTop,                 w: width / 2, h: padHeight / 2, lx: width * 0.75, ly: padTop + padHeight * 0.22 },
+      { key: 'LF', x: 0,       y: padTop + padHeight / 2, w: width / 2, h: padHeight / 2, lx: width * 0.25, ly: padTop + padHeight * 0.78 },
+      { key: 'RF', x: width/2, y: padTop + padHeight / 2, w: width / 2, h: padHeight / 2, lx: width * 0.75, ly: padTop + padHeight * 0.78 },
+    ];
+
+    for (const q of quads) {
+      const limb = state.limbs[q.key];
+      const isActive = (inp.mode === 'arming' || inp.mode === 'aiming') && inp.limbKey === q.key;
+      const stress = Math.max(limb.tension, limb.fatigue * 0.92);
+      const color = stressToColor(stress);
+
+      // Subtle quadrant wash reflecting limb stress
+      ctx.fillStyle = isActive
+        ? 'rgba(56, 189, 248, 0.16)'
+        : stressToRGBA(stress, limb.holdId || limb.onFloor ? 0.11 : 0.04);
+      ctx.fillRect(q.x, q.y, q.w, q.h);
+
+      // Quadrant title
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = isActive ? '#7dd3fc' : 'rgba(241, 245, 249, 0.9)';
+      ctx.font = '800 18px system-ui, sans-serif';
+      ctx.fillText(q.key, q.lx, q.ly - 10);
+
+      // Status caption
+      let status = 'FREE';
+      if (isActive && inp.mode === 'arming') status = 'DRAG → +';
+      else if (isActive && inp.mode === 'aiming') status = inp.hoveredHold ? 'RELEASE!' : 'AIMING';
+      else if (limb.pullStrain > 0.25) status = 'STRAIN!';
+      else if (limb.fatigue > 0.72 && limb.holdId) status = 'SLIP RISK';
+      else if (limb.onFloor) status = 'FLOOR';
+      else if (limb.holdId) status = 'HELD';
+
+      ctx.font = '700 10px system-ui, sans-serif';
+      ctx.fillStyle =
+        status === 'STRAIN!' || status === 'SLIP RISK'
+          ? '#fca5a5'
+          : isActive
+            ? '#bae6fd'
+            : 'rgba(203, 213, 225, 0.65)';
+      ctx.fillText(status, q.lx, q.ly + 9);
+
+      // Slim per-limb stamina/freshness bar (mirrors color)
+      const barW = Math.min(72, q.w * 0.48);
+      const barH = 5;
+      const bx = q.lx - barW / 2;
+      const by = q.ly + 20;
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.12)';
+      ctx.beginPath();
+      ctx.roundRect(bx, by, barW, barH, 3);
+      ctx.fill();
+
+      const fresh = clamp(1 - limb.fatigue, 0, 1);
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.roundRect(bx, by, barW * fresh, barH, 3);
+      ctx.fill();
+    }
+
+    // Crisp divider at top of control pad
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.18)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(0, padTop + 1);
+    ctx.lineTo(width, padTop + 1);
+    ctx.stroke();
+
+    // The '+' lines dividing the 4 limb quadrants
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(centerX, padTop + 12);
+    ctx.lineTo(centerX, view.height - 12);
+    ctx.moveTo(14, centerY);
+    ctx.lineTo(width - 14, centerY);
+    ctx.stroke();
+
+    // Guide tether while arming (drag from quadrant -> center)
+    if (inp.mode === 'arming') {
+      ctx.save();
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 3;
+      ctx.setLineDash([6, 5]);
+      ctx.beginPath();
+      ctx.moveTo(inp.px, inp.py);
+      ctx.lineTo(centerX, centerY);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Finger puck
+      ctx.fillStyle = 'rgba(56, 189, 248, 0.35)';
+      ctx.beginPath();
+      ctx.arc(inp.px, inp.py, 20, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Joystick range ring while aiming a released limb
+    if (inp.mode === 'aiming') {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.38)';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([5, 5]);
+      ctx.beginPath();
+      ctx.arc(centerX, centerY, view.joystickRadius, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Line from center to finger
+      ctx.strokeStyle = inp.hoveredHold ? '#38bdf8' : 'rgba(226, 232, 240, 0.65)';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(centerX, centerY);
+      ctx.lineTo(inp.px, inp.py);
+      ctx.stroke();
+
+      // Active joystick thumb puck
+      ctx.fillStyle = inp.hoveredHold ? '#38bdf8' : '#e2e8f0';
+      ctx.beginPath();
+      ctx.arc(inp.px, inp.py, 17, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Center Body control circle
+    const popScale = 1 + inp.centerPop * 0.16;
+    const isBodyActive = inp.mode === 'body';
+    ctx.save();
+    ctx.fillStyle = isBodyActive
+      ? '#1d4ed8'
+      : inp.mode === 'arming'
+        ? '#0f3a52'
+        : '#27313d';
+    ctx.strokeStyle = isBodyActive
+      ? '#7dd3fc'
+      : inp.mode === 'arming'
+        ? '#38bdf8'
+        : 'rgba(255, 255, 255, 0.36)';
+    ctx.lineWidth = inp.mode === 'arming' || isBodyActive ? 3.5 : 2.5;
+    ctx.beginPath();
+    ctx.arc(centerX, centerY, centerRadius * popScale, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Inner body puck (moves slightly with drag when active)
+    let puckX = centerX;
+    let puckY = centerY;
+    if (isBodyActive) {
+      const dx = inp.px - inp.startPx;
+      const dy = inp.py - inp.startPy;
+      const d = Math.hypot(dx, dy);
+      const maxOffset = centerRadius * 0.56;
+      const scale = d > maxOffset ? maxOffset / d : 1;
+      puckX += dx * scale;
+      puckY += dy * scale;
+    }
+
+    ctx.fillStyle = isBodyActive ? '#7dd3fc' : 'rgba(241, 245, 249, 0.9)';
+    ctx.beginPath();
+    ctx.arc(puckX, puckY, 10, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Exact inner release target ring shown while dragging a limb to center
+    if (inp.mode === 'arming') {
+      const pulse = 1 + Math.sin(state.time * 14) * 0.1;
+      ctx.strokeStyle = '#7dd3fc';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(centerX, centerY, view.releaseRadius * pulse, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    ctx.textAlign = 'center';
+    ctx.font = '800 9px system-ui, sans-serif';
+    ctx.fillStyle = isBodyActive ? '#e0f2fe' : 'rgba(226, 232, 240, 0.8)';
+    ctx.fillText('BODY', centerX, centerY + centerRadius * 0.54);
+    ctx.restore();
+    ctx.restore();
+  }
+
+  // ---------------------------------------------------------------------------
+  // 6. Main Loop & HUD Sync
+  // ---------------------------------------------------------------------------
+  function updateHUD() {
+    const pct = Math.round(clamp(state.coreEnergy, 0, 100));
+    coreFillEl.style.width = `${pct}%`;
+    corePctEl.textContent = `${pct}%`;
+
+    const color =
+      pct > 55 ? '#38c172' :
+      pct > 28 ? '#f4c430' : '#ef4444';
+    coreFillEl.style.backgroundColor = color;
+    coreMeterEl.classList.toggle('draining', state.coreDrainRate > 2.2);
+
+    const h = Math.max(0, state.maxHeight);
+    heightPillEl.textContent = `${h.toFixed(1)}m`;
+  }
+
+  function frame(ts) {
+    if (!lastTime) lastTime = ts;
+    const dt = Math.min(0.05, Math.max(0.001, (ts - lastTime) / 1000));
+    lastTime = ts;
+
+    updatePhysicsAndEnergy(dt);
+    render();
+    updateHUD();
+
+    requestAnimationFrame(frame);
+  }
+
+  // Boot
+  window.addEventListener('resize', resize);
+  resetGame();
+  resize();
+  updateIK();
+  requestAnimationFrame(frame);
+})();
