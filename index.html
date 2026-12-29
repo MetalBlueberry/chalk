@@ -52,8 +52,14 @@
       </div>
 
       <!-- Wall editor: covers the control pad while editing -->
+      <div class="edit-tools hidden" id="editTools">
+        <button type="button" class="icon-btn" id="undoBtn" aria-label="Undo" disabled>↶</button>
+        <button type="button" class="icon-btn" id="zoomOutBtn" aria-label="Zoom out">−</button>
+        <button type="button" class="icon-btn" id="zoomInBtn" aria-label="Zoom in">+</button>
+      </div>
+
       <div class="editor hidden" id="editorPanel">
-        <p class="editor-help">Tap the wall to add a block. Drag blocks and labels to move them, tap to select or edit. Drag the wall to scroll. Turn an edge by its handle.</p>
+        <p class="editor-help">Tap the wall to add a block. Tap a block to select it, then drag to move it. Drag labels, or tap to edit them. Drag the wall to scroll, pinch to zoom.</p>
         <div class="editor-row">
           <button type="button" data-tool="hold">Blocks</button>
           <button type="button" id="finishToggle">Finish</button>

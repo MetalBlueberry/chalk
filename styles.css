@@ -374,3 +374,6 @@ body {
 .test-bar button { padding: 5px 10px; border-radius: 999px; border: 0; background: #0ea5e9; color: #fff; font: inherit; }
 .editor button[data-kind], .editor #bigToggle { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 3px 8px; }
 .kind-icon { width: 34px; height: 24px; background: #e0d3bc; border-radius: 6px; pointer-events: none; }
+.edit-tools { position: absolute; top: 60px; right: 10px; z-index: 6; display: flex; flex-direction: column; gap: 6px; }
+.edit-tools.hidden { display: none; }
+.edit-tools .icon-btn:disabled { opacity: 0.35; }

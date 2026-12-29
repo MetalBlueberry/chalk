@@ -37,6 +37,8 @@
   let bounds = null;  // edges of the board, from what is on it
   let editing = false;
   let selected = -1;  // block picked in the editor
+  let zoom = 1;       // editor only: how far in or out the wall is
+  let baseScale = 100; // px per metre at zoom 1, which the climb always uses
   let test = null;    // test mode: { x, y, real } where the climber was dropped
   const sandbox = () => test !== null && !test.real; // nothing can slip or fall
 
@@ -334,7 +336,8 @@
 
     // Top viewport displays ~2.5x character height vertically
     const worldVisibleH = CONFIG.charHeight * CONFIG.viewportHeights;
-    view.scale = view.wallHeightPx / worldVisibleH;
+    baseScale = view.wallHeightPx / worldVisibleH;
+    view.scale = editing ? baseScale * zoom : baseScale;
     if (state && !editing) state.camX = cameraTargetX(); // the editor keeps its view
   }
 
@@ -1310,7 +1313,7 @@
 
       // A selected edge shows which way it loads; drag a handle to turn it
       if (editing && selected >= 0 && h.id === `b${selected}` && h.kind === 'edge') {
-        for (const p of window.ChalkHolds.handles(h)) {
+        for (const p of window.ChalkHolds.handles(h, Math.max(0.45, 40 / view.scale))) {
           const hx = worldToScreenX(p.x);
           const hy = worldToScreenY(p.y);
           ctx.strokeStyle = '#0f172a';
@@ -1958,10 +1961,22 @@
   }
 
   // What the level editor (editor.js) may do
+  // Changes the editor zoom while the wall point under (px, py) stays put
+  function zoomTo(next, px, py) {
+    const wx = state.camX + px / view.scale;
+    const wy = state.camBottom + (view.wallHeightPx - py) / view.scale;
+    zoom = clamp(next, 0.3, 2.5);
+    view.scale = baseScale * zoom;
+    state.camX = wx - px / view.scale;
+    state.camBottom = wy - (view.wallHeightPx - py) / view.scale;
+  }
+
   window.ChalkGame = {
     get level() { return level; },
     canvas,
     paletteFor,
+    get scale() { return view.scale; },
+    zoomBy(factor, px = view.width / 2, py = view.wallHeightPx / 2) { zoomTo(zoom * factor, px, py); },
     setLevel(next) {
       level = next;
       applyLevel();
@@ -1972,11 +1987,13 @@
       editing = false;
       selected = -1;
       if (test) {
+        view.scale = baseScale;
         regrip();
         return;
       }
       const x = state.camX + view.width / view.scale / 2;
       const y = state.camBottom + view.wallHeightPx / view.scale / 2;
+      view.scale = baseScale;
       test = { x, y, real: false };
       placeClimber(x, y);
     },
@@ -1987,6 +2004,8 @@
       endOverlayEl.classList.add('hidden');
       hintBannerEl.classList.add('hidden');
       editing = on;
+      if (on) zoomTo(zoom, view.width / 2, view.wallHeightPx / 2);
+      else view.scale = baseScale;
       // From a test, the climber stays on the wall as a reference while you edit
       if (on && test) {
         state.input.mode = 'idle';

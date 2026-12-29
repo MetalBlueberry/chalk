@@ -68,7 +68,7 @@ A harder hold pushes the limb towards red, which also costs effort, tires it and
 
 | # | Rule |
 |---|---|
-| R1 | The wall is data (`level.js`), edited in the game with **✎**: blocks of any colour, finish blocks, free-placed text labels and the start spot. The board is sized to what is on it, plus a margin. A climb is scored from leaving the floor until a hand reaches a finish block. |
+| R1 | The wall is data (`level.js`), edited in the game with **✎**: blocks of any colour, finish blocks, free-placed text labels and the start spot. The board is sized to what is on it, plus a margin. A climb is scored from leaving the floor until a hand reaches a finish block. | A block moves only once selected; editing has zoom and undo.
 | R2 | Every built-in route can be climbed without jumping, with at least one foot on for every hand move. Red is hard because it needs extended arms and legs, never because it leaves you hanging from your hands. |
 
 ## Ideas and open questions

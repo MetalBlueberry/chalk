@@ -79,9 +79,9 @@
   };
 
   // Where the editor's rotation handles sit: one for each way the edge can be loaded
-  const handles = (hold) => (hold.both ? [0, 180] : [0]).map((turn) => {
+  const handles = (hold, reach = 0.45) => (hold.both ? [0, 180] : [0]).map((turn) => {
     const a = ((hold.dir || 0) + turn) * Math.PI / 180;
-    return { turn, x: hold.x + Math.sin(a) * 0.45, y: hold.y - Math.cos(a) * 0.45 };
+    return { turn, x: hold.x + Math.sin(a) * reach, y: hold.y - Math.cos(a) * reach };
   });
 
   // Draws the hold centred on (sx, sy) with a radius of r pixels

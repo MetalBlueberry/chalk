@@ -13,10 +13,30 @@
   let selected = -1;
   let open = false;
   let drag = null;
+  const touches = new Map(); // fingers on the wall, for pinch zooming
+  let pinching = false;
+  const history = [];        // earlier layouts, newest last
+
+  // Undo: remember the layout as it was before each change
+  function remember(before) {
+    if (before === L.stringify(game.level)) return;
+    history.push(before);
+    if (history.length > 100) history.shift();
+    $('undoBtn').disabled = false;
+  }
+  function undo() {
+    if (!history.length || drag) return;
+    game.setLevel(L.parse(history.pop()));
+    L.save(game.level);
+    $('undoBtn').disabled = !history.length;
+    select(-1);
+  }
 
   const commit = (level) => {
+    const before = L.stringify(game.level);
     game.setLevel(level);
     L.save(level);
+    remember(before);
   };
   const round = (v) => Math.round(v * 100) / 100;
 
@@ -177,7 +197,7 @@
 
   function blockAt(x, y) {
     let nearest = -1;
-    let best = 0.16;
+    let best = Math.max(0.16, 16 / game.scale);
     game.level.holds.forEach((h, i) => {
       const d = Math.hypot(h.x - x, h.y - y);
       if (d < best) { best = d; nearest = i; }
@@ -212,7 +232,7 @@
   // Labels are cards about 20px tall and as wide as their text
   function labelAt(x, y) {
     return game.level.labels.findIndex((l) =>
-      Math.abs(l.y - y) < 0.16 && Math.abs(l.x - x) < 0.15 + l.text.length * 0.04);
+      Math.abs(l.y - y) < 14 / game.scale && Math.abs(l.x - x) < (l.text.length * 8 + 24) / 2 / game.scale);
   }
 
   function editLabel(index) {
@@ -234,22 +254,34 @@
     return { x: e.clientX - r.left, y: e.clientY - r.top };
   };
   canvas.addEventListener('pointerdown', (e) => {
-    if (!open || drag) return;
+    if (!open) return;
     const p = local(e);
+    canvas.setPointerCapture?.(e.pointerId);
+    touches.set(e.pointerId, p);
+    if (touches.size === 2) {
+      // A second finger means zoom: put back whatever the first one had started to move
+      if (drag && drag.moved && drag.level) game.setLevel(L.parse(drag.before));
+      drag = null;
+      pinching = true;
+    }
+    if (pinching || drag) return;
     const world = game.toWorld(p.x, p.y);
-    drag = { id: e.pointerId, start: p, last: p, moved: false, world, block: world ? blockAt(world.x, world.y) : -1 };
-    drag.label = world && drag.block < 0 ? labelAt(world.x, world.y) : -1;
+    drag = { id: e.pointerId, start: p, last: p, moved: false, world, before: L.stringify(game.level), under: world ? blockAt(world.x, world.y) : -1 };
+    // Only the selected block can be dragged, so scrolling never moves one by accident
+    const chosen = game.level.holds[selected];
+    const onChosen = world && chosen && Math.hypot(chosen.x - world.x, chosen.y - world.y) < Math.max(0.16, 16 / game.scale);
+    drag.block = onChosen ? selected : -1;
+    drag.label = world && drag.under < 0 && !onChosen ? labelAt(world.x, world.y) : -1;
     // With an edge selected, a drag on its handle, or on empty wall around it, turns it
     const held = game.level.holds[selected];
     if (world && held && held.kind === 'edge') {
       const gap = (o) => Math.hypot(o.x - world.x, o.y - world.y);
-      const handle = H.handles(held).sort((a, b) => gap(a) - gap(b))[0];
-      const onHandle = gap(handle) < 0.26 && gap(handle) < gap(held);
-      if (onHandle || (drag.block < 0 && drag.label < 0 && gap(held) < 0.6)) {
+      const handle = H.handles(held, Math.max(0.45, 40 / game.scale)).sort((a, b) => gap(a) - gap(b))[0];
+      const onHandle = gap(handle) < Math.max(0.26, 24 / game.scale) && gap(handle) < gap(held);
+      if (onHandle || (drag.under < 0 && !onChosen && drag.label < 0 && gap(held) < 0.6)) {
         Object.assign(drag, { turn: handle.turn, block: selected, level: copy() });
       }
     }
-    canvas.setPointerCapture?.(e.pointerId);
   });
   // Point the dragged handle at the finger, in steps of 5 degrees
   function turnTo(p) {
@@ -263,7 +295,21 @@
     drag.moved = true;
   }
 
+  function pinch(id, p) {
+    const spread = () => {
+      const [a, b] = [...touches.values()];
+      return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, d: Math.hypot(a.x - b.x, a.y - b.y) };
+    };
+    if (touches.size < 2) return touches.set(id, p);
+    const from = spread();
+    touches.set(id, p);
+    const to = spread();
+    if (from.d > 10) game.zoomBy(to.d / from.d, from.x, from.y);
+    game.pan(to.x - from.x, to.y - from.y);
+  }
+
   canvas.addEventListener('pointermove', (e) => {
+    if (pinching && touches.has(e.pointerId)) return pinch(e.pointerId, local(e));
     if (!drag || e.pointerId !== drag.id) return;
     const p = local(e);
     if (drag.turn !== undefined) return turnTo(p);
@@ -296,12 +342,22 @@
     drag.last = p;
   });
   const end = (e) => {
+    touches.delete(e.pointerId);
+    if (pinching) {
+      if (!touches.size) pinching = false;
+      return;
+    }
     if (!drag || e.pointerId !== drag.id) return;
-    const { moved, block, label, world } = drag;
+    const { moved, label, world } = drag;
+    const block = drag.under;
     const level = drag.level;
+    const before = drag.before;
     drag = null;
     if (moved) {
-      if (level) L.save(level);
+      if (level) {
+        L.save(level);
+        remember(before);
+      }
       return;
     }
     if (e.type !== 'pointerup' || !world) return;
@@ -315,6 +371,9 @@
   function setOpen(on) {
     open = on;
     drag = null;
+    touches.clear();
+    pinching = false;
+    $('editTools').classList.toggle('hidden', !on);
     panel.classList.toggle('hidden', !on);
     $('editBtn').classList.toggle('on', on);
     $('layoutBox').classList.add('hidden');
@@ -331,6 +390,9 @@
   function startTest() {
     open = false;
     drag = null;
+    touches.clear();
+    pinching = false;
+    $('editTools').classList.add('hidden');
     select(-1);
     panel.classList.add('hidden');
     $('editBtn').classList.remove('on');
@@ -364,8 +426,26 @@
   });
   $('resetLevelBtn').addEventListener('click', () => {
     if (!global.confirm('Throw away your wall and restore the original routes?')) return;
+    const before = L.stringify(game.level);
     game.setLevel(L.reset());
+    remember(before);
     select(-1);
+  });
+
+  $('undoBtn').addEventListener('click', undo);
+  $('zoomInBtn').addEventListener('click', () => game.zoomBy(1.3));
+  $('zoomOutBtn').addEventListener('click', () => game.zoomBy(1 / 1.3));
+  canvas.addEventListener('wheel', (e) => {
+    if (!open) return;
+    e.preventDefault();
+    const p = local(e);
+    game.zoomBy(Math.exp(-e.deltaY * 0.0015), p.x, p.y);
+  }, { passive: false });
+  global.addEventListener('keydown', (e) => {
+    if (open && (e.ctrlKey || e.metaKey) && e.key === 'z' && e.target.tagName !== 'TEXTAREA') {
+      e.preventDefault();
+      undo();
+    }
   });
 
   refresh();
