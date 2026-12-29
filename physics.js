@@ -44,6 +44,7 @@
     slipFatigueReset: 0.52,
     stressCoreDrain: 6.8,    // spillover core drain/sec per stressed limb
     bodySensitivity: 0.0046,
+    footMaxAboveHip: 0.10,    // highest a foot can be lifted, relative to the hip (m)
 
     // Limb shape: tightest interior joint angle (deg) and elbow/knee side memory
     minElbowDeg: 40,

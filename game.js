@@ -130,6 +130,10 @@
         aimTargetX: 0,
         aimTargetY: 0,
         hoveredHold: null,
+        originPx: 0,
+        originPy: 0,
+        originHoldId: null,
+        aimMoved: false,
         centerPop: 0,
       },
 
@@ -704,17 +708,15 @@
     inp.py = pt.y;
 
     if (inp.mode === 'arming') {
-      // Release limb only when pointer truly reaches the inner center dot
+      // Reaching the center dot picks the limb up; it stays on its hold until the finger moves
       const dCenter = Math.hypot(pt.x - view.centerX, pt.y - view.centerY);
       if (dCenter <= view.releaseRadius) {
         const limb = state.limbs[inp.limbKey];
-        if (limb.holdId || limb.onFloor) {
-          spawnChalk(limb.x, limb.y, 7);
-        }
-        limb.holdId = null;
-        limb.onFloor = false;
-        limb.pullStrain = 0;
         inp.mode = 'aiming';
+        inp.originPx = pt.x;
+        inp.originPy = pt.y;
+        inp.originHoldId = limb.holdId;
+        inp.aimMoved = false;
         // Anchor aiming to the limb's current world position so there is zero jump
         inp.aimStartX = limb.x;
         inp.aimStartY = limb.y;
@@ -722,9 +724,12 @@
         inp.aimTargetY = limb.y;
         inp.centerPop = 1;
         triggerHaptic(14);
-        updateAimTarget(pt.x, pt.y);
       }
     } else if (inp.mode === 'aiming') {
+      if (!inp.aimMoved) {
+        if (Math.hypot(pt.x - inp.originPx, pt.y - inp.originPy) < 1) return;
+        releaseAimedLimb();
+      }
       updateAimTarget(pt.x, pt.y);
     } else if (inp.mode === 'body') {
       const dx = pt.x - inp.startPx;
@@ -734,18 +739,54 @@
     }
   }
 
+  // The first joystick movement is what actually takes the limb off its hold
+  function releaseAimedLimb() {
+    const inp = state.input;
+    const limb = state.limbs[inp.limbKey];
+    if (limb.holdId || limb.onFloor) {
+      spawnChalk(limb.x, limb.y, 7);
+    }
+    limb.holdId = null;
+    limb.onFloor = false;
+    limb.pullStrain = 0;
+    inp.aimMoved = true;
+  }
+
+  // Letting go of the body control plants any dangling foot that is right by a hold (or the mat)
+  function grabNearbyFootholds() {
+    for (const k of ['LF', 'RF']) {
+      const limb = state.limbs[k];
+      if (limb.holdId !== null || limb.onFloor) continue;
+      const anchor = state.body.anchors[k];
+      const hold = findNearestHold(limb.x, limb.y, CONFIG.holdSnapRadius);
+
+      if (
+        hold &&
+        hold.y <= anchor.y + CONFIG.footMaxAboveHip &&
+        dist(anchor.x, anchor.y, hold.x, hold.y) <= LIMB_META[k].fullReach
+      ) {
+        limb.holdId = hold.id;
+        limb.x = hold.x;
+        limb.y = hold.y;
+        spawnChalk(limb.x, limb.y, 11);
+        triggerHaptic(16);
+      } else if (limb.y <= CONFIG.floorSnapHeight) {
+        limb.onFloor = true;
+        limb.y = 0;
+      }
+    }
+  }
+
   function updateAimTarget(px, py) {
     const inp = state.input;
     const key = inp.limbKey;
     const meta = LIMB_META[key];
     const anchor = state.body.anchors[key];
 
-    const dx = px - view.centerX;
-    const dy = -(py - view.centerY); // flip screen Y -> world Y
+    const dx = px - inp.originPx;
+    const dy = -(py - inp.originPy); // flip screen Y -> world Y
     const dragDist = Math.hypot(dx, dy);
-    const deadzone = view.releaseRadius;
-    const span = Math.max(1, view.joystickRadius - deadzone);
-    const norm = clamp((dragDist - deadzone) / span, 0, 1);
+    const norm = clamp(dragDist / view.joystickRadius, 0, 1);
     const nx = dragDist > 1e-4 ? dx / dragDist : 0;
     const ny = dragDist > 1e-4 ? dy / dragDist : 0;
 
@@ -764,15 +805,21 @@
       ty = anchor.y + (ady / ad) * meta.fullReach;
     }
 
+    // Feet can't be lifted much past the hips
+    const maxY = meta.isArm ? Infinity : anchor.y + CONFIG.footMaxAboveHip;
+    ty = Math.min(ty, maxY);
+
     tx = clamp(tx, 0.08, CONFIG.wallWidth - 0.08);
     ty = clamp(ty, 0, TOP_HOLD.y + 0.35);
 
     const hold = findNearestHold(tx, ty, CONFIG.holdSnapRadius);
     // Ensure hold is actually within reach of the limb
-    if (hold && dist(anchor.x, anchor.y, hold.x, hold.y) <= meta.fullReach * 1.08) {
+    if (hold && hold.y <= maxY && dist(anchor.x, anchor.y, hold.x, hold.y) <= meta.fullReach * 1.08) {
       inp.hoveredHold = hold;
-      inp.aimTargetX = hold.x;
-      inp.aimTargetY = hold.y;
+      // The hold you just left can be re-grabbed, but must not pull the limb back while you move
+      const magnet = hold.id !== inp.originHoldId;
+      inp.aimTargetX = magnet ? hold.x : tx;
+      inp.aimTargetY = magnet ? hold.y : ty;
     } else {
       inp.hoveredHold = null;
       inp.aimTargetX = tx;
@@ -784,7 +831,11 @@
     const inp = state.input;
     if (inp.pointerId !== e.pointerId) return;
 
-    if (inp.mode === 'aiming' && inp.limbKey) {
+    if (inp.mode === 'body') {
+      grabNearbyFootholds();
+    }
+
+    if (inp.mode === 'aiming' && inp.limbKey && inp.aimMoved) {
       const limb = state.limbs[inp.limbKey];
       const meta = LIMB_META[inp.limbKey];
 
@@ -1074,7 +1125,14 @@
     ctx.lineWidth = 1.5;
     ctx.setLineDash([5, 5]);
     ctx.beginPath();
-    ctx.arc(ax, ay, reachPx, 0, Math.PI * 2);
+    if (meta.isArm) {
+      ctx.arc(ax, ay, reachPx, 0, Math.PI * 2);
+    } else {
+      // Cut the top off the circle: feet stop just above hip height
+      const cut = Math.asin(CONFIG.footMaxAboveHip / meta.maxReach);
+      ctx.arc(ax, ay, reachPx, -cut, Math.PI + cut);
+      ctx.closePath();
+    }
     ctx.stroke();
     ctx.setLineDash([]);
 
@@ -1485,7 +1543,7 @@
       ctx.strokeStyle = inp.hoveredHold ? '#38bdf8' : 'rgba(226, 232, 240, 0.65)';
       ctx.lineWidth = 3;
       ctx.beginPath();
-      ctx.moveTo(centerX, centerY);
+      ctx.moveTo(inp.originPx, inp.originPy);
       ctx.lineTo(inp.px, inp.py);
       ctx.stroke();
 

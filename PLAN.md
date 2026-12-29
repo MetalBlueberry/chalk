@@ -66,13 +66,15 @@ All interactions use unified Pointer Events (`pointerdown` / `pointermove` / `po
 
 ### A. Limb Controls (`LH`, `RH`, `LF`, `RF`)
 
-The drag-to-center gate prevents accidental releases and gives every limb move the same starting joystick freedom regardless of which quadrant it lives in.
+The drag-to-center gate prevents accidental releases. Once in the center, the limb follows the finger immediately: there is no minimum drag distance. This applies to limb moves only, not to body control.
 
 1. **Idle / Anchored:** Limb is gripping a hold (or standing on the floor mat for feet at ground level).
 2. **Arming (Drag to Center):** Tapping anywhere in a limb's quadrant selects that limb and shows a guide line/pulse toward the center `+` circle. The limb stays anchored until the pointer crosses into the center circle.
-3. **Released / Joystick Mode:** Entering the center circle immediately releases the limb (with subtle visual pop/feedback). Dragging away from the center steers the limb like a virtual joystick.
+3. **Joystick Mode:** Reaching the center picks the limb up (with subtle visual pop/feedback). It stays on its hold until the finger moves; the first movement releases it and the limb moves visibly right away, steered like a virtual joystick from where the finger entered the center. Lifting without moving keeps the grip.
    - Maximum reach depends on the **current body position** (shoulder/hip anchor + bone lengths).
    - A subtle ring/dot indicates current limb reach around the character.
+   - Feet can only be lifted slightly above hip height; the reach ring is cut off there.
+   - The hold just left can be re-grabbed on release, but does not pull the limb back while moving.
 4. **Hold Hover Indication:** When the moving limb comes within grab radius of a hold, the hold lights up with a crisp grab ring (and optional preview snap indicator) showing it will latch on release.
 5. **Release Pointer:**
    - **Over a highlighted hold:** Limb grabs the hold (small chalk puff / snap animation).
@@ -89,13 +91,14 @@ The drag-to-center gate prevents accidental releases and gives every limb move t
      - Increasing micro-shake / vibration on the limb and hold
    - Stopping or pulling back relieves strain immediately.
    - Continuing past the break threshold **snaps that limb free**, and the climber automatically sags/rebalances on the remaining limbs.
+4. **Releasing the body control:** a dangling foot that is very close to a reachable hold (or the mat) grabs it automatically.
    - *(Visual distinction: **hold tension arc** warns of reaching the pull-off snap limit, whereas **limb color green → yellow → red** shows muscular tension & fatigue.)*
 
 ```text
 1. Select & release a limb       2. Aim & grab           3. Body shift
    Tap quadrant (e.g. LH)           Drag from center        Drag center (o)
    -> drag into center (+)          -> limb reaches out     -> shifts torso
-   -> limb releases (no             -> hold highlights (O)  -> pulls on 4th
+   -> first move releases (no       -> hold highlights (O)  -> pulls on 4th
       accidental drops!)            -> release to grab         limb (!), keep
                                                                pulling = drops
 ```
@@ -251,7 +254,7 @@ Chalk/
 
 ## 10. Defaults to Confirm Before Coding
 
-1. **Drag-to-center trigger:** Immediate release the moment the finger enters the center circle (vs. requiring a brief hold). *Default: immediate with visual pop.*
+1. **Drag-to-center trigger:** Entering the center picks the limb up; the first movement releases it, with no dead zone.
 2. **Release off a hold:** Limb stays dangling free (vs. snapping back to previous hold). *Default: dangling free, increasing drain/sag.*
 3. **`TOP` win condition:** Grabbing `TOP` with one hand vs. matching with both hands. *Default: one hand for easier demo playtesting (easily switchable to both hands).*
 4. **Multi-touch:** Single active drag at a time for v1 demo. *Default: yes.*
