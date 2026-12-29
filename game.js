@@ -17,6 +17,7 @@
   const {
     CONFIG,
     HOLD_PALETTE,
+    ROUTES,
     ROUTE_HOLDS,
     LIMB_KEYS,
     LIMB_META,
@@ -62,8 +63,6 @@
     centerRadius: 46,
     joystickRadius: 112,
     scale: 100, // px per meter
-    wallLeftPx: 0,
-    wallWidthPx: 390,
   };
 
   let state = null;
@@ -85,7 +84,7 @@
     };
   }
 
-  function resetGame() {
+  function resetGame(route = ROUTES[0]) {
     state = {
       mode: 'playing', // 'playing' | 'won' | 'fallen'
       hasInteracted: false,
@@ -95,9 +94,9 @@
       maxHeight: 0,
 
       // Climber core (relaxed upright athletic stance on mat with zero strain)
-      pelvisX: CONFIG.wallWidth * 0.5,
+      pelvisX: route.x,
       pelvisY: 0.72,
-      desiredPelvisX: CONFIG.wallWidth * 0.5,
+      desiredPelvisX: route.x,
       desiredPelvisY: 0.72,
       pelvisVelY: 0,
       tilt: 0,
@@ -107,13 +106,14 @@
 
       // Camera (world Y at bottom of top viewport)
       camBottom: -0.26,
+      camX: 0,
 
       // Four limbs: start standing on floor mat, hands relaxed down at sides
       limbs: {
-        LH: createLimbState('LH', CONFIG.wallWidth * 0.5 - 0.34, 0.70, false),
-        RH: createLimbState('RH', CONFIG.wallWidth * 0.5 + 0.34, 0.70, false),
-        LF: createLimbState('LF', CONFIG.wallWidth * 0.5 - 0.14, 0, true),
-        RF: createLimbState('RF', CONFIG.wallWidth * 0.5 + 0.14, 0, true),
+        LH: createLimbState('LH', route.x - 0.34, 0.70, false),
+        RH: createLimbState('RH', route.x + 0.34, 0.70, false),
+        LF: createLimbState('LF', route.x - 0.14, 0, true),
+        RF: createLimbState('RF', route.x + 0.14, 0, true),
       },
 
       // Active pointer input state
@@ -144,6 +144,7 @@
       ik: {},
     };
 
+    state.camX = cameraTargetX();
     updateIK();
     hintBannerEl.classList.remove('hidden');
     endOverlayEl.classList.add('hidden');
@@ -227,16 +228,73 @@
     // Top viewport displays ~2.5x character height vertically
     const worldVisibleH = CONFIG.charHeight * CONFIG.viewportHeights;
     view.scale = view.wallHeightPx / worldVisibleH;
-    view.wallWidthPx = CONFIG.wallWidth * view.scale;
-    view.wallLeftPx = (view.width - view.wallWidthPx) * 0.5;
+    if (state) state.camX = cameraTargetX();
   }
 
   function worldToScreenX(wx) {
-    return view.wallLeftPx + wx * view.scale;
+    return (wx - state.camX) * view.scale;
   }
 
   function worldToScreenY(wy) {
     return view.wallHeightPx - (wy - state.camBottom) * view.scale;
+  }
+
+  function routeAt(x) {
+    return ROUTES.reduce((a, b) => (Math.abs(b.x - x) < Math.abs(a.x - x) ? b : a));
+  }
+
+  // Horizontal camera: keep the climber centred without showing past the wall edges
+  function cameraTargetX() {
+    const visibleW = view.width / view.scale;
+    if (visibleW >= CONFIG.wallWidth) return (CONFIG.wallWidth - visibleW) / 2;
+    return clamp(state.pelvisX - visibleW / 2, 0, CONFIG.wallWidth - visibleW);
+  }
+
+  // On the mat, holding the body control far to one side walks along the wall
+  function walkOnMat(dt) {
+    const inp = state.input;
+    if (!state.isOnFloor || inp.mode !== 'body') return;
+    const dx = inp.px - inp.startPx;
+    const over = Math.abs(dx) - CONFIG.walkDragPx;
+    if (over <= 0) return;
+    const step = Math.sign(dx) * Math.min(1, over / 40) * CONFIG.walkSpeed * dt;
+    inp.startPelvisX = clamp(
+      inp.startPelvisX + step,
+      CONFIG.maxWallMargin - Math.sign(dx) * CONFIG.walkDragPx * CONFIG.bodySensitivity,
+      CONFIG.wallWidth - CONFIG.maxWallMargin - Math.sign(dx) * CONFIG.walkDragPx * CONFIG.bodySensitivity
+    );
+    state.desiredPelvisX = inp.startPelvisX + Math.sign(dx) * CONFIG.walkDragPx * CONFIG.bodySensitivity;
+  }
+
+  // Feet on the mat take alternating steps to stay under the hips
+  function stepFeet(dt) {
+    const { LF, RF } = state.limbs;
+    for (const foot of [LF, RF]) {
+      if (foot.step && !(state.isOnFloor && foot.onFloor)) {
+        if (foot.onFloor) foot.y = 0;
+        foot.step = null;
+      }
+    }
+    if (!state.isOnFloor) return;
+
+    const moving = LF.step ? LF : RF.step ? RF : null;
+    if (moving) {
+      const s = moving.step;
+      s.t = Math.min(1, s.t + dt / 0.11);
+      moving.x = lerp(s.from, s.to, s.t);
+      moving.y = Math.sin(s.t * Math.PI) * 0.07;
+      if (s.t >= 1) {
+        moving.y = 0;
+        moving.step = null;
+      }
+      return;
+    }
+
+    const gap = (foot) => state.pelvisX + LIMB_META[foot.key].side * 0.14 - foot.x;
+    const foot = Math.abs(gap(LF)) > Math.abs(gap(RF)) ? LF : RF;
+    const g = gap(foot);
+    // Overshoot a little in the walking direction so the stride keeps up
+    if (Math.abs(g) > 0.16) foot.step = { from: foot.x, to: foot.x + g + Math.sign(g) * 0.14, t: 0 };
   }
 
   // ---------------------------------------------------------------------------
@@ -302,6 +360,8 @@
     const anyOnHold = LIMB_KEYS.some((k) => state.limbs[k].holdId !== null);
     state.isOnFloor = bothFeetOnFloor && !anyOnHold;
 
+    walkOnMat(dt);
+
     // Gentle body movement & gravity sag
     let targetX = state.desiredPelvisX;
     let targetY = state.desiredPelvisY;
@@ -340,7 +400,8 @@
       limb.slipFlash = Math.max(0, limb.slipFlash - dt * 2.2);
 
       const isAnchored = limb.holdId !== null || limb.onFloor;
-      if (!isAnchored) {
+      // Feet on the mat step along while walking, so they never strain
+      if (!isAnchored || (state.isOnFloor && limb.onFloor)) {
         limb.pullStrain = 0;
         continue;
       }
@@ -413,10 +474,8 @@
     );
     targetY = clamp(targetY + pullBackY, CONFIG.minPelvisY, TOP_HOLD.y + 0.25);
 
-    // Keep standing feet comfortably grounded on floor mat without wild hovering
-    if (bothFeetOnFloor && targetY > 0.80) {
-      // Allow pulling slightly higher; strain above handles liftoff
-    }
+    // Without a hold to pull on, the hips can't rise off the mat
+    if (state.isOnFloor) targetY = Math.min(targetY, 0.80);
 
     state.pelvisX = lerp(state.pelvisX, targetX, Math.min(1, dt * 18));
     state.pelvisY = lerp(state.pelvisY, targetY, Math.min(1, dt * 18));
@@ -469,6 +528,8 @@
       }
     }
 
+    stepFeet(dt);
+
     // Compute IK pose
     updateIK(dt);
 
@@ -511,7 +572,7 @@
       limb.tension = lerp(limb.tension, targetTension, Math.min(1, dt * 10));
 
       // Fatigue update: restores completely in green / unloaded positions!
-      if (!isAnchored) {
+      if (!isAnchored || (state.isOnFloor && limb.onFloor)) {
         limb.fatigue = Math.max(0, limb.fatigue - CONFIG.freeRecoveryRate * dt);
       } else if (limb.tension <= CONFIG.restThreshold) {
         limb.fatigue = Math.max(0, limb.fatigue - CONFIG.holdRecoveryRate * dt);
@@ -584,16 +645,16 @@
     endOverlayEl.classList.remove('hidden');
   }
 
-  function triggerWin() {
+  function triggerWin(topHold) {
     state.mode = 'won';
     state.input.mode = 'idle';
     state.input.pointerId = null;
-    spawnChalk(TOP_HOLD.x, TOP_HOLD.y, 24, 'rgba(94, 234, 212, 0.95)');
+    spawnChalk(topHold.x, topHold.y, 24, 'rgba(94, 234, 212, 0.95)');
     triggerHaptic(45);
 
     endBadgeEl.textContent = 'TOP!';
     endBadgeEl.classList.remove('fall');
-    endTitleEl.textContent = 'Route Sent!';
+    endTitleEl.textContent = `${routeAt(topHold.x).name} Route Sent!`;
     endStatsEl.textContent =
       `Time: ${state.elapsedTime.toFixed(1)}s · Core left: ${Math.round(state.coreEnergy)}%\n` +
       `Slips: ${state.slipCount} · Snaps: ${state.snapCount}`;
@@ -631,6 +692,7 @@
     const maxBottom = Math.max(minBottom, TOP_HOLD.y + 0.65 - visibleH);
     const clampedTarget = clamp(desiredBottom, minBottom, maxBottom);
     state.camBottom = lerp(state.camBottom, clampedTarget, Math.min(1, dt * 5.2));
+    state.camX = lerp(state.camX, cameraTargetX(), Math.min(1, dt * 5.2));
   }
 
   // ---------------------------------------------------------------------------
@@ -849,7 +911,7 @@
         triggerHaptic(16);
 
         if (inp.hoveredHold.isTop && meta.isArm && state.mode === 'playing') {
-          triggerWin();
+          triggerWin(inp.hoveredHold);
         }
       } else if (!meta.isArm && limb.y <= CONFIG.floorSnapHeight) {
         limb.holdId = null;
@@ -874,8 +936,8 @@
   window.addEventListener('pointerup', onPointerUp);
   window.addEventListener('pointercancel', onPointerUp);
 
-  restartBtn.addEventListener('click', () => resetGame());
-  playAgainBtn.addEventListener('click', () => resetGame());
+  restartBtn.addEventListener('click', () => resetGame(routeAt(state.pelvisX)));
+  playAgainBtn.addEventListener('click', () => resetGame(routeAt(state.pelvisX)));
 
   // ---------------------------------------------------------------------------
   // 5. Indoor Climbing Gym Renderer
@@ -892,7 +954,7 @@
 
     drawGymWall();
     drawCrashMat();
-    drawRouteLineHint();
+    drawRouteTags();
     drawHolds();
     drawReachAndAimOverlay();
     drawClimber();
@@ -914,13 +976,6 @@
     grad.addColorStop(1, '#d3c2a4');
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, view.width, view.wallHeightPx);
-
-    // Subtle side wall borders if screen aspect is wider than wall
-    if (view.wallLeftPx > 0) {
-      ctx.fillStyle = '#c4b192';
-      ctx.fillRect(0, 0, view.wallLeftPx, view.wallHeightPx);
-      ctx.fillRect(view.wallLeftPx + view.wallWidthPx, 0, view.wallLeftPx + 2, view.wallHeightPx);
-    }
 
     // Plywood panel seams (1.2m tall x 1.3m wide panels)
     ctx.strokeStyle = 'rgba(110, 88, 60, 0.22)';
@@ -993,16 +1048,28 @@
     ctx.fillRect(0, matY, view.width, 2.5);
   }
 
-  function drawRouteLineHint() {
-    // Faint vertical tape guide connecting route center
+  // Route name cards on the mat under each climb
+  function drawRouteTags() {
+    const y = worldToScreenY(-0.14);
+    if (y > view.wallHeightPx + 20) return;
     ctx.save();
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
-    ctx.lineWidth = 3;
-    ctx.setLineDash([10, 12]);
-    ctx.beginPath();
-    ctx.moveTo(worldToScreenX(1.30), worldToScreenY(0.15));
-    ctx.lineTo(worldToScreenX(1.34), worldToScreenY(TOP_HOLD.y));
-    ctx.stroke();
+    ctx.font = '800 12px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    for (const route of ROUTES) {
+      const x = worldToScreenX(route.x);
+      const text = `${route.name.toUpperCase()} · ${route.grade}`;
+      const w = ctx.measureText(text).width + 20;
+      ctx.fillStyle = HOLD_PALETTE[route.color || route.id].fill;
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(x - w / 2, y - 10, w, 20, 10);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = route.id === 'yellow' ? '#0f172a' : '#f8fafc';
+      ctx.fillText(text, x, y + 0.5);
+    }
     ctx.restore();
   }
 
@@ -1629,7 +1696,7 @@
     coreMeterEl.classList.toggle('draining', state.coreDrainRate > 2.2);
 
     const h = Math.max(0, state.maxHeight);
-    heightPillEl.textContent = `${h.toFixed(1)}m`;
+    heightPillEl.textContent = `${routeAt(state.pelvisX).name} ${h.toFixed(1)}m`;
   }
 
   function frame(ts) {
