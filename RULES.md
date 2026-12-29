@@ -14,7 +14,7 @@ and the ones with a `guide` entry appear in the game under the **?** button.
 | E9 | Every hand move made with no leg helping costs a burst of core, so moving fast does not make arms-only climbing work. | in game only | `campusMoveCost` |
 | E4 | A bent-arm lock-off with no feet is very hard (red). | Bent-arm lock-off | `minElbowDeg` |
 | E5 | Adding a foot never makes the stance worse; a foot with no weight on it stays green. | Adding unloaded RF | |
-| E6 | Putting weight on a high, deeply bent foot is hard. | High-step loaded | |
+| E6 | A high, deeply bent leg is not tiring while the other foot is on a hold below. Once that lower foot comes off and you stand up on the bent leg alone, it is hard. | High step, lower foot on; High-step loaded | |
 | E7 | A wide split with weight on both feet takes some effort. | Wide split | |
 | E8 | Swinging out past your feet (barn door) strains the opposite arm. Limited by E1 while that arm is extended. | Off-balance barn door | |
 

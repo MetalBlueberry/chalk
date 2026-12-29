@@ -448,6 +448,19 @@
         totalWeight += w;
       }
 
+      // A deeply bent high leg carries little while a lower leg is still on a hold.
+      // Take that lower foot off and the bent leg gets all of it.
+      totalWeight = 0;
+      for (const k of activeFeet) {
+        const deepBend = clamp((100 - ik[k].jointAngleDeg) / 50, 0, 1);
+        const backup = Math.max(
+          0,
+          ...activeFeet.filter((o) => limbs[o].y < limbs[k].y - 0.2).map((o) => footCaps[o])
+        );
+        footShares[k] *= 1 - 0.92 * deepBend * clamp(backup / 0.5, 0, 1);
+        totalWeight += footShares[k];
+      }
+
       for (const k of activeFeet) {
         footShares[k] /= Math.max(0.0001, totalWeight);
       }
@@ -677,18 +690,32 @@
       expect: { LH: 'green', RH: 'green', LF: 'green', RF: 'green', drainMax: 0.6 },
     },
     {
-      name: 'High-step loaded (weight on LF)',
-      effort: 'Hard', guide: { title: 'Rock onto a high step', tip: 'A deeply bent leg takes your weight.' },
-      note: 'Body shifted OVER high bent LF = YELLOW/RED',
+      name: 'High step, lower foot on',
+      note: 'Bent high leg but the lower leg still holds you = not tiring',
+      effort: 'Easy', guide: { title: 'High step, foot below', tip: 'Lower foot still on: it carries you, the bent leg waits.' },
       onWall: true,
-      pelvisX: 1.06, pelvisY: 1.14, tilt: 0,
+      pelvisX: 1.08, pelvisY: 1.20, tilt: 0,
       limbs: {
         LH: { x: 0.96, y: 2.02, anchored: true },
         RH: { x: 1.52, y: 2.06, anchored: true },
-        LF: { x: 1.04, y: 1.02, anchored: true },
-        RF: { x: 1.62, y: 0.56, anchored: false },
+        LF: { x: 1.12, y: 0.98, anchored: true },
+        RF: { x: 1.45, y: 0.52, anchored: true },
       },
-      expect: { LF: ['yellow', 'red'], drainMin: 1.5 },
+      expect: { LH: 'green', RH: 'green', LF: 'green', RF: ['green', 'yellow'], drainMax: 1.5 },
+    },
+    {
+      name: 'High-step loaded (weight on LF)',
+      note: 'Lower foot released: everything is on the bent leg = RED',
+      effort: 'Hard', guide: { title: 'Stand up on a high step', tip: 'Lower foot off: one deeply bent leg lifts you.' },
+      onWall: true,
+      pelvisX: 1.08, pelvisY: 1.20, tilt: 0,
+      limbs: {
+        LH: { x: 0.96, y: 2.02, anchored: true },
+        RH: { x: 1.52, y: 2.06, anchored: true },
+        LF: { x: 1.12, y: 0.98, anchored: true },
+        RF: { x: 1.45, y: 0.52, anchored: false },
+      },
+      expect: { LF: 'red', drainMin: 5.0 },
     },
     {
       name: 'Wide split (weight centered)',
