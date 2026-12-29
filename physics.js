@@ -50,6 +50,10 @@
     straightMaxTension: 0.52, // an extended limb never works harder than this (medium)
     restKneeDeg: 90,          // resting needs both knees at least this open
     restFootMargin: 0.06,     // how far past a foot the hips may hang and still rest (m)
+    sweatRate: 0.17,          // sweat/sec on a hand in the red (full in about 6 s)
+    sweatPenalty: 1,          // extra fatigue at full sweat: 1 = tires twice as fast
+    chalkTime: 0.9,           // seconds a hand stays in the bag to get dry
+    chalkSnapRadius: 0.16,    // how close a dragged hand has to get to the bag (m)
     workDrain: 0.6,           // every other position on the wall costs at least this (core/sec)
     // One hand and one foot: effort rises as the arm and leg fold (see RULES.md E10)
     foldedElbowDeg: 95,       // at or below this the arm counts as fully bent

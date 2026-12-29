@@ -43,6 +43,15 @@ The **?** guide animates these (`SEQUENCES` in `guide.js`): step one foot up and
 | C4 | Pulling the body up peels the first foot off easily. The last foot holds and stops you at the top of your reach; it only comes off with a much harder, deliberate pull (a pull-up). |
 | C5 | A hold takes one limb. Grabbing one that is in use, with a hand or a foot, releases whatever was there. |
 
+## Sweat and chalk
+
+| # | Rule | Tuning |
+|---|---|---|
+| H1 | A hand holding on in the red gets sweaty. Resting does not dry it. | `sweatRate`, `yellowMax` |
+| H2 | A sweaty hand tires faster, up to twice as fast, so it slips sooner. Grabbing is no harder. Feet don't sweat. | `sweatPenalty` |
+| H3 | Drag a free hand to the chalk bag at the back of the waist and keep it there for about a second to dry it. | `chalkTime`, `chalkSnapRadius` |
+| H4 | Standing on the mat dries both hands. | |
+
 ## Routes
 
 | # | Rule |
@@ -52,7 +61,11 @@ The **?** guide animates these (`SEQUENCES` in `guide.js`): step one foot up and
 
 ## Ideas and open questions
 
-- Big and small holds: let two limbs share only a hold that is big enough (`occupantOf` in `game.js`).
+- Planned, not built. Hold types (today every hold is a jug, easy from any angle):
+  - **Big and small:** only a big hold takes two limbs (`occupantOf` in `game.js`).
+  - **Edge:** directional; easy to hold along its axis, very hard from any other angle.
+  - **Sloper:** any angle works, but harder to hold than a jug.
+  - **Foot chip:** for feet only, never hands; drawn small.
 
 - Flag: the free leg should work as a counterweight. Today only the hips count as the centre of mass, so P18 is rated like any long arm over a bent leg (Tiring), though it was first proposed as Easy.
 

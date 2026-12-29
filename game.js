@@ -95,6 +95,7 @@
       tension: 0,      // instantaneous 0..1
       fatigue: 0,      // accumulated 0..1 (recovers in green!)
       pullStrain: 0,   // pull-off snap warning 0..1
+      sweat: 0,        // hands only, 0..1; builds in the red and stays until chalked
       slipFlash: 0,    // brief visual flash timer
       vx: 0,
       vy: 0,
@@ -152,6 +153,8 @@
         originPy: 0,
         originHoldId: null,
         aimMoved: false,
+        hoveredBag: false, // the dragged hand is in the chalk bag
+        chalkT: 0,         // 0..1 progress of chalking up
         centerPop: 0,
       },
 
@@ -628,6 +631,7 @@
     }
 
     stepFeet(dt);
+    chalkUp(dt);
 
     // Compute IK pose
     updateIK(dt);
@@ -677,8 +681,10 @@
         limb.fatigue = Math.max(0, limb.fatigue - CONFIG.holdRecoveryRate * dt);
       } else {
         const excess = (limb.tension - CONFIG.restThreshold) / (1 - CONFIG.restThreshold);
-        limb.fatigue = clamp(limb.fatigue + CONFIG.fatigueRate * excess * dt, 0, 1);
+        const slippery = 1 + limb.sweat * CONFIG.sweatPenalty;
+        limb.fatigue = clamp(limb.fatigue + CONFIG.fatigueRate * excess * slippery * dt, 0, 1);
       }
+      updateSweat(limb, dt, onWall);
 
       // Recoverable SLIP if limb is abused at red until fatigue maxes out
       if (onWall && !sandbox() && limb.holdId !== null && limb.fatigue >= 1.0) {
@@ -846,6 +852,8 @@
     inp.startPx = pt.x;
     inp.startPy = pt.y;
     inp.hoveredHold = null;
+    inp.hoveredBag = false;
+    inp.chalkT = 0;
 
     if (hit.type === 'center') {
       // Body control engages directly without releasing any limb
@@ -913,6 +921,41 @@
     if (cost < 1) return;
     state.effort += cost;
     spawnFloater(other.x, other.y + 0.14, `+${Math.round(cost)} EFFORT`, '#ef4444');
+  }
+
+  // The chalk bag hangs at the back of the waist
+  function chalkBag() {
+    return { x: state.pelvisX, y: state.pelvisY };
+  }
+
+  // A hand kept in the bag for a moment comes out dry
+  function chalkUp(dt) {
+    const inp = state.input;
+    if (inp.mode !== 'aiming' || !inp.hoveredBag) return;
+    const bag = chalkBag();
+    inp.aimTargetX = bag.x; // the bag moves with the hips
+    inp.aimTargetY = bag.y;
+    const limb = state.limbs[inp.limbKey];
+    if (inp.chalkT >= 1 || dist(limb.x, limb.y, bag.x, bag.y) > 0.1) return;
+    inp.chalkT = Math.min(1, inp.chalkT + dt / CONFIG.chalkTime);
+    if (inp.chalkT >= 1) {
+      limb.sweat = 0;
+      spawnChalk(bag.x, bag.y, 26);
+      spawnFloater(bag.x, bag.y + 0.16, 'CHALK!', '#f8fafc');
+      triggerHaptic(20);
+    }
+  }
+
+  // Hands sweat while they work in the red; only chalk (or standing on the mat) dries them
+  function updateSweat(limb, dt, onWall) {
+    if (state.isOnFloor) limb.sweat = 0;
+    if (!onWall || !LIMB_META[limb.key].isArm || limb.holdId === null) return;
+    if (limb.tension <= CONFIG.yellowMax) return;
+    const before = limb.sweat;
+    limb.sweat = Math.min(1, limb.sweat + CONFIG.sweatRate * dt);
+    if (before < 0.45 && limb.sweat >= 0.45) {
+      spawnFloater(limb.x, limb.y + 0.14, 'SWEATY! CHALK UP', '#38bdf8');
+    }
   }
 
   // The first joystick movement is what actually takes the limb off its hold
@@ -997,8 +1040,19 @@
     ty = clamp(ty, 0, level.size.height);
 
     const hold = findNearestHold(tx, ty, CONFIG.holdSnapRadius);
+    // A hand can also go into the chalk bag, unless a hold is closer
+    const bag = chalkBag();
+    const toBag = dist(tx, ty, bag.x, bag.y);
+    inp.hoveredBag = meta.isArm && toBag <= CONFIG.chalkSnapRadius &&
+      (!hold || toBag < dist(tx, ty, hold.x, hold.y));
+    if (!inp.hoveredBag) inp.chalkT = 0;
+
+    if (inp.hoveredBag) {
+      inp.hoveredHold = null;
+      inp.aimTargetX = bag.x;
+      inp.aimTargetY = bag.y;
     // Ensure hold is actually within reach of the limb
-    if (hold && hold.y <= maxY && dist(anchor.x, anchor.y, hold.x, hold.y) <= meta.fullReach * 1.08) {
+    } else if (hold && hold.y <= maxY && dist(anchor.x, anchor.y, hold.x, hold.y) <= meta.fullReach * 1.08) {
       inp.hoveredHold = hold;
       // The hold you just left can be re-grabbed, but must not pull the limb back while you move
       const magnet = hold.id !== inp.originHoldId;
@@ -1057,6 +1111,8 @@
     inp.mode = 'idle';
     inp.limbKey = null;
     inp.hoveredHold = null;
+    inp.hoveredBag = false;
+    inp.chalkT = 0;
   }
 
   canvas.addEventListener('pointerdown', onPointerDown);
@@ -1101,6 +1157,7 @@
     if (!editing || (test && state.mode === 'playing')) drawClimber();
     ctx.globalAlpha = 1;
     if (!editing) drawPullStrainArcs();
+    if (!editing) drawSweatAndChalk();
     drawParticlesAndFloaters();
 
     ctx.restore();
@@ -1607,6 +1664,52 @@
     }
   }
 
+  // Drops over sweaty hands, and the chalk bag as a target while a hand is being dragged
+  function drawSweatAndChalk() {
+    ctx.save();
+    for (const k of ['LH', 'RH']) {
+      const limb = state.limbs[k];
+      if (limb.sweat < 0.15) continue;
+      const drops = limb.sweat > 0.75 ? 3 : limb.sweat > 0.45 ? 2 : 1;
+      const r = 0.026 * view.scale;
+      for (let i = 0; i < drops; i++) {
+        const x = worldToScreenX(limb.x) + (i - (drops - 1) / 2) * r * 2.8;
+        const y = worldToScreenY(limb.y) - 0.13 * view.scale + Math.sin(state.time * 5 + i * 2) * 2;
+        ctx.fillStyle = '#38bdf8';
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(x, y - r * 2);
+        ctx.quadraticCurveTo(x + r * 1.4, y + r * 0.2, x, y + r);
+        ctx.quadraticCurveTo(x - r * 1.4, y + r * 0.2, x, y - r * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+    }
+
+    const inp = state.input;
+    if (inp.mode === 'aiming' && LIMB_META[inp.limbKey].isArm) {
+      const bag = chalkBag();
+      const x = worldToScreenX(bag.x);
+      const y = worldToScreenY(bag.y);
+      const r = 0.11 * view.scale;
+      ctx.strokeStyle = inp.hoveredBag ? 'rgba(15, 23, 42, 0.6)' : '#f8fafc';
+      ctx.lineWidth = 2.5;
+      ctx.setLineDash(inp.hoveredBag ? [] : [4, 4]);
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.stroke();
+      if (inp.hoveredBag) {
+        ctx.strokeStyle = '#f8fafc';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.arc(x, y, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * inp.chalkT);
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+  }
+
   function drawParticlesAndFloaters() {
     for (const p of state.particles) {
       const alpha = clamp(p.life / p.maxLife, 0, 1);
@@ -1679,9 +1782,11 @@
       // Status caption
       let status = 'FREE';
       if (isActive && inp.mode === 'arming') status = 'DRAG → +';
-      else if (isActive && inp.mode === 'aiming') status = inp.hoveredHold ? 'RELEASE!' : 'AIMING';
-      else if (limb.pullStrain > 0.25) status = 'STRAIN!';
+      else if (isActive && inp.mode === 'aiming') {
+        status = inp.hoveredBag ? (inp.chalkT >= 1 ? 'DRY!' : 'CHALKING…') : inp.hoveredHold ? 'RELEASE!' : 'AIMING';
+      } else if (limb.pullStrain > 0.25) status = 'STRAIN!';
       else if (limb.fatigue > 0.72 && limb.holdId) status = 'SLIP RISK';
+      else if (limb.sweat > 0.45) status = 'SWEATY';
       else if (limb.onFloor) status = 'FLOOR';
       else if (limb.holdId) status = 'HELD';
 
