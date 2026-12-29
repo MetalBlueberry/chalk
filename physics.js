@@ -44,6 +44,9 @@
     slipFatigueReset: 0.52,
     stressCoreDrain: 6.8,    // spillover core drain/sec per stressed limb
     bodySensitivity: 0.0046,
+    straightJointDeg: 150,    // at or above this a limb counts as extended (see RULES.md)
+    bentJointDeg: 115,        // at or below this it counts as fully bent
+    straightMaxTension: 0.52, // an extended limb never works harder than this (medium)
     footMaxAboveHip: 0.10,    // highest a foot can be lifted, relative to the hip (m)
     walkDragPx: 45,           // body drag beyond this (px) starts walking on the mat
     walkSpeed: 1.2,           // m/s
@@ -169,6 +172,16 @@
   const dist = (ax, ay, bx, by) => Math.hypot(bx - ax, by - ay);
   const radToDeg = (r) => (r * 180) / Math.PI;
   const degToRad = (d) => (d * Math.PI) / 180;
+
+  // Extended limbs rest on the skeleton: cap their tension, fading out as the joint bends
+  function relieveStraightLimb(tension, jointAngleDeg) {
+    const bent = clamp(
+      (CONFIG.straightJointDeg - jointAngleDeg) / (CONFIG.straightJointDeg - CONFIG.bentJointDeg),
+      0,
+      1
+    );
+    return lerp(Math.min(tension, CONFIG.straightMaxTension), tension, bent);
+  }
 
   // Closest a hand/foot can get to its shoulder/hip before the joint folds past its limit
   function minLimbDist(isArm) {
@@ -470,7 +483,10 @@
       const mantle = baseShare * belowShoulder * 0.50;
       const sidePull = outsidePenalty * (isCounterArm ? 0.50 : 0.10);
 
-      const tension = clamp(baseHang + lockOff + mantle + sidePull, 0, 1);
+      const tension = relieveStraightLimb(
+        clamp(baseHang + lockOff + mantle + sidePull, 0, 1),
+        elbowDeg
+      );
       result.tensions[k] = tension;
       result.bands[k] = stressToBand(tension);
 
@@ -513,12 +529,13 @@
       const loadFactor = clamp(actualLoad / 0.44, 0, 1.35);
 
       const baseStand = 0.11;
-      const tension = clamp(
+      const rawTension = clamp(
         loadFactor * (baseStand + 0.52 * squatCost + 0.62 * highStep + 0.92 * splayCost) +
         outsidePenalty * 0.14 * share,
         0,
         1
       );
+      const tension = relieveStraightLimb(rawTension, kneeDeg);
       result.tensions[k] = tension;
       result.bands[k] = stressToBand(tension);
 
@@ -657,6 +674,19 @@
         RF: { x: 1.94, y: 0.44, anchored: true },
       },
       expect: { LF: ['yellow', 'red'], RF: ['yellow', 'red'] },
+    },
+    {
+      name: 'Side pull on straight right arm',
+      note: 'Hanging off to the left, right arm and legs extended = comfortable, not RED',
+      onWall: true,
+      pelvisX: 1.30, pelvisY: 1.05, tilt: 0,
+      limbs: {
+        LH: { x: 1.00, y: 1.00, anchored: false },
+        RH: { x: 1.90, y: 1.93, anchored: true },
+        LF: { x: 1.60, y: 0.39, anchored: true },
+        RF: { x: 1.83, y: 0.39, anchored: true },
+      },
+      expect: { RH: ['green', 'yellow'], LF: ['green', 'yellow'], RF: ['green', 'yellow'], drainMax: 2.0 },
     },
     {
       name: 'Off-balance barn door',
