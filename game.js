@@ -37,6 +37,7 @@
   let bounds = null;  // edges of the board, from what is on it
   let editing = false;
   let selected = -1;  // block picked in the editor
+  let picked = null;  // bolt, anchor or belay picked in the editor: { list, index }
   let zoom = 1;       // editor only: how far in or out the wall is
   let baseScale = 100; // px per metre at zoom 1, which the climb always uses
   let test = null;    // test mode: { x, y, real } where the climber was dropped
@@ -2180,7 +2181,18 @@
       drawBelays();
     }
     if (!editing) drawReachAndAimOverlay();
-    if (editing) drawSpawn();
+    if (editing) {
+      drawSpawn();
+      const item = picked && level[picked.list][picked.index];
+      if (item) {
+        const x = worldToScreenX(item.x);
+        const y = worldToScreenY(item.y);
+        ctx.save();
+        circle(x, y, 0.16 * view.scale, null, '#0f172a', 5);
+        circle(x, y, 0.16 * view.scale, null, '#5eead4', 2.5);
+        ctx.restore();
+      }
+    }
     ctx.globalAlpha = editing ? 0.6 : 1;
     if (!editing || (test && state.mode === 'playing')) drawClimber();
     ctx.globalAlpha = 1;
@@ -3095,6 +3107,7 @@
       applyLevel();
     },
     select(index) { selected = index; },
+    selectFixture(fixture) { picked = fixture; },
     // Test the wall. A climber left there while editing carries on; otherwise one is dropped mid-view.
     startTest() {
       editing = false;

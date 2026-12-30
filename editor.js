@@ -11,6 +11,7 @@
   const pick = { tool: 'hold', color: 'yellow', finish: false, kind: 'jug', big: false, both: false, dir: 0 };
   const H = global.ChalkHolds;
   let selected = -1;
+  let chosenFixture = null; // a selected bolt, anchor or belay: { list, index }
   let open = false;
   let drag = null;
   const touches = new Map(); // fingers on the wall, for pinch zooming
@@ -45,6 +46,8 @@
   function select(index) {
     selected = index;
     game.select(index);
+    chosenFixture = null;
+    game.selectFixture(null);
     if (index >= 0) {
       const h = game.level.holds[index];
       pick.color = h.color;
@@ -56,6 +59,13 @@
     } else {
       pick.finish = false;
     }
+    refresh();
+  }
+
+  function selectFixture(fixture) {
+    select(-1);
+    chosenFixture = fixture;
+    game.selectFixture(fixture);
     refresh();
   }
 
@@ -73,7 +83,7 @@
     $('bothBtn').classList.toggle('on', pick.kind === 'edge' && pick.both);
     drawIcons();
     for (const b of panel.querySelectorAll('[data-kind]')) b.classList.toggle('on', pick.tool === 'hold' && b.dataset.kind === pick.kind);
-    $('deleteBtn').disabled = selected < 0;
+    $('deleteBtn').disabled = selected < 0 && !chosenFixture;
     for (const b of panel.querySelectorAll('[data-color]')) b.classList.toggle('on', b.dataset.color === pick.color);
   }
 
@@ -204,6 +214,10 @@
   $('ropeToggle').addEventListener('click', toggleRope);
   $('ropeBtn').addEventListener('click', toggleRope);
   $('deleteBtn').addEventListener('click', () => {
+    if (chosenFixture) {
+      removeFixture(chosenFixture);
+      return select(-1);
+    }
     if (selected < 0) return;
     const level = copy();
     level.holds.splice(selected, 1);
@@ -251,8 +265,8 @@
       if (!text || !text.trim()) return;
       level.labels.push({ x: px, y: round(Math.max(-0.2, y)), text: text.trim().slice(0, 60), color: pick.color });
     } else {
-      // With a block selected, tapping elsewhere only lets go of it
-      if (selected >= 0) return select(-1);
+      // With something selected, tapping elsewhere only lets go of it
+      if (selected >= 0 || chosenFixture) return select(-1);
       if (y < 0.1) return;
       const hold = { x: px, y: round(y), color: pick.color, shape: H.randomShape(pick.kind) };
       dress(hold);
@@ -306,7 +320,7 @@
     const onChosen = world && chosen && Math.hypot(chosen.x - world.x, chosen.y - world.y) < Math.max(0.16, 16 / game.scale);
     drag.block = onChosen ? selected : -1;
     drag.label = world && drag.under < 0 && !onChosen ? labelAt(world.x, world.y) : -1;
-    drag.fixture = world && !onChosen ? fixtureAt(world.x, world.y) : null;
+    drag.fixture = world ? fixtureAt(world.x, world.y) : null;
     // With an edge selected, a drag on its handle, or on empty wall around it, turns it
     const held = game.level.holds[selected];
     if (world && held && held.kind === 'edge') {
@@ -397,7 +411,8 @@
       return;
     }
     if (e.type !== 'pointerup' || !world) return;
-    if (fixture && fixture.list === `${pick.tool}s`) removeFixture(fixture);
+    const gap = (o) => Math.hypot(o.x - world.x, o.y - world.y);
+    if (fixture && (block < 0 || gap(game.level[fixture.list][fixture.index]) <= gap(game.level.holds[block]))) return selectFixture(fixture);
     if (block >= 0 && pick.tool === 'hold') select(block);
     else if (label >= 0 && block < 0) editLabel(label);
     else tap(world.x, world.y);
