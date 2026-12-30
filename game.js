@@ -969,6 +969,7 @@
       inp.clipLock = true;
       spawnFloater(spot.x, spot.y + 0.16, 'CLIPPED IN!', '#22c55e');
       triggerHaptic(30);
+      window.ChalkAudio?.playClip();
       if (state.top) completeRoute();
       return;
     }
