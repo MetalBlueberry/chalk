@@ -42,7 +42,7 @@ The **?** guide animates these (`SEQUENCES` in `guide.js`): step one foot up and
 | C3 | On the mat, dragging the body far sideways walks along the wall, faster the further you drag. |
 | C4 | Pulling the body up peels the first foot off easily. The last foot holds and stops you at the top of your reach; it only comes off with a much harder, deliberate pull (a pull-up). A foot pulled off is not replanted while you drag out of its reach. |
 | C5 | A hold takes one limb (a big one two, see G5). Grabbing one that is full, with a hand or a foot, releases whatever was there. One exception: a foot never takes the hold of your only hand, neither dragged there nor on a body drag. |
-| C6 | A limb let go in the air keeps its position from the shoulder or hip instead of dangling, and moves with the body, so a body drag can carry it further than it could reach. Holding it there is a light job: it costs a little effort and slowly tires the limb, more the further it is from where it would hang, until it drops. Grabbing keeps the tiredness (`poiseTireRate`, `poiseEffortDrain`, `poiseMinStrain`). |
+| C6 | A limb let go in the air keeps its position from the shoulder or hip instead of dangling, and moves with the body, so a body drag can carry it further than it could reach. Holding it there is a light job: it costs a little effort and slowly tires the limb, more the further it is from where it would hang, until it drops. A posed limb shows **STOP POSE** on its button; a tap there lets it hang. Grabbing keeps the tiredness (`poiseTireRate`, `poiseEffortDrain`, `poiseMinStrain`). |
 
 ## Finish and auto belay
 

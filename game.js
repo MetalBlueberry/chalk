@@ -2103,6 +2103,13 @@
     if (state.knot?.pointerId === e.pointerId) return knotUp();
     if (inp.pointerId !== e.pointerId) return;
 
+    // A tap on a posed limb's button, without dragging, ends the pose
+    const tapped = inp.mode === 'arming' && Math.hypot(inp.px - inp.startPx, inp.py - inp.startPy) < 10;
+    if (tapped && e.type === 'pointerup' && state.limbs[inp.limbKey].poise) {
+      state.limbs[inp.limbKey].poise = null;
+      triggerHaptic(10);
+    }
+
     if (inp.mode === 'body') {
       grabOnBodyRelease();
     }
@@ -2924,6 +2931,19 @@
             ? '#bae6fd'
             : 'rgba(203, 213, 225, 0.65)';
       ctx.fillText(status, q.lx, q.ly + 9);
+
+      // A limb holding a pose says so: tap the button to let it hang
+      if (limb.poise && !isActive) {
+        ctx.fillStyle = 'rgba(196, 181, 253, 0.18)';
+        ctx.strokeStyle = '#c4b5fd';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.roundRect(q.lx - 46, q.ly - 42, 92, 20, 10);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#ddd6fe';
+        ctx.fillText('STOP POSE ✕', q.lx, q.ly - 32);
+      }
 
       // Slim per-limb stamina/freshness bar (mirrors color)
       const barW = Math.min(72, q.w * 0.48);
