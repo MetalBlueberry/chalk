@@ -107,6 +107,7 @@
   const freshRope = () => ({ tied: false, secure: false, carry: null, length: null, clip: -1, lowering: false });
 
   function resetGame(spawnX = level.spawn.x) {
+    window.ChalkAudio?.setHeartRate(0);
     state = {
       mode: 'playing', // 'playing' | 'lowering' | 'down' (lowered by the belay) | 'fallen'
       hasInteracted: false,
@@ -3105,6 +3106,24 @@
     heightPillEl.textContent = `${h.toFixed(1)}m`;
   }
 
+  // Heartbeat: silent while limbs are fresh, then quickens as the most
+  // tired holding limb nears a slip (fatigue 0.72 is the game's own
+  // slip-warning threshold; a limb slips at 1.0). 0.72 -> 70 bpm,
+  // 1.0 -> 130 bpm, linear in between.
+  function updateHeartbeat() {
+    if (state.mode !== 'playing' || editing || guideIsOpen()) {
+      window.ChalkAudio?.setHeartRate(0);
+      return;
+    }
+    let worst = 0;
+    for (const k of LIMB_KEYS) {
+      const limb = state.limbs[k];
+      if (limb.holdId !== null || limb.onFloor) worst = Math.max(worst, limb.fatigue);
+    }
+    const bpm = worst <= 0.72 ? 0 : Math.round(70 + ((Math.min(1, worst) - 0.72) / 0.28) * 60);
+    window.ChalkAudio?.setHeartRate(bpm);
+  }
+
   function frame(ts) {
     if (!lastTime) lastTime = ts;
     const dt = Math.min(0.05, Math.max(0.001, (ts - lastTime) / 1000));
@@ -3113,6 +3132,7 @@
     if (!editing && !guideIsOpen()) updatePhysicsAndEnergy(dt);
     render();
     updateHUD();
+    updateHeartbeat();
 
     requestAnimationFrame(frame);
   }
