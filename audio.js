@@ -18,11 +18,11 @@
   const LOWERING_FILE = 'sounds/belay-clicks.mp3'; // 1.8s, 16 clicks/s, loops cleanly
   const HEART_FILE = 'sounds/heart-beat.mp3'; // one lub-dub; the game sets the rate
   // The player's own recorded voice, trimmed from his voice notes:
-  // 3 takes per effort level, so it never sounds exactly the same twice
+  // 6 takes per effort level, so it never sounds exactly the same twice
   const EFFORT_FILES = {
-    1: ['sounds/effort-light-1.mp3', 'sounds/effort-light-2.mp3', 'sounds/effort-light-3.mp3'],
-    2: ['sounds/effort-medium-1.mp3', 'sounds/effort-medium-2.mp3', 'sounds/effort-medium-3.mp3'],
-    3: ['sounds/effort-hard-1.mp3', 'sounds/effort-hard-2.mp3', 'sounds/effort-hard-3.mp3'],
+    1: ['sounds/effort-light-1.mp3', 'sounds/effort-light-2.mp3', 'sounds/effort-light-3.mp3', 'sounds/effort-light-4.mp3', 'sounds/effort-light-5.mp3', 'sounds/effort-light-6.mp3'],
+    2: ['sounds/effort-medium-1.mp3', 'sounds/effort-medium-2.mp3', 'sounds/effort-medium-3.mp3', 'sounds/effort-medium-4.mp3', 'sounds/effort-medium-5.mp3', 'sounds/effort-medium-6.mp3'],
+    3: ['sounds/effort-hard-1.mp3', 'sounds/effort-hard-2.mp3', 'sounds/effort-hard-3.mp3', 'sounds/effort-hard-4.mp3', 'sounds/effort-hard-5.mp3', 'sounds/effort-hard-6.mp3'],
   };
 
   let ctx = null;
@@ -98,7 +98,7 @@
 
   // Human effort: the player's own voice. Level 1 = light (yellow),
   // 2 = medium (red), 3 = hard (close to slipping). One of the level's
-  // three takes, never the same twice in a row, with a small random
+  // six takes, never the same twice in a row, with a small random
   // pitch and gain change so it never sounds exactly the same.
   function playEffort(level) {
     try {
