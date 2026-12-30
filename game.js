@@ -87,6 +87,9 @@
 
   let state = null;
   let lastTime = 0;
+  // The hips ease towards their target by a share of dt each frame. A drift added to that target must
+  // therefore not be scaled by dt too, or it would depend on the screen's refresh rate
+  const DRIFT_STEP = 1 / 60;
 
   function createLimbState(key, x, y, onFloor = false) {
     return {
@@ -385,8 +388,8 @@
   }
 
   // Whether the leg still reaches the mat below this foot from the given hip
-  function floorInReach(key, anchor) {
-    return dist(anchor.x, anchor.y, state.limbs[key].x, 0) <= LIMB_META[key].fullReach;
+  function floorInReach(key, anchor, slack = 1) {
+    return dist(anchor.x, anchor.y, state.limbs[key].x, 0) <= LIMB_META[key].fullReach * slack;
   }
 
   // The physics needs to know what each limb is on
@@ -530,9 +533,9 @@
       state.input.centerPop = Math.max(0, state.input.centerPop - dt * 3.8);
     }
 
-    // A topped boulder is sent when you are back on the mat
-    if (state.boulderTop && state.mode === 'playing' && state.isOnFloor && endOverlayEl.classList.contains('hidden') && !state.sent) {
-      state.sent = true;
+    // A finished route is sent when you are back on the mat, however you got down
+    if (state.done && state.mode === 'playing' && state.isOnFloor && endOverlayEl.classList.contains('hidden') && !state.sent) {
+      if (!level.rope && !state.boulderTop) state.mode = 'down'; // as if the auto belay had put you here
       routeSent();
     }
 
@@ -608,14 +611,14 @@
           anchoredFeet.length >= 2 ? 0.25 :
           anchoredFeet.length === 1 ? 0.60 :
           anchoredHands.length >= 2 ? 1.15 : 1.75;
-        targetY -= CONFIG.gravitySagRate * supportFactor * dt;
+        targetY -= CONFIG.gravitySagRate * supportFactor * DRIFT_STEP;
 
         // Slight swing toward horizontal center of remaining supports
         if (anchoredKeys.length > 0) {
           let sumX = 0;
           for (const k of anchoredKeys) sumX += state.limbs[k].x;
           const avgX = sumX / anchoredKeys.length;
-          targetX = lerp(targetX, avgX, dt * 0.45);
+          targetX = lerp(targetX, avgX, DRIFT_STEP * 0.45);
         }
       }
     }
@@ -994,7 +997,7 @@
     triggerHaptic(30);
     if (state.hooked !== null) completeRoute();
     else if (isBoulder(hold)) {
-      // No rope gear: topping it counts, once you are back on the mat (RULES.md B1-B3)
+      // No rope gear: topping it counts, once you are back on the mat (RULES.md BL1-BL3)
       state.boulderTop = true;
       state.done = state.top;
       showBanner(`BOULDER TOPPED in ${timeAndEffort(state.top)}\nClimb down until JUMP! shows`);
@@ -1003,7 +1006,7 @@
     else if (level.rope && state.clipped.some((i) => i >= ANCHOR)) finishRope(); // a top rope: already through it
     else {
       showBanner(`TOP in ${timeAndEffort(state.top)}\n` + (level.rope ? 'Now clip the rope into the anchor' :
-        (level.belays.length ? 'Not clipped in: the belay clip is at the bottom' : 'No auto belay here: add one with ✎')));
+        (level.belays.length ? 'Not clipped in: clip in at the bottom and climb it again' : 'No auto belay here: add one with ✎')));
     }
   }
 
@@ -1048,7 +1051,11 @@
       spawnFloater(spot.x, spot.y + 0.16, 'CLIPPED IN!', '#22c55e');
       triggerHaptic(30);
       window.ChalkAudio?.playClip();
-      if (state.top) completeRoute();
+      if (state.top) {
+        // Too late for the finish you touched without it: this is a new climb
+        Object.assign(state, { top: null, effort: 0, elapsedTime: 0 });
+        showBanner('');
+      }
       return;
     }
 
@@ -1409,11 +1416,11 @@
       const side = rope.length * Math.sin(CONFIG.swingAngle);
       const dragged = state.input.mode === 'body' && !rope.lowering;
       const aim = dragged ? clamp(tx, c.x - side, c.x + side) : c.x;
-      tx = lerp(state.pelvisX, aim, Math.min(1, dt * (dragged ? 5 : 3)));
+      tx = lerp(state.pelvisX, aim, DRIFT_STEP * (dragged ? 5 : 3));
       const out = clamp(tx - c.x, -rope.length, rope.length);
       low = c.y - Math.sqrt(rope.length * rope.length - out * out) - rise;
       state.pelvisVelY -= 9.2 * dt;
-      ty = state.pelvisY + state.pelvisVelY * dt;
+      ty = state.pelvisY + state.pelvisVelY * DRIFT_STEP;
       if (ty <= low || rope.lowering) {
         ty = low;
         state.pelvisVelY = state.pelvisVelY < -1 && !rope.lowering ? -state.pelvisVelY * 0.18 : 0;
@@ -1943,6 +1950,7 @@
   }
 
   function routeSent() {
+    state.sent = true;
     showBanner('');
     endBadgeEl.textContent = 'TOP!';
     endBadgeEl.classList.remove('fall');
@@ -2468,7 +2476,7 @@
         }
       } else if (inp.hoveredHold && !handFull(inp.limbKey) && !(inp.waistUsed && inp.atWaist)) {
         grabHold(inp.limbKey, inp.hoveredHold);
-      } else if (!meta.isArm && limb.y <= CONFIG.floorSnapHeight) {
+      } else if (!meta.isArm && limb.y <= CONFIG.floorSnapHeight && floorInReach(inp.limbKey, state.body.anchors[inp.limbKey], 1.08)) {
         limb.holdId = null;
         limb.onFloor = true;
         limb.y = 0;
@@ -2705,6 +2713,8 @@
       const sy = worldToScreenY(h.y);
       const rPx = h.r * view.scale;
       if (sy < -rPx * 3 || sy > view.wallHeightPx + rPx * 3) continue;
+      const aside = rPx * 3 + 0.5 * view.scale; // room for an edge's handles in the editor
+      if (sx < -aside || sx > view.width + aside) continue;
 
       const pal = paletteFor(h.color);
       const isHovered = ready.has(h.id);

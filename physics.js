@@ -408,8 +408,8 @@
       const maxFX = Math.max(...fxs);
       supportCenterX = fxs.reduce((a, b) => a + b, 0) / fxs.length;
 
-      // Comfortable stance margin around feet (allows small natural hip shift)
-      const margin = activeFeet.length >= 2 ? 0.06 : 0.12;
+      // Comfortable stance margin around the feet. The same for one foot or two: a second foot must never narrow it (E5)
+      const margin = 0.12;
       const distOutside =
         pelvisX < minFX - margin ? (minFX - margin) - pelvisX :
         pelvisX > maxFX + margin ? pelvisX - (maxFX + margin) : 0;

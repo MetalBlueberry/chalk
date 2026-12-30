@@ -2,7 +2,7 @@
 Chalk is a game about climbing.
 
 The game is designed for mobile devices with a touch screen.
-The goal is to reach a finish block using as little effort as you can, then clip into the auto belay. The pencil button edits the wall; the layout is JSON and is saved in your browser. The controls focus on phisics stability and making good movements.
+The goal is to reach a finish block using as little effort as you can, clipped into the auto belay or the rope; boulders need neither. The pencil button edits the wall; the layout is JSON and is saved in your browser. The controls focus on phisics stability and making good movements.
 
 # Screen
 
@@ -16,7 +16,11 @@ For the body control, it doesn't have to release anything, you can just tap the 
 
 ## Holds
 
-There are multiple kinds of holds. For now lets focus on all are the same, it will evolve later.
+There are several kinds of holds: jugs, slopers, edges that load one way, and foot chips; some are big enough for two limbs.
+
+## More
+
+How every move, hold, fall and rope action should behave is in [RULES.md](RULES.md). `poses.html` checks the benchmark poses against it.
 
 # License
 

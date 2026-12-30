@@ -15,7 +15,7 @@ Effort is the score: it only goes up and never ends the climb. A fall happens on
 | E2 | More points of contact is easier: four holds, then three, then one hand and one foot. | P1, P4, P6 | foot support in `evaluatePose` |
 | E3 | With no foot support, effort runs up: tiring on two arms, very quickly on one. **Climbing on your arms alone is expensive and tires them until they slip.** | P10, P12 | `twoArmHangDrain`, `oneArmHangDrain` |
 | E4 | A bent-arm lock-off with no feet is very hard. | P13 | `minElbowDeg` |
-| E5 | Adding a foot never makes the stance worse; a foot with no weight on it stays green. | T2 | |
+| E5 | Adding a foot never makes the stance worse; a foot with no weight on it stays green. How far your hips may lean past your feet is the same with one foot or two. | T2 | |
 | E6 | A high, deeply bent leg is not tiring while the other foot is on a hold below. Once you stand up on the bent leg alone, it is hard. | P5, P11 | |
 | E7 | With one foot, the further your hips are from it, the harder. A straight leg costs less than a bent one. | P8, P15, P16, P17 | |
 | E8 | Swinging out past your feet (barn door) strains the opposite arm, soon into the red, and the leg carrying you. A straight arm does not save you from it. | P9 | `swingFull`, `swingArm`, `swingLeg` |
@@ -52,7 +52,7 @@ The lessons (`tutorial.js`, T1) teach it by doing. The **?** screen keeps the ho
 |---|---|---|
 | F1 | A hand on a finish block shows the time and effort so far. The climb goes on: the route is not done yet. | |
 | F2 | Each auto belay cord waits with its clip near the mat. A free hand takes it by resting on the clip for a moment; bringing it to the waist hooks you in, and you climb with it. Until you hook in, that hand keeps the cord and cannot grab a hold. To put it back, take it to where it waited and let go there. | `cordReach`, `cordDwell`, `belayClipY` |
-| F3 | The route is done, and time and effort stop, once you have touched the finish and are clipped in. | |
+| F3 | The route is done, and time and effort stop, once you touch the finish clipped in. Clipping in after touching it does not count: it starts a new climb. The score shows once you are back on the mat, lowered or climbing down. | |
 | F4 | Hooked, nothing lets go by itself. When no hand holds and no foot is on the mat (you let go, or slip), the belay lowers you at once. Before the finish you land still hooked and carry on. Not hooked, your feet hold you as in E12, then you fall, and the screen says YOU DIED. | `lowerSpeed` |
 | F5 | Auto belays are placed in the editor (**✎ → Belay**). A saved wall that never had any gets one above each finish. | |
 | F6 | Unhooking only works standing on the mat: hold a hand at the waist for a second and it takes the cord, which you then put back (F2). While a hand holds the cord, a ring marks where it goes back. The belay ties on above the chalk bag, and we see the climber from behind, so the cord is drawn behind the body. | `harnessRise`, `unhookTime` |
@@ -113,7 +113,7 @@ A harder hold pushes the limb towards red, which also costs effort, tires it and
 
 | # | Rule |
 |---|---|
-| R1 | The wall is data (`level.js`), edited in the game with **✎**: blocks of any colour, finish blocks, free-placed text labels and the start spot. The board is sized to what is on it, plus a margin. A climb is scored from leaving the floor until you have touched a finish block and clipped into the auto belay (F3). | A block moves only once selected; editing has zoom and undo.
+| R1 | The wall is data (`level.js`), edited in the game with **✎**: blocks of any colour, finish blocks, free-placed text labels and the start spot. The board is sized to what is on it, plus a margin. A climb is scored from leaving the floor until you have touched a finish block and clipped into the auto belay (F3). A block moves only once selected; editing has zoom and undo. |
 | R2 | Every built-in route can be climbed without jumping, with at least one foot on for every hand move. Red is hard because it needs extended arms and legs, never because it leaves you hanging from your hands. |
 
 ## Ideas and open questions
@@ -127,10 +127,10 @@ Note moves that feel wrong here, with what you did and what you expected.
 
 | # | Rule |
 |---|---|
-| B1 | A finish with no anchor or auto belay over it is the top of a boulder: no security. Touching it stops the clock. |
-| B2 | The route is sent once you are back on the mat alive. A top higher than `deadlyHeight` means climbing down first. |
-| B3 | With no rope or belay, **JUMP!** shows when every hand and foot is at or below `deadlyHeight`. A jump from low down lands softly; from higher it hurts your legs (D1). |
-| B4 | A boulder that has to be climbed down has a few big holds in another colour (white) beside it. Only the beginner boulder goes straight up. | 
+| BL1 | A finish with no anchor or auto belay over it is the top of a boulder: no security. Touching it stops the clock. |
+| BL2 | The route is sent once you are back on the mat alive. A top higher than `deadlyHeight` means climbing down first. |
+| BL3 | With no rope or belay, **JUMP!** shows when every hand and foot is at or below `deadlyHeight`. A jump from low down lands softly; from higher it hurts your legs (D1). |
+| BL4 | A boulder that has to be climbed down has a few big holds in another colour (white) beside it. Only the beginner boulder goes straight up. | 
 
 ## Maps
 
@@ -142,7 +142,7 @@ Note moves that feel wrong here, with what you did and what you expected.
 | M4 | Every map carries both its auto belays and its bolts and anchors; rope or belay is your setting for what you see. |
 | M9 | On the mat with quickdraws up or the rope clipped, a CLEAN IT! button has your partner take them all down. |
 | M8 | The game opens where you last stood. |
-| M5 | A climb is recorded from grabbing the cord, rope or first hold until you are back on the mat; if it reached a finish it can be saved. It must start with no quickdraws or clipped rope on the wall (restart, or remove them first). It counts for a map while the holds it used are unchanged. Sharing or loading a map with unclimbed routes warns but does not forbid. A shared map carries the climb of each route that took least effort on rope, and the one without; sharing from "Show me how" carries only the chosen one. Built-in maps come with those climbs; any others are yours and stay on your device. |
+| M5 | A climb is recorded from grabbing the cord, rope or first hold until you are back on the mat; if it reached a finish it can be saved, unless you died on the way down. It must start with no quickdraws or clipped rope on the wall (restart, or remove them first). It counts for a map while the holds it used are unchanged. Sharing or loading a map with unclimbed routes warns but does not forbid. A shared map carries the climb of each route that took least effort on rope, and the one without; sharing from "Show me how" carries only the chosen one. Built-in maps come with those climbs; any others are yours and stay on your device. |
 | M7 | Topped and clipped to the auto belay, a JUMP! button lets go, and the belay lowers you. |
 | M6 | "Show me how" plays a saved climb of the map you stand on: your partner climbs, and on rope you hold it. Test mode records nothing. |
 
@@ -150,14 +150,14 @@ Note moves that feel wrong here, with what you did and what you expected.
 
 | # | Rule |
 |---|---|
-| D1 | With a block, bolt, anchor or belay selected, a drag anywhere moves it. Tap empty wall to let go, then a drag scrolls. Two fingers always zoom and scroll. |
-| D2 | A selected edge turns only when dragged by its handle. |
+| ED1 | With a block, bolt, anchor or belay selected, a drag anywhere moves it. Tap empty wall to let go, then a drag scrolls. Two fingers always zoom and scroll. |
+| ED2 | A selected edge turns only when dragged by its handle. |
 
 ## Grabbing
 
 | # | Rule | Tuning |
 |---|---|---|
-| G1 | Dragging a hand or foot, a nearby hold shows a dashed ring. It pulls the limb in, and lifting grabs it, only from close by. | `holdSnapRadius`, `holdGrabRadius` |
+| GR1 | Dragging a hand or foot, a nearby hold shows a dashed ring. It pulls the limb in, and lifting grabs it, only from close by. | `holdSnapRadius`, `holdGrabRadius` |
 
 ## Lessons
 

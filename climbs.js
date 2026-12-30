@@ -53,15 +53,24 @@
     return keys;
   }
 
-  // To travel, a climb keeps those corners instead of every frame, which makes links far shorter
+  const cornersOf = new WeakMap(); // kept as they came, so saving again and again never wears a climb down
+
+  // To travel or be saved, a climb keeps those corners instead of every frame, which makes links far shorter
   function slim(climb) {
+    const known = cornersOf.get(climb);
+    if (known) {
+      const { frames, ...rest } = climb;
+      return { ...rest, keys: known };
+    }
     const all = [];
     for (let i = 0; i < climb.frames.length; i += WIDTH) {
       const before = all[all.length - 1];
       all.push(climb.frames.slice(i, i + WIDTH).map((v, j) => (before ? before[j] + v : v)));
     }
+    const keys = all[0].map((_, j) => corners(all.map((f) => f[j]), slack(j)));
+    cornersOf.set(climb, keys);
     const { frames, ...rest } = climb;
-    return { ...rest, keys: all[0].map((_, j) => corners(all.map((f) => f[j]), slack(j))) };
+    return { ...rest, keys };
   }
 
   // Back to every frame, filling in the movement between the corners
@@ -90,13 +99,15 @@
     const frames = [];
     for (let i = 0; i < n; i++) for (const c of channels) frames.push(c[i] - (i ? c[i - 1] : 0));
     const { keys, ...rest } = climb;
-    return { ...rest, frames };
+    const whole = { ...rest, frames };
+    cornersOf.set(whole, keys);
+    return whole;
   }
 
   // Climbs come in from files and links, so nothing about them is taken on trust
-  function clean(list) {
+  function clean(list, most = 200) {
     const numbers = (a) => Array.isArray(a) && a.every(Number.isFinite);
-    return (Array.isArray(list) ? list : []).slice(0, 200).map(unslim).filter((c) => c && typeof c.id === 'string' &&
+    return (Array.isArray(list) ? list : []).slice(0, most).map(unslim).filter((c) => c && typeof c.id === 'string' &&
       c.id.length <= 40 && Number.isFinite(c.time) && Array.isArray(c.finish) && Array.isArray(c.holds) &&
       c.holds.every(Array.isArray) && numbers(c.frames) && c.frames.length && c.frames.length % WIDTH === 0 &&
       c.frames.length <= MAX * WIDTH && Array.isArray(c.gear) &&
@@ -104,10 +115,10 @@
   }
 
   let saved = [];
-  try { saved = clean(JSON.parse(global.localStorage.getItem(KEY))); } catch (_) { /* none yet */ }
+  try { saved = clean(JSON.parse(global.localStorage.getItem(KEY)), Infinity); } catch (_) { /* none yet */ }
   function persist() {
     try {
-      global.localStorage.setItem(KEY, JSON.stringify(saved));
+      global.localStorage.setItem(KEY, JSON.stringify(saved.map(slim)));
       return true;
     } catch (_) { return false; }
   }
@@ -195,7 +206,10 @@
   function record(dt) {
     const game = global.ChalkGame;
     const now = game.sample();
-    if (!now) return close();
+    if (!now) { // a deadly fall, or test mode: whatever it reached proves nothing
+      take = null;
+      return;
+    }
     if (take && (take.state !== now.state || take.rope !== now.rope)) close();
     const { gear: g, grounded } = now;
     const engaged = !grounded || now.hands.length || g.hooked || g.cord || g.carry || g.tied ||

@@ -740,6 +740,6 @@
   // Offered on the first visit, once the maps are there. Not over a shared map you came to see.
   const shared = /[#?&]map=/.test(global.location.hash + global.location.search);
   global.ChalkMaps.ready?.then(() => {
-    if (!read() && !shared) $('lessonOffer').classList.remove('hidden');
+    if (!read() && !shared && !run) $('lessonOffer').classList.remove('hidden');
   });
 })(window);

@@ -22,7 +22,10 @@
     try { return JSON.parse(global.localStorage.getItem(key)); } catch (_) { return null; }
   };
   const write = (key, value) => {
-    try { global.localStorage.setItem(key, JSON.stringify(value)); } catch (_) { /* keep it in memory */ }
+    try {
+      global.localStorage.setItem(key, JSON.stringify(value));
+      return true;
+    } catch (_) { return false; } // it stays in memory
   };
   const plain = (level) => JSON.parse(L.stringify(level));
   const clean = (data) => L.parse(JSON.stringify(data));
@@ -43,7 +46,14 @@
       } catch (_) { /* unreadable: leave it where it is */ }
     }
   }
-  const persist = () => write('chalk.maps', list);
+  let warned = false; // said once, until saving works again
+  function persist() {
+    const saved = write('chalk.maps', list);
+    if (!saved && !warned) {
+      global.alert('Your maps could not be saved in this browser: there may be no room left. Copy or share this map before closing the game, or delete some old climbs or maps.');
+    }
+    warned = !saved;
+  }
 
   let editing = null; // index of the map in the editor, which then is the whole wall
   let spans = [];     // where each map landed on the wall: { left, right, start }
@@ -112,7 +122,7 @@
     if (!res.ok) throw new Error(`The address answered ${res.status}.`);
     const data = JSON.parse(await res.text());
     const level = clean(data);
-    return { ...plain(level), name: typeof data.name === 'string' ? data.name.slice(0, 40) : '', climbs: C.clean(data.climbs) };
+    return { ...plain(level), name: typeof data.name === 'string' ? data.name.slice(0, 40) : '', climbs: C.clean(data.climbs).map(C.slim) };
   }
 
   async function loadClimbs() {
@@ -155,7 +165,7 @@
     const data = JSON.parse(new TextDecoder().decode(await through(bytes, new DecompressionStream('deflate-raw'))));
     // Just climbs of a built-in map: everyone has the map already
     if (BUILTIN.some((b) => b.id === data.map)) return { builtin: data.map, climbs: C.clean(data.climbs) };
-    return { name: typeof data.name === 'string' ? data.name.slice(0, 40) : 'Shared map', data: { ...plain(clean(data)), climbs: C.clean(data.climbs) } };
+    return { name: typeof data.name === 'string' ? data.name.slice(0, 40) : 'Shared map', data: { ...plain(clean(data)), climbs: C.clean(data.climbs).map(C.slim) } };
   }
 
   // ---------------------------------------------------------------------------
@@ -404,7 +414,7 @@
           global.alert(`${climbs.length} climbs loaded.`);
           return render();
         }
-        const map = { ...plain(clean(data)), climbs: C.clean(data.climbs) };
+        const map = { ...plain(clean(data)), climbs: C.clean(data.climbs).map(C.slim) };
         const warning = caution(map);
         if (warning && !global.confirm(`Load this map?${warning}`)) return;
         const title = ownName(typeof data.name === 'string' ? data.name : 'Pasted map');
@@ -470,18 +480,22 @@
       $('mapNextBtn').disabled = index >= list.length - 1;
     }, 200);
 
-    global.addEventListener('hashchange', () => { if (editing === null) importLink(); });
-    ready = updateBuiltins().then((changed) => {
+    // A lesson has the wall to itself: what would change it waits until the lesson is over
+    const waiting = [];
+    const whenFree = (action) => (document.body.classList.contains('tutorial') ? waiting.push(action) : action());
+    global.addEventListener('hashchange', () => whenFree(() => { if (editing === null) importLink(); }));
+    ready = updateBuiltins().then((changed) => whenFree(() => {
       if (changed && editing === null) {
         show(0);
         returnToSpot(); // the maps may only just have arrived
       }
       importLink(); // after the built-ins, so it is not walked away from
-    });
+    }));
     // Put the wall back after a lesson
     back = (x) => {
       game.setLevel(wall());
       game.travel(x);
+      for (const action of waiting.splice(0)) action();
     };
     return { open };
   }

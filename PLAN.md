@@ -1,5 +1,7 @@
 # Chalk — Demo Planning Document
 
+> The original plan for the first demo, kept for history. The game has moved on: see [RULES.md](RULES.md) for how it works now.
+
 This document combines the original vision in [README.md](README.md) with design decisions from planning discussion to scope a playable mobile-first HTML5 demo.
 
 Movement rules (what is a good or bad move) live in [RULES.md](RULES.md).
