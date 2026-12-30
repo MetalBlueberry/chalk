@@ -20,6 +20,9 @@
     { id: 'the-cave', name: 'The Cave · 6b' },
     { id: 'high-rock', name: 'High Rock · 6c+' },
     { id: 'pebbles', name: 'Pebbles · 3' },
+    { id: 'pendulum', name: 'Pendulum' },
+    { id: 'leap', name: 'Leap' },
+    { id: 'upside-down', name: 'Upside Down' },
   ];
   // Built-in maps once held several routes each. Old walls and links still name them
   const SPLIT = {

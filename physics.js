@@ -24,6 +24,7 @@
     // Gameplay / feel tuning
     holdSnapRadius: 0.24,
     holdGrabRadius: 0.14,     // a dragged hand or foot takes a hold only from this close; farther it is only shown
+    holdSightRadius: 0.6,     // a posed limb carried by the body shows the hold it is nearing from this far
     floorSnapHeight: 0.24,
     // Allow crisp full extension (100%) before pull-off strain begins
     softStretchRatio: 1.01,

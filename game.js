@@ -2455,6 +2455,17 @@
     return dist(anchor.x, anchor.y, spot.x, spot.y) <= meta.fullReach ? hold : null;
   }
 
+  // The hold a limb you left in the air is getting close to while the body moves, but could not take yet:
+  // still too far, or just out of reach. `near` goes from 0 when it first shows to 1 right on it
+  function approaching(key) {
+    const limb = state.limbs[key];
+    if (!limb.poise || limb.holdId !== null || handFull(key) || grabTarget(key)) return null;
+    const hold = findNearestHold(limb.x, limb.y, CONFIG.holdSightRadius, key);
+    if (!hold || takesLastHand(key, hold.id)) return null;
+    const spot = spotFor(key, hold, limb);
+    return { hold, near: 1 - clamp(dist(limb.x, limb.y, spot.x, spot.y) / CONFIG.holdSightRadius, 0, 1) };
+  }
+
   // Letting go of the body control grabs what the free limbs are on (or plants a foot on the mat)
   function grabOnBodyRelease() {
     const grabbed = new Set(); // two limbs on one hold must not knock each other off
@@ -2871,6 +2882,7 @@
         : state.input.mode === 'body' ? LIMB_KEYS.map((k) => grabTarget(k)?.id)
           : []
     );
+    const coming = state.input.mode === 'body' ? LIMB_KEYS.map(approaching).filter(Boolean) : [];
 
     for (const h of HOLDS) {
       const sx = worldToScreenX(h.x);
@@ -2883,14 +2895,18 @@
       const pal = paletteFor(h.color);
       const isHovered = ready.has(h.id);
       const isHeld = LIMB_KEYS.some((k) => state.limbs[k].holdId === h.id);
-      // There it is: a dashed ring until the finger is close enough to take it
-      if (state.input.mode === 'aiming' && state.input.nearHold?.id === h.id && !isHovered) {
+      // There it is: a dashed ring until the finger is close enough to take it. For a posed limb carried by the
+      // body it starts wide and faint, and closes in as the limb gets there
+      const near = state.input.mode === 'aiming' && state.input.nearHold?.id === h.id ? 1
+        : Math.max(-1, ...coming.filter((c) => c.hold.id === h.id).map((c) => c.near));
+      if (near >= 0 && !isHovered) {
         ctx.save();
+        ctx.globalAlpha = lerp(0.35, 1, near);
         ctx.strokeStyle = '#0ea5e9';
         ctx.lineWidth = 2.5;
         ctx.setLineDash([5, 5]);
         ctx.beginPath();
-        ctx.arc(sx, sy, rPx * 1.5, 0, Math.PI * 2);
+        ctx.arc(sx, sy, rPx * lerp(3, 1.5, near), 0, Math.PI * 2);
         ctx.stroke();
         ctx.restore();
       }

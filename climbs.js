@@ -203,12 +203,13 @@
   let take = null;   // the attempt under way
   let pending = [];  // topped, waiting to be saved
   let elapsed = 0;
+  let stood = null;  // the climber last seen standing on the mat, touching nothing
 
   // Quickdraws or a clipped rope on the wall
   const hasDraws = ({ gear }) => gear.placed.length + gear.clipped.length > 0;
 
   // Only an attempt seen from the mat proves anything
-  const fresh = (now) => ({ state: now.state, rope: now.rope, frames: [], reached: new Map(), up: false, void: !now.grounded, dirty: hasDraws(now) });
+  const fresh = (now) => ({ state: now.state, rope: now.rope, frames: [], reached: new Map(), up: false, void: !now.grounded && stood !== now.state, dirty: hasDraws(now) });
 
   // The attempt is over: offer each finish it reached
   function close() {
@@ -226,7 +227,7 @@
     const game = global.ChalkGame;
     const now = game.sample();
     if (!now) { // a deadly fall, or test mode: whatever it reached proves nothing
-      take = null;
+      take = stood = null;
       return;
     }
     if (take && (take.state !== now.state || take.rope !== now.rope)) close();
@@ -234,8 +235,12 @@
     const engaged = !grounded || now.hands.length || g.hooked || g.cord || g.carry || g.tied ||
       g.draws.some(Boolean) || hasDraws(now);
     if (!take) {
-      if (!engaged) return;
+      if (!engaged) {
+        stood = now.state; // so an attempt may also start with a foot
+        return;
+      }
       take = fresh(now);
+      stood = null;
     } else if (!engaged && !take.up) {
       take = null; // put it back without leaving the mat
       return;

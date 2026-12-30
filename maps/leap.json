@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "name": "Leap",
+  "spawn": {"x":0.6},
+  "holds": [
+    {"x":0.45,"y":0.5,"color":"coral","shape":1,"kind":"chip"},
+    {"x":0.6,"y":2.2,"color":"coral","shape":2,"big":true,"start":2},
+    {"x":0.85,"y":0.95,"color":"coral","shape":0,"kind":"chip"},
+    {"x":1.2,"y":2,"color":"coral","shape":1},
+    {"x":1.3,"y":1.1,"color":"coral","shape":2,"kind":"chip"},
+    {"x":1.8,"y":1.9,"color":"coral","shape":0},
+    {"x":1.75,"y":1.55,"color":"coral","shape":1,"kind":"chip"},
+    {"x":1.95,"y":3.3,"color":"coral","shape":0,"big":true,"type":"finish"}
+  ],
+  "labels": [
+    {"x":0.6,"y":-0.14,"text":"Boulder: Leap","color":"coral"}
+  ],
+  "belays": [],
+  "bolts": [],
+  "anchors": []
+}

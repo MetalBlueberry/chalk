@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "name": "Pendulum",
+  "spawn": {"x":0.44},
+  "holds": [
+    {"x":0.25,"y":1.1,"color":"teal","shape":1,"start":1},
+    {"x":0.62,"y":1.27,"color":"teal","shape":2,"start":1},
+    {"x":0.15,"y":0.35,"color":"teal","shape":0,"kind":"chip"},
+    {"x":0.7,"y":0.5,"color":"teal","shape":1,"kind":"chip"},
+    {"x":0.78,"y":1.82,"color":"teal","shape":0},
+    {"x":0.72,"y":1.06,"color":"teal","shape":2,"kind":"chip"},
+    {"x":1.36,"y":2.22,"color":"teal","shape":1,"big":true},
+    {"x":2.58,"y":1.12,"color":"teal","shape":1,"kind":"chip"},
+    {"x":2.35,"y":2.3,"color":"teal","shape":2,"big":true},
+    {"x":2.9,"y":1.15,"color":"teal","shape":0,"kind":"chip"},
+    {"x":2.95,"y":2.75,"color":"teal","shape":1},
+    {"x":2.72,"y":1.68,"color":"teal","shape":2,"kind":"chip"},
+    {"x":2.75,"y":3.3,"color":"teal","shape":0,"big":true,"type":"finish"},
+    {"x":3.05,"y":1.85,"color":"teal","shape":1,"kind":"chip"}
+  ],
+  "labels": [
+    {"x":0.44,"y":-0.14,"text":"Boulder: Pendulum","color":"teal"}
+  ],
+  "belays": [],
+  "bolts": [],
+  "anchors": []
+}
