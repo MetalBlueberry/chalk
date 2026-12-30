@@ -24,7 +24,7 @@ Effort is the score: it only goes up and never ends the climb. A fall happens on
 
 ## Technique taught in the tips
 
-The **?** guide animates these (`SEQUENCES` in `guide.js`): step one foot up and push on it, keep the holding arm long (S1, S2); move your hips towards a foot before letting go (S3); don't pull up with your arms (S4); pose a limb in the air and move the body to reach further (S6, C6); clip into the auto belay (S7, F1-F5).
+The **?** guide animates these (`SEQUENCES` in `guide.js`): step one foot up and push on it, keep the holding arm long (S1, S2); move your hips towards a foot before letting go (S3); don't pull up with your arms (S4); pose a limb in the air and move the body to reach further (S6, C6); clip into the auto belay (S7, F1-F6).
 
 ## Body limits
 
@@ -49,10 +49,11 @@ The **?** guide animates these (`SEQUENCES` in `guide.js`): step one foot up and
 | # | Rule | Tuning |
 |---|---|---|
 | F1 | A hand on a finish block shows the time and effort so far. The climb goes on: the route is not done yet. | |
-| F2 | Each auto belay cord starts with its clip near the mat. A free hand takes it by passing over the clip; bringing it to the waist hooks you in, and you climb with it. A hand that grabs a hold, or drops to hanging, lets it go. | `cordReach`, `belayClipY` |
+| F2 | Each auto belay cord waits with its clip near the mat. A free hand takes it by resting on the clip for a moment; bringing it to the waist hooks you in, and you climb with it. Until you hook in, that hand keeps the cord and cannot grab a hold. To put it back, take it to where it waited and let go there. | `cordReach`, `cordDwell`, `belayClipY` |
 | F3 | The route is done, and time and effort stop, once you have touched the finish and are clipped in. | |
-| F4 | Hooked, nothing lets go by itself. When no hand holds and no foot is on the mat (you let go, or slip), the belay lowers you. Before the finish you land still hooked and carry on. Not hooked, you fall. | `lowerSpeed` |
+| F4 | Hooked, nothing lets go by itself. When no hand holds and no foot is on the mat (you let go, or slip), the belay lowers you. Before the finish you land still hooked and carry on. Not hooked, you fall, and the screen says YOU DIED. | `lowerSpeed` |
 | F5 | Auto belays are placed in the editor (**✎ → Belay**). A saved wall that never had any gets one above each finish. | |
+| F6 | Unhooking only works standing on the mat: bring a hand to the waist and it takes the cord, which you then put back (F2). The belay ties on above the chalk bag, and we see the climber from behind, so the cord is drawn behind the body. | `harnessRise` |
 
 ## Sweat and chalk
 
@@ -60,7 +61,7 @@ The **?** guide animates these (`SEQUENCES` in `guide.js`): step one foot up and
 |---|---|---|
 | H1 | A hand holding on in the red gets sweaty. Resting does not dry it. | `sweatRate`, `yellowMax` |
 | H2 | A sweaty hand tires faster, up to twice as fast, so it slips sooner. Grabbing is no harder. Feet don't sweat. | `sweatPenalty` |
-| H3 | Drag a free hand to the chalk bag at the back of the waist and keep it there for about a second to dry it. | `chalkTime`, `chalkSnapRadius` |
+| H3 | On the wall, drag a free hand to the chalk bag, low at the back of the waist, and keep it there for about a second to dry it. There is no chalking on the mat (H4). | `chalkTime`, `chalkSnapRadius`, `chalkDrop` |
 | H4 | Standing on the mat dries both hands. | |
 
 ## Holds

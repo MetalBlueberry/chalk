@@ -54,6 +54,8 @@
     sweatPenalty: 1,          // extra fatigue at full sweat: 1 = tires twice as fast
     chalkTime: 0.9,           // seconds a hand stays in the bag to get dry
     chalkSnapRadius: 0.16,    // how close a dragged hand has to get to the bag (m)
+    chalkDrop: 0.04,          // the chalk bag sits this far below the hips...
+    harnessRise: 0.13,        // ...and the belay clips on this far above them (m)
     sloperGrip: 1.45,         // a hand on a sloper works this much harder...
     sloperExtra: 0.08,        // ...plus this, so it never feels like a jug
     edgeHandCone: 45,         // degrees off the good direction an edge still feels like a jug (hands)
@@ -72,6 +74,7 @@
     footMaxAboveHip: 0.10,    // highest a foot can be lifted, relative to the hip (m)
     belayClipY: 0.9,          // the free end of an auto belay cord waits here, near the mat (m)
     cordReach: 0.14,          // how close a passing hand takes the clip at the end of the cord (m)
+    cordDwell: 0.2,           // the hand has to stay on the clip this long, so a passing swipe misses it (s)
     lowerSpeed: 0.7,          // how fast the belay lets you down (m/s)
     // A limb held in the air (see RULES.md C6): these are for one far out, scaled down nearer to hanging
     poiseTireRate: 0.1,       // fatigue/sec: it drops after about 10 s

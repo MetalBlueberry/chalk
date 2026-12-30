@@ -156,7 +156,9 @@
         originPy: 0,
         originHoldId: null,
         aimMoved: false,
-        hoveredBag: false, // the dragged hand is in the chalk bag
+        atWaist: null,     // 'chalk' or 'clip' while the dragged hand is there
+        clipLock: false,   // just clipped on or off: the hand has to leave the waist first
+        cordT: 0,          // how long the hand has been on a belay clip
         chalkT: 0,         // 0..1 progress of chalking up
         centerPop: 0,
       },
@@ -173,6 +175,7 @@
     hintBannerEl.classList.remove('hidden');
     showBanner('');
     endOverlayEl.classList.add('hidden');
+    endOverlayEl.classList.remove('died');
     updateHUD();
   }
 
@@ -183,6 +186,7 @@
     test.x = px;
     test.y = py;
     endOverlayEl.classList.add('hidden');
+    endOverlayEl.classList.remove('died');
     resetGame(px);
     hintBannerEl.classList.add('hidden');
     if (py < 1.0) return; // low enough to just stand on the mat
@@ -704,7 +708,7 @@
     }
 
     stepFeet(dt);
-    belayStep();
+    belayStep(dt);
     chalkUp(dt);
 
     // Compute IK pose
@@ -807,6 +811,7 @@
 
   function triggerFall(reason) {
     state.mode = 'fallen';
+    state.cord = null;
     showBanner('');
     state.fallX = state.pelvisX;
     state.pelvisVelY = 0;
@@ -821,9 +826,10 @@
 
     endBadgeEl.textContent = 'FALL';
     endBadgeEl.classList.add('fall');
-    endTitleEl.textContent = reason;
+    endOverlayEl.classList.add('died');
+    endTitleEl.textContent = 'YOU DIED';
     endStatsEl.textContent =
-      `Height: ${Math.max(0, state.maxHeight).toFixed(1)}m\n` +
+      `${reason}\nHeight: ${Math.max(0, state.maxHeight).toFixed(1)}m\n` +
       `Effort used: ${Math.round(state.effort)}\n` +
       `Time: ${state.elapsedTime.toFixed(1)}s · Slips: ${state.slipCount}`;
     endOverlayEl.classList.remove('hidden');
@@ -868,34 +874,53 @@
     return level.belays.findIndex((b) => dist(x, y, cordEnd(b).x, cordEnd(b).y) <= CONFIG.cordReach);
   }
 
-  // A free hand takes the cord by passing over its clip, and hooks on by passing it to the waist
-  function belayStep() {
-    if (state.hooked !== null || state.mode !== 'playing') return;
-    const inp = state.input;
-    const aiming = inp.mode === 'aiming' && inp.aimMoved ? inp.limbKey : null;
-    // A hand that drops to hanging lets the cord go
-    const carrier = state.cord && state.limbs[state.cord.key];
-    if (carrier && !carrier.poise && aiming !== state.cord.key) state.cord = null;
+  // Whether the hand carrying a cord is over the place the cord waits
+  function cordHome(limb) {
+    return state.cord !== null && cordAt(limb.x, limb.y) === state.cord.index;
+  }
 
-    if (!state.cord) {
-      if (!aiming || !LIMB_META[aiming].isArm) return;
-      const limb = state.limbs[aiming];
-      const index = cordAt(limb.x, limb.y);
-      if (index < 0) return;
-      state.cord = { key: aiming, index };
-      spawnFloater(limb.x, limb.y + 0.14, 'GOT THE CORD', '#0ea5e9');
-      triggerHaptic(18);
+  // A free hand takes the cord by passing over its clip, and hooks on by passing it to the waist.
+  // Until then the hand is full: it keeps the cord until it is put back where it waits.
+  // Standing on the mat, a hand brought to the waist takes the clip off again.
+  function belayStep(dt) {
+    if (state.mode !== 'playing') return;
+    const inp = state.input;
+    const aiming = inp.mode === 'aiming' && inp.aimMoved && LIMB_META[inp.limbKey].isArm ? inp.limbKey : null;
+
+    const spot = harness();
+    const fromWaist = (limb) => dist(limb.x, limb.y, spot.x, spot.y);
+    // Clipping on or off needs the hand to leave the waist before it can do the other
+    if (inp.clipLock && aiming && fromWaist(state.limbs[aiming]) > CONFIG.chalkSnapRadius + 0.05) inp.clipLock = false;
+
+    if (state.cord) {
+      if (inp.clipLock || fromWaist(state.limbs[state.cord.key]) > CONFIG.chalkSnapRadius) return;
+      state.hooked = state.cord.index;
+      state.cord = null;
+      inp.clipLock = true;
+      spawnFloater(spot.x, spot.y + 0.16, 'CLIPPED IN!', '#22c55e');
+      triggerHaptic(30);
+      if (state.top) completeRoute();
       return;
     }
 
-    const waist = chalkBag();
-    if (dist(carrier.x, carrier.y, waist.x, waist.y) > CONFIG.chalkSnapRadius) return;
-    state.hooked = state.cord.index;
-    state.cord = null;
-    spawnFloater(waist.x, waist.y + 0.16, 'CLIPPED IN!', '#22c55e');
-    triggerHaptic(30);
-    if (state.top) completeRoute();
-
+    if (!aiming) return;
+    const limb = state.limbs[aiming];
+    if (state.hooked !== null) {
+      if (!state.isOnFloor || inp.clipLock || fromWaist(limb) > CONFIG.chalkSnapRadius) return;
+      state.cord = { key: aiming, index: state.hooked };
+      state.hooked = null;
+      inp.clipLock = true;
+      showBanner('');
+      spawnFloater(spot.x, spot.y + 0.16, 'UNCLIPPED', '#0ea5e9');
+      triggerHaptic(30);
+      return;
+    }
+    const index = cordAt(limb.x, limb.y);
+    inp.cordT = index < 0 ? 0 : inp.cordT + dt;
+    if (inp.cordT < CONFIG.cordDwell) return;
+    state.cord = { key: aiming, index };
+    spawnFloater(limb.x, limb.y + 0.14, 'GOT THE CORD', '#0ea5e9');
+    triggerHaptic(18);
   }
 
   // No hand on and no foot on the mat: the belay catches you, or you fall
@@ -951,15 +976,14 @@
     endOverlayEl.classList.remove('hidden');
   }
 
-  // The devices and their cords. A cord in use runs to the hand or the waist, and is drawn over the climber.
-  function drawBelays(inUse) {
+  // The devices and their cords. A cord in use runs to the hand or the waist. It ties on at the front,
+  // and we see the climber from behind, so it is all drawn before the body.
+  function drawBelays() {
     ctx.save();
     ctx.lineCap = 'round';
     level.belays.forEach((b, i) => {
-      const used = !editing && (state.hooked === i || state.cord?.index === i);
-      if (used !== inUse) return;
       let end = cordEnd(b);
-      if (!editing && state.hooked === i) end = chalkBag();
+      if (!editing && state.hooked === i) end = harness();
       else if (!editing && state.cord?.index === i) end = state.limbs[state.cord.key];
       const x = worldToScreenX(b.x);
       const y = worldToScreenY(b.y);
@@ -1086,7 +1110,9 @@
     inp.startPx = pt.x;
     inp.startPy = pt.y;
     inp.hoveredHold = null;
-    inp.hoveredBag = false;
+    inp.atWaist = null;
+    inp.clipLock = false;
+    inp.cordT = 0;
     inp.chalkT = 0;
 
     if (hit.type === 'center') {
@@ -1157,15 +1183,24 @@
     spawnFloater(other.x, other.y + 0.14, `+${Math.round(cost)} EFFORT`, '#ef4444');
   }
 
-  // The chalk bag hangs at the back of the waist
-  function chalkBag() {
-    return { x: state.pelvisX, y: state.pelvisY };
+  // The chalk bag hangs low at the back of the waist; the belay clips on just above it
+  function waistSpot(up) {
+    return { x: state.pelvisX - Math.sin(state.tilt) * up, y: state.pelvisY + Math.cos(state.tilt) * up };
+  }
+  const chalkBag = () => waistSpot(-CONFIG.chalkDrop);
+  const harness = () => waistSpot(CONFIG.harnessRise);
+
+  // What a dragged hand can do at the waist: clip the cord on or off, or chalk up (not needed on the mat)
+  function waistTarget(key) {
+    if (!LIMB_META[key].isArm) return null;
+    if (state.cord?.key === key || (state.hooked !== null && state.isOnFloor)) return { kind: 'clip', ...harness() };
+    return state.isOnFloor ? null : { kind: 'chalk', ...chalkBag() };
   }
 
   // A hand kept in the bag for a moment comes out dry
   function chalkUp(dt) {
     const inp = state.input;
-    if (inp.mode !== 'aiming' || !inp.hoveredBag || state.cord?.key === inp.limbKey) return;
+    if (inp.mode !== 'aiming' || inp.atWaist !== 'chalk' || state.cord?.key === inp.limbKey || state.isOnFloor) return;
     const bag = chalkBag();
     inp.aimTargetX = bag.x; // the bag moves with the hips
     inp.aimTargetY = bag.y;
@@ -1305,20 +1340,20 @@
     ty = clamp(ty, 0, bounds.top);
 
     const hold = findNearestHold(tx, ty, CONFIG.holdSnapRadius, key);
-    // A hand can also go into the chalk bag, unless a hold is closer
-    const bag = chalkBag();
-    const toBag = dist(tx, ty, bag.x, bag.y);
-    inp.hoveredBag = meta.isArm && toBag <= CONFIG.chalkSnapRadius &&
-      (state.cord?.key === key || !hold || toBag < dist(tx, ty, hold.x, hold.y));
-    if (!inp.hoveredBag) inp.chalkT = 0;
+    // At the waist a hand can clip or chalk up, unless a hold is closer
+    const waist = waistTarget(key);
+    const toWaist = waist ? dist(tx, ty, waist.x, waist.y) : Infinity;
+    inp.atWaist = toWaist <= CONFIG.chalkSnapRadius &&
+      (state.cord?.key === key || !hold || toWaist < dist(tx, ty, hold.x, hold.y)) ? waist.kind : null;
+    if (inp.atWaist !== 'chalk') inp.chalkT = 0;
 
-    if (inp.hoveredBag) {
+    if (inp.atWaist) {
       inp.hoveredHold = null;
-      inp.aimTargetX = bag.x;
-      inp.aimTargetY = bag.y;
+      inp.aimTargetX = waist.x;
+      inp.aimTargetY = waist.y;
     // Ensure hold is actually within reach of the limb
     } else if (hold && hold.y <= maxY && dist(anchor.x, anchor.y, hold.x, hold.y) <= meta.fullReach * 1.08 &&
-      !takesLastHand(key, hold.id)) {
+      !takesLastHand(key, hold.id) && state.cord?.key !== key) {
       inp.hoveredHold = hold;
       // The hold you just left can be re-grabbed, but must not pull the limb back while you move
       const magnet = hold.id !== inp.originHoldId;
@@ -1357,15 +1392,25 @@
         limb.holdId = null;
         limb.onFloor = false;
         const anchor = state.body.anchors[inp.limbKey];
-        limb.poise = inp.hoveredBag ? null : { x: inp.aimTargetX - anchor.x, y: inp.aimTargetY - anchor.y };
+        limb.poise = inp.atWaist ? null : { x: inp.aimTargetX - anchor.x, y: inp.aimTargetY - anchor.y };
       }
+    }
+
+    // Letting go of the cord over the place it waits puts it back
+    if (inp.mode === 'aiming' && state.cord?.key === inp.limbKey && cordHome(state.limbs[inp.limbKey])) {
+      const limb = state.limbs[inp.limbKey];
+      state.cord = null;
+      spawnFloater(limb.x, limb.y + 0.14, 'CORD BACK', '#22c55e');
+      triggerHaptic(16);
     }
 
     inp.pointerId = null;
     inp.mode = 'idle';
     inp.limbKey = null;
     inp.hoveredHold = null;
-    inp.hoveredBag = false;
+    inp.atWaist = null;
+    inp.clipLock = false;
+    inp.cordT = 0;
     inp.chalkT = 0;
   }
 
@@ -1405,12 +1450,11 @@
     drawCrashMat();
     drawLabels();
     drawHolds();
-    drawBelays(false);
+    drawBelays();
     if (!editing) drawReachAndAimOverlay();
     if (editing) drawSpawn();
     ctx.globalAlpha = editing ? 0.6 : 1;
     if (!editing || (test && state.mode === 'playing')) drawClimber();
-    drawBelays(true);
     ctx.globalAlpha = 1;
     if (!editing) drawPullStrainArcs();
     if (!editing) drawSweatAndChalk();
@@ -1740,11 +1784,12 @@
     ctx.strokeStyle = '#0f172a';
     ctx.lineWidth = 1.8;
     ctx.beginPath();
-    ctx.roundRect(-hipW * 0.42, -torsoH * 0.12, hipW * 0.84, torsoH * 0.24, 5);
+    const bagY = CONFIG.chalkDrop * view.scale;
+    ctx.roundRect(-hipW * 0.42, bagY - torsoH * 0.12, hipW * 0.84, torsoH * 0.24, 5);
     ctx.fill();
     ctx.stroke();
     ctx.fillStyle = '#ef4444';
-    ctx.fillRect(-hipW * 0.42, -torsoH * 0.06, hipW * 0.84, 3);
+    ctx.fillRect(-hipW * 0.42, bagY - torsoH * 0.06, hipW * 0.84, 3);
     ctx.restore();
 
     // Subtle Center-of-Mass (CoM) marker when off floor
@@ -1903,22 +1948,23 @@
     }
 
     const inp = state.input;
-    if (inp.mode === 'aiming' && LIMB_META[inp.limbKey].isArm) {
-      const bag = chalkBag();
-      const x = worldToScreenX(bag.x);
-      const y = worldToScreenY(bag.y);
-      const r = 0.11 * view.scale;
-      ctx.strokeStyle = inp.hoveredBag ? 'rgba(15, 23, 42, 0.6)' : '#f8fafc';
+    const waist = inp.mode === 'aiming' ? waistTarget(inp.limbKey) : null;
+    if (waist) {
+      const x = worldToScreenX(waist.x);
+      const y = worldToScreenY(waist.y);
+      const r = 0.09 * view.scale;
+      const color = waist.kind === 'clip' ? '#facc15' : '#f8fafc';
+      ctx.strokeStyle = inp.atWaist ? 'rgba(15, 23, 42, 0.6)' : color;
       ctx.lineWidth = 2.5;
-      ctx.setLineDash(inp.hoveredBag ? [] : [4, 4]);
+      ctx.setLineDash(inp.atWaist ? [] : [4, 4]);
       ctx.beginPath();
       ctx.arc(x, y, r, 0, Math.PI * 2);
       ctx.stroke();
-      if (inp.hoveredBag) {
-        ctx.strokeStyle = '#f8fafc';
+      if (inp.atWaist) {
+        ctx.strokeStyle = color;
         ctx.lineWidth = 4;
         ctx.beginPath();
-        ctx.arc(x, y, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * inp.chalkT);
+        ctx.arc(x, y, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (waist.kind === 'clip' ? 1 : inp.chalkT));
         ctx.stroke();
       }
     }
@@ -1998,8 +2044,9 @@
       let status = 'FREE';
       if (isActive && inp.mode === 'arming') status = 'DRAG → +';
       else if (isActive && inp.mode === 'aiming') {
-        status = state.cord?.key === q.key ? 'TO WAIST'
-          : inp.hoveredBag ? (inp.chalkT >= 1 ? 'DRY!' : 'CHALKING…') : inp.hoveredHold ? 'RELEASE!' : 'AIMING';
+        status = state.cord?.key === q.key ? (cordHome(state.limbs[q.key]) ? 'PUT BACK' : 'HAS CORD')
+          : inp.atWaist === 'clip' ? (inp.clipLock ? 'HOOKED' : 'UNCLIP')
+          : inp.atWaist ? (inp.chalkT >= 1 ? 'DRY!' : 'CHALKING…') : inp.hoveredHold ? 'RELEASE!' : 'AIMING';
       } else if (limb.pullStrain > 0.25) status = 'STRAIN!';
       else if (limb.fatigue > 0.72 && limb.holdId) status = 'SLIP RISK';
       else if (limb.holdId && state.offAngle?.[q.key] > 0.2) status = 'BAD ANGLE';

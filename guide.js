@@ -52,6 +52,29 @@
       ctx.stroke();
     }
 
+    // The belay cord ties on at the front, so it goes behind the body
+    if (view?.belay) {
+      const [bx, by] = view.belay;
+      const end = marks.cord === 'waist' ? [ev.body.pelvisX, ev.body.pelvisY + P.CONFIG.harnessRise]
+        : marks.cord === 'rest' ? [bx, P.CONFIG.belayClipY]
+          : [ev.ik[marks.cord].endX, ev.ik[marks.cord].endY];
+      ctx.save();
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = '#f97316';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(toX(bx), toY(by));
+      ctx.lineTo(toX(end[0]), toY(end[1]));
+      ctx.stroke();
+      ctx.fillStyle = '#dc2626';
+      ctx.fillRect(toX(bx) - 8, toY(by) - 10, 16, 12);
+      ctx.restore();
+      ctx.beginPath();
+      ctx.arc(toX(end[0]), toY(end[1]), 4, 0, Math.PI * 2);
+      ctx.strokeStyle = '#0f172a';
+      ctx.stroke();
+    }
+
     // Draw legs behind torso
     for (const k of ['LF', 'RF']) drawLimb(ctx, ev, k, toX, toY, scale);
 
@@ -102,24 +125,6 @@
     if (marks.posed) ring(ev.ik[marks.posed].endX, ev.ik[marks.posed].endY, 11, '#0f172a', [3, 3]);
     if (marks.ready) ring(marks.ready[0], marks.ready[1], 14, '#0284c7', []);
 
-    if (view?.belay) {
-      const [bx, by] = view.belay;
-      const end = marks.cord === 'waist' ? [b.pelvisX, b.pelvisY]
-        : marks.cord === 'rest' ? [bx, P.CONFIG.belayClipY]
-          : [ev.ik[marks.cord].endX, ev.ik[marks.cord].endY];
-      ctx.save();
-      ctx.lineCap = 'round';
-      ctx.strokeStyle = '#f97316';
-      ctx.lineWidth = 2.5;
-      ctx.beginPath();
-      ctx.moveTo(toX(bx), toY(by));
-      ctx.lineTo(toX(end[0]), toY(end[1]));
-      ctx.stroke();
-      ctx.fillStyle = '#dc2626';
-      ctx.fillRect(toX(bx) - 8, toY(by) - 10, 16, 12);
-      ctx.restore();
-      ring(end[0], end[1], 4, '#0f172a', []);
-    }
 
     // Balance cue: where the hips hang compared with the span of the feet on holds
     const feet = ['LF', 'RF'].filter((k) => pose.limbs[k].anchored).map((k) => pose.limbs[k]);
@@ -224,15 +229,20 @@
         step('3. Let go of the body: grabbed!', 0.3, 2.2, [1.30, 1.36], [0.80, 2.02], [1.56, 2.38], [1.15, 0.60], [1.45, 0.60]),
       ])] },
     { id: 'S7', title: 'Auto belay: hook in, then climb',
-      note: 'The cord waits near the mat. Pass a free hand over its clip, then bring it to your waist. ' +
+      note: 'The cord waits near the mat. Rest a free hand on its clip for a moment, then bring it to your waist. ' +
         'Hooked, nothing lets go by itself: take your hands off (or slip) and the belay lowers you. ' +
+        'That hand is full until you hook in or put the cord back. To unhook, stand on the mat, bring a hand to your waist, ' +
+        'then take the cord back to where it waited and let go. ' +
         'The route is done when you have touched the finish and are hooked in.',
       panes: [pane('', 0, [
         mark(step('The cord waits at the bottom', 0, 1.4, [1.30, 0.80], [0, 0.96, 0.75], [0, 1.64, 0.75], [1.15, 0], [1.45, 0]), { cord: 'rest' }),
-        mark(step('Pass a free hand over the clip to take it', 1.0, 0.8, [1.30, 0.80], [0, 0.96, 0.75], [0, 1.75, 0.90], [1.15, 0], [1.45, 0]), { cord: 'RH' }),
-        mark(step('Bring it to your waist to hook in', 1.2, 1.0, [1.30, 0.80], [0, 0.96, 0.75], [0, 1.30, 0.80], [1.15, 0], [1.45, 0]), { cord: 'waist' }),
+        mark(step('Rest a free hand on the clip to take it', 1.0, 0.8, [1.30, 0.80], [0, 0.96, 0.75], [0, 1.75, 0.90], [1.15, 0], [1.45, 0]), { cord: 'RH' }),
+        mark(step('Bring it to your waist to hook in', 1.2, 1.0, [1.30, 0.80], [0, 0.96, 0.75], [0, 1.30, 0.93], [1.15, 0], [1.45, 0]), { cord: 'waist' }),
         mark(step('Climb: the cord comes with you', 1.8, 0.6, [1.30, 1.20], [1.10, 2.15], [1.50, 2.15], [1.15, 0.50], [1.45, 0.50]), { cord: 'waist' }),
         mark(step('Let go or slip: you are lowered slowly', 2.6, 1.6, [1.55, 0.80], [0, 1.20, 0.80], [0, 1.90, 0.80], [0, 1.45, 0.12], [0, 1.65, 0.12]), { cord: 'waist' }),
+        mark(step('On the mat, hand to your waist: unhooked', 1.4, 1.0, [1.30, 0.80], [0, 0.96, 0.75], [0, 1.30, 0.93], [1.15, 0], [1.45, 0]), { cord: 'RH' }),
+        mark(step('Take it back to its place and let go', 1.0, 0.4, [1.30, 0.80], [0, 0.96, 0.75], [0, 1.75, 0.90], [1.15, 0], [1.45, 0]), { cord: 'RH' }),
+        mark(step('Unhooked, the cord waits for next time', 0.8, 1.6, [1.30, 0.80], [0, 0.96, 0.75], [0, 1.64, 0.75], [1.15, 0], [1.45, 0]), { cord: 'rest' }),
       ], [1.75, 2.25])] },
     { id: 'S2', title: 'How to climb up', panes: [pane('', 0.30, [
       step('Hang low on long arms', 0, 1.4, [1.486, 0.969], [0.824, 1.766], [1.78, 2.00], [1.00, 0.36], [1.50, 0.48]),
