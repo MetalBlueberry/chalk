@@ -75,7 +75,7 @@ Turned on with the rope button in the top bar (or in the editor); it replaces th
 | RP5 | Each hand takes a quickdraw from its own side of the waist by holding there. Come back to hang it up again. | `drawTakeTime`, `drawReturnTime` |
 | RP6 | A hand with a quickdraw or the rope cannot grab holds. | |
 | RP7 | A quickdraw hangs on a free bolt the moment a hand brings it there, by dragging the hand or the body. | `boltSnapRadius` |
-| RP8 | Tied, with a quickdraw or anchor nearby, a free hand takes the rope at the waist. Holding it there clips it; lifting the finger lets go. | `clipTime` |
+| RP8 | Tied, with a quickdraw or anchor nearby, a free hand takes the rope at the waist. Holding it there clips it; lifting the finger lets go. With no slack (after **TAKE!** or a catch) there is no rope to pull up. | `clipTime` |
 | RP9 | With no hand on and no foot on the floor, the highest clip catches you. You drop at least a little, plus twice your height above the clip. With nothing clipped, or too much rope out, you hit the floor (D1). | `catchSlack` |
 | RP10 | A badly tied knot gives way as soon as it takes your weight; the fall follows D1. | |
 | RP11 | Sitting on the rope you rest fully: no effort, no slips. With nothing held you cannot pull yourself up: your weight stays at the end of the rope and you can only swing. Two holds, one of them a hand, take you back on the wall. With no hand on, your feet stay on their holds only while the rope is tight; with any slack you drop onto it. | |

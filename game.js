@@ -1175,6 +1175,11 @@
       onRope = dist(limb.x, limb.y, end.x, end.y) <= CONFIG.ropeReach;
     }
     inp.cordT = onRope ? inp.cordT + dt : 0;
+    // The belayer is holding the rope tight: there is none to pull up until you shout SLACK!
+    if (state.rope.tied && ropeLocked()) {
+      if (onRope && inp.cordT === dt) spawnFloater(limb.x, limb.y + 0.14, 'NO SLACK', '#f97316');
+      return;
+    }
     if (inp.cordT >= CONFIG.cordDwell) {
       state.rope.carry = key;
       inp.cordT = 0;
@@ -1374,7 +1379,7 @@
       const h = harness();
       if (clip >= 0 && clipPoint(clip).y > h.y) {
         const c = clipPoint(clip);
-        Object.assign(rope, { clip, length: dist(c.x, c.y, h.x, h.y) + 0.02, taking: true });
+        Object.assign(rope, { clip, length: dist(c.x, c.y, h.x, h.y) + 0.02, taking: true, carry: null });
         state.pelvisVelY = 0;
       } else if (!sandbox()) {
         // Nothing above your waist: the belayer cannot hold you, and you come off
