@@ -1,4 +1,4 @@
-/* Chalk — faint sounds that confirm your input: a clip, the lowering clicks and your own effort
+/* Chalk — faint sounds that confirm your input: a clip, lowering clicks, a heartbeat and your own effort
  *
  * Audio is lazy and fail-silent: if the files or the AudioContext are
  * unavailable, every call is a no-op and the game keeps working with
@@ -12,9 +12,11 @@
   const CLIP_VOLUME = 0.15;
   const LOWERING_VOLUME = 0.08;
   const EFFORT_VOLUME = 0.2;
+  const HEART_VOLUME = 0.15;
 
   const CLIP_FILES = ['sounds/clip-1.mp3', 'sounds/clip-2.mp3', 'sounds/clip-3.mp3'];
   const LOWERING_FILE = 'sounds/belay-clicks.mp3'; // 1.8s, 16 clicks/s, loops cleanly
+  const HEART_FILE = 'sounds/heart-beat.mp3'; // one lub-dub; the game sets the rate
   // The player's own recorded voice, trimmed from his voice notes:
   // 3 takes per effort level, so it never sounds exactly the same twice
   const EFFORT_FILES = {
@@ -29,6 +31,8 @@
   let lastEffort = { 1: -1, 2: -1, 3: -1 }; // last variant played, per level
   let loweringSrc = null; // looping source while lowering
   let loweringWanted = false; // true between playLowering() and stopLowering()
+  let heartBpm = 0; // 0 = silent
+  let heartTimer = null; // the next beat
   // Voice and effects are switched off separately, and the choice is remembered
   const STORE = 'chalk.sound';
   const on = { voice: true, effects: true };
@@ -152,6 +156,27 @@
     else if (ctx) resume();
   });
 
+  // Heartbeat: one lub-dub replayed at the rate the game asks for. 0 stops it.
+  function beat() {
+    heartTimer = setTimeout(beat, 60000 / heartBpm);
+    try {
+      if (document.hidden || !on.effects || !resume()) return;
+      load(HEART_FILE).then((buffer) => {
+        if (buffer && heartBpm && on.effects) source(buffer, HEART_VOLUME).start();
+      }).catch(() => {});
+    } catch (_) {
+      // No sound must ever break the game.
+    }
+  }
+
+  function setHeartRate(bpm) {
+    if (bpm === heartBpm) return;
+    const beating = heartBpm > 0;
+    heartBpm = bpm;
+    if (!bpm) clearTimeout(heartTimer);
+    else if (!beating) beat(); // a new rate while beating applies from the next beat
+  }
+
   // The speaker button in the top bar
   const button = document.getElementById('soundBtn');
   const menu = document.getElementById('soundMenu');
@@ -183,5 +208,5 @@
     });
   }
 
-  window.ChalkAudio = { playClip, playEffort, playLowering, stopLowering };
+  window.ChalkAudio = { playClip, playEffort, playLowering, stopLowering, setHeartRate };
 })();
