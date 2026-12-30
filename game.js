@@ -971,6 +971,7 @@
       inp.clipLock = true;
       spawnFloater(spot.x, spot.y + 0.16, 'CLIPPED IN!', '#22c55e');
       triggerHaptic(30);
+      window.ChalkAudio?.playClip();
       if (state.top) completeRoute();
       return;
     }
@@ -3182,6 +3183,7 @@
     setReal(on) { if (test) test.real = on; },
     get testing() { return test !== null; },
     setEditing(on) {
+      window.ChalkAudio?.stopLowering();
       selected = -1;
       endOverlayEl.classList.add('hidden');
       hintBannerEl.classList.add('hidden');
