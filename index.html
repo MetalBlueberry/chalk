@@ -25,7 +25,6 @@
 
         <div class="hud-right">
           <div class="height-pill" id="heightPill">0.0m</div>
-          <button type="button" class="icon-btn" id="ropeBtn" aria-label="Rope climbing" aria-pressed="false" title="Rope climbing"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M7 3c8 4-8 10 0 13s12-3 6-4-4 6 2 9"/></svg></button>
           <button type="button" class="icon-btn" id="editBtn" aria-label="Edit the wall" title="Edit the wall">✎</button>
           <button type="button" class="icon-btn" id="guideBtn" aria-label="Position guide" title="Position guide">?</button>
           <button type="button" class="icon-btn" id="soundBtn" aria-label="Sound" aria-expanded="false" title="Sound"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16.5 9a4 4 0 0 1 0 6M19 6.5a7.5 7.5 0 0 1 0 11"/></svg></button>
@@ -48,6 +47,9 @@
         <button type="button" id="mapNextBtn" aria-label="Next map">›</button>
         <button type="button" id="howBtn" title="Ask your partner">Show me how</button>
       </div>
+
+      <!-- How you are protected, next to the map you are on -->
+      <button type="button" class="rope-switch" id="ropeBtn" aria-label="Rope climbing" aria-pressed="false" title="Belay or rope"><span>Belay</span><span>Rope</span></button>
 
       <!-- Keep the climb you just topped -->
       <div class="save-prompt hidden" id="savePrompt" role="status">

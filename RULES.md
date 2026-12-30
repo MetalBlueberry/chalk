@@ -71,15 +71,15 @@ Turned on with the rope button in the top bar (or in the editor); it replaces th
 | # | Rule | Setting |
 |---|---|---|
 | RP1 | The belayer keeps up with you along the mat, three quarters of the way across the screen (one quarter at the right edge of the wall). | `belayerSpeed` |
-| RP2 | A free hand takes the rope end from the belayer and keeps it; taking it back and letting go there returns it. Bringing it to your waist asks you to draw a figure 8 in one stroke. | `ropeReach` |
+| RP2 | A free hand takes the rope end from the belayer's hand and keeps it (until you tie in they stand by you, holding it out; they walk in from off screen, and walk off when you put the rope away); taking it back and letting go there returns it. Bringing it to your waist asks you to draw a figure 8 in one stroke. | `ropeReach` |
 | RP3 | A bad 8 gives no warning from the game: it looks tied, but will not hold. Untie (RP4) to draw it again. Your partner comments on every knot in the same speech bubble, approving or doubting it, and shouts about a bad one once you climb on it. | |
 | RP4 | Untying only works standing on the mat: hold a free hand at your waist. | |
 | RP5 | Each hand takes a quickdraw from its own side of the waist by holding there. Come back to hang it up again. | `drawTakeTime`, `drawReturnTime` |
 | RP6 | A hand with a quickdraw or the rope cannot grab holds. | |
 | RP7 | A quickdraw hangs on a free bolt the moment a hand brings it there, by dragging the hand or the body. | `boltSnapRadius` |
-| RP8 | Tied, with a quickdraw or anchor nearby, a free hand takes the rope at the waist. Holding it there clips it; lifting the finger lets go. With no slack (after **TAKE!** or a catch) there is no rope to pull up. | `clipTime` |
+| RP8 | Tied, with a quickdraw or anchor nearby, a free hand takes the rope at the waist. Holding it there clips it. Lift the finger and the arm stays posed with the rope, and clips when your body brings it there. Let go at the waist, or tap **STOP POSE**, to drop it; an arm too tired to hold the pose drops it too. With no slack (after **TAKE!** or a catch) there is no rope to pull up. | `clipTime` |
 | RP9 | With no hand on and no foot on the floor or on a hold (see E12), the highest clip catches you. You drop at least a little, plus twice your height above the clip. With nothing clipped, or too much rope out, you hit the floor (D1). | `catchSlack` |
-| RP10 | A badly tied knot gives way as soon as it takes your weight; the fall follows D1. | |
+| RP10 | A badly tied knot gives way as soon as it takes your weight; the fall follows D1. The rope runs out of every quickdraw and you start again from the mat; the quickdraws stay up, to clean as usual. | |
 | RP11 | Sitting on the rope you rest fully: no effort, no slips. With nothing held you cannot pull yourself up: your weight stays at the end of the rope and you can only swing. | |
 | RP12 | Climbing normally the rope does nothing, and the only shout is **TAKE!**. It holds you if a clip is above your waist, and drops you if not. | |
 | RP12a | Held (after **TAKE!** or a catch), the rope stands in for your hands: feet stay on, and with nothing you hang. The belayer takes in what you gain and gives none back, so there is no rope to clip with. Only **SLACK!** takes you back to normal. | |

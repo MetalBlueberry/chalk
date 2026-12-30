@@ -130,7 +130,7 @@
       placed: [],         // bolts that have a quickdraw
       clipped: [],        // quickdraws the rope runs through
       knot: null,         // drawing the figure 8: { points, pointerId }
-      belayer: { x: spawnX + 0.9, walk: 0 },
+      belayer: { x: spawnX + 0.9, walk: 0, arriving: true }, // they walk in from off screen
 
       // Climber core (relaxed upright athletic stance on mat with zero strain)
       pelvisX: spawnX,
@@ -282,7 +282,12 @@
   function restart() {
     if (show) return;
     if (test) placeClimber(test.x, test.y);
-    else if (state.mode === 'fallen') resetGame(state.fallX); // back on the mat right below the fall
+    else if (state.mode === 'fallen') {
+      // Back on the mat right below the fall; after a broken knot your quickdraws are still up
+      const left = state.knotGone ? state.placed : [];
+      resetGame(state.fallX);
+      state.placed = left;
+    }
     else if (state.mode === 'down') resetGame(state.pelvisX); // stay where the belay put you
     else resetGame(window.ChalkMaps.startNear(state.pelvisX)); // the start of the map you are on
   }
@@ -514,6 +519,7 @@
 
     ageEffects(dt); // particles & floating labels, regardless of mode
     nagAboutKnot(dt);
+    if (!level.rope) walkAway(dt);
     if (state.input.centerPop > 0) {
       state.input.centerPop = Math.max(0, state.input.centerPop - dt * 3.8);
     }
@@ -844,6 +850,7 @@
         limb.fatigue = Math.min(1, limb.fatigue + CONFIG.poiseTireRate * strain * dt);
         if (limb.fatigue >= 1 && !sandbox()) {
           limb.poise = null;
+          if (state.rope.carry === k) state.rope.carry = null; // a spent arm lets the rope go
           spawnFloater(limb.x, limb.y + 0.14, 'TIRED', '#f97316');
           triggerHaptic(20);
         }
@@ -1150,10 +1157,10 @@
     };
   }
 
-  // The rope end your belayer holds out: always within reach, on their side of you
+  // The rope end, in your belayer's outstretched hand
   function ropeEnd() {
     const side = state.belayer.x >= state.pelvisX ? 1 : -1;
-    return { x: state.pelvisX + side * 0.4, y: state.pelvisY + 0.38 };
+    return { x: state.belayer.x - side * 0.45, y: 1.25 };
   }
 
   // The closest bolt without a quickdraw that (x, y) is on, or -1
@@ -1177,16 +1184,58 @@
     triggerHaptic(20);
   }
 
-  // The belayer keeps you company three quarters of the way across the screen,
-  // or one quarter when the wall ends on that side
+  // While you still have to tie in, your belayer stands by you, holding the rope out. After that
+  // they keep you company three quarters of the way across the screen, or one quarter when the
+  // wall ends on that side. Too far to see, they turn up just off screen and walk in.
   function walkBelayer(dt) {
     const bel = state.belayer;
-    const off = (view.width / view.scale) * 0.25;
-    const right = state.pelvisX + off;
-    const target = clamp(right <= bounds.right - 0.3 ? right : state.pelvisX - off, bounds.left + 0.3, bounds.right - 0.3);
-    const step = clamp(target - bel.x, -CONFIG.belayerSpeed * dt, CONFIG.belayerSpeed * dt);
+    const visibleW = view.width / view.scale;
+    const off = state.rope.tied ? visibleW * 0.25 : 1.02;
+    const spot = (distance) => {
+      const right = state.pelvisX + distance;
+      return clamp(right <= bounds.right - 0.3 ? right : state.pelvisX - distance, bounds.left + 0.3, bounds.right - 0.3);
+    };
+    if (!bel.here) bel.arriving = true; // they had left: they come back in from off screen
+    bel.here = true;
+    if (bel.arriving || Math.abs(bel.x - state.pelvisX) > visibleW) {
+      bel.x = spot(visibleW * 0.5 + 0.3);
+      bel.arriving = false;
+    }
+    const step = clamp(spot(off) - bel.x, -CONFIG.belayerSpeed * dt, CONFIG.belayerSpeed * dt);
     bel.x += step;
     if (Math.abs(step) > 0.001) bel.walk += dt * 9;
+  }
+
+  // The rope in a hand goes into a quickdraw or anchor held near it long enough, whether you
+  // bring the hand there or move your body under a posed arm
+  function clipStep(dt) {
+    const inp = state.input;
+    const key = state.rope.tied ? state.rope.carry : null;
+    const limb = key && state.limbs[key];
+    const on = limb ? clippable().find((i) => dist(limb.x, limb.y, clipPoint(i).x, clipPoint(i).y) <= CONFIG.clipReach) : undefined;
+    inp.clipT = on === undefined ? 0 : inp.clipT + dt / CONFIG.clipTime;
+    if (inp.clipT < 1) return;
+    const c = clipPoint(on);
+    state.clipped.push(on);
+    if (on >= ANCHOR) finishRope();
+    else state.boltLock[key] = on; // resting on it must not take it straight back off
+    state.rope.carry = null;
+    inp.clipT = 0;
+    spawnFloater(c.x, c.y + 0.16, 'CLIPPED!', '#22c55e');
+    window.ChalkAudio?.playClip();
+    triggerHaptic(30);
+  }
+
+  // Rope put away: your partner walks off the screen
+  function walkAway(dt) {
+    const bel = state.belayer;
+    if (!bel.here) return;
+    const side = bel.x >= state.pelvisX ? 1 : -1;
+    const out = state.pelvisX + side * ((view.width / view.scale) * 0.5 + 0.4);
+    bel.x += clamp(out - bel.x, -CONFIG.belayerSpeed * dt, CONFIG.belayerSpeed * dt);
+    bel.walk += dt * 9;
+    const sx = worldToScreenX(bel.x);
+    if (Math.abs(out - bel.x) < 0.01 || sx < -0.3 * view.scale || sx > view.width + 0.3 * view.scale) bel.here = false;
   }
 
   function ropeStep(dt) {
@@ -1194,6 +1243,7 @@
     const inp = state.input;
     walkBelayer(dt);
     hangDraws();
+    clipStep(dt);
     const key = inp.mode === 'aiming' && inp.aimMoved && LIMB_META[inp.limbKey].isArm ? inp.limbKey : null;
     if (!key) return;
     const limb = state.limbs[key];
@@ -1244,20 +1294,7 @@
         if (inp.atWaist === 'tie' && dist(limb.x, limb.y, harness().x, harness().y) <= CONFIG.chalkSnapRadius) openKnot();
         return;
       }
-      const on = clippable().find((i) => dist(limb.x, limb.y, clipPoint(i).x, clipPoint(i).y) <= CONFIG.clipReach);
-      inp.clipT = on === undefined ? 0 : inp.clipT + dt / CONFIG.clipTime;
-      if (inp.clipT >= 1) {
-        const c = clipPoint(on);
-        state.clipped.push(on);
-        if (on >= ANCHOR) finishRope();
-        else state.boltLock[key] = on; // resting on it must not take it straight back off
-        state.rope.carry = null;
-        inp.clipT = 0;
-        spawnFloater(c.x, c.y + 0.16, 'CLIPPED!', '#22c55e');
-        window.ChalkAudio?.playClip();
-        triggerHaptic(30);
-      }
-      return;
+      return; // tied: clipStep takes it from here
     }
     cleanStep(dt, key);
     if (state.rope.carry || state.draws[key]) return;
@@ -1316,12 +1353,21 @@
     }
   }
 
+  // The knot gave way: the rope runs out of everything and is back in your belayer's hand.
+  // The quickdraws stay on the wall.
+  function dropRope() {
+    state.rope = freshRope();
+    state.clipped = [];
+    state.say = null;
+    state.knotGone = true;
+  }
+
   // A tied climber comes off: the highest clipped quickdraw catches you, if the knot and the height allow
   function catchFall() {
     const clip = topClip();
     if (clip < 0 || !state.rope.secure) {
       const reason = clip < 0 ? 'No quickdraw clipped!' : 'Your knot came undone!';
-      if (!state.rope.secure) state.rope.tied = false;
+      if (!state.rope.secure) dropRope();
       triggerFall(reason);
       return true;
     }
@@ -1394,8 +1440,7 @@
       rope.length = Math.min(rope.length, dist(c.x, c.y, state.pelvisX, state.pelvisY + CONFIG.harnessRise) + 0.02);
     } else if (!rope.secure) {
       // A bad knot gives way as soon as it takes your weight
-      rope.tied = false;
-      unlockRope();
+      dropRope();
       triggerFall('Your knot came undone!');
     }
   }
@@ -1595,6 +1640,7 @@
     state.knot = null;
     if (secure) partnerSays(KNOT_PRAISE, false); // same bubble either way: you have to read it
     state.rope = { ...freshRope(), tied: true, secure };
+    state.knotGone = false;
     const spot = harness();
     // A bad knot looks just like a good one from here on
     spawnFloater(spot.x, spot.y + 0.16, 'TIED IN', '#22c55e');
@@ -1796,7 +1842,7 @@
   }
 
   // Watching a climb with no rope to hold: you, on the mat, looking up
-  function drawWatcher() {
+  function drawWatcher(shirt = '#0ea5e9', hair = '#1e293b') {
     const x = state.belayer.x;
     const step = Math.sin(state.belayer.walk) * 0.05;
     const look = x >= state.pelvisX ? -0.03 : 0.03;
@@ -1818,9 +1864,9 @@
     line([[x, 0.82], [x + 0.1 - step, 0.02]], '#334155', 0.09 * u);
     // Arms hanging relaxed from the shoulders, swinging a little when walking
     for (const side of [-1, 1]) line([[x + side * 0.09, 1.25], [x + side * 0.15, 1.04], [x + side * (0.15 + step * side * 0.6), 0.82]], '#f1c29b', 0.055 * u);
-    line([[x, 0.82], [x, 1.28]], '#0ea5e9', 0.19 * u);
+    line([[x, 0.82], [x, 1.28]], shirt, 0.19 * u);
     circle(...at(x + look, 1.48), 0.1 * u, '#f1c29b');
-    circle(...at(x + look, 1.53), 0.08 * u, '#1e293b');
+    circle(...at(x + look, 1.53), 0.08 * u, hair);
     ctx.restore();
   }
 
@@ -2325,6 +2371,7 @@
     const tapped = inp.mode === 'arming' && Math.hypot(inp.px - inp.startPx, inp.py - inp.startPy) < 10;
     if (tapped && e.type === 'pointerup' && state.limbs[inp.limbKey].poise) {
       state.limbs[inp.limbKey].poise = null;
+      if (state.rope.tied && state.rope.carry === inp.limbKey) state.rope.carry = null; // and the rope
       triggerHaptic(10);
     }
 
@@ -2337,14 +2384,20 @@
       const meta = LIMB_META[inp.limbKey];
 
       if (state.rope.carry === inp.limbKey) {
-        // The hand keeps the rope until it ties in, or takes it back to the belayer and lets go
+        // The hand keeps the rope and its pose. Let go at your waist, or back at your belayer
+        // before tying in, and the rope leaves the hand
         const end = ropeEnd();
-        limb.poise = null;
-        if (state.rope.tied) {
-          state.rope.carry = null; // taken by mistake: just let go
-        } else if (inp.hadRope && dist(limb.x, limb.y, end.x, end.y) <= CONFIG.ropeReach) {
+        const waist = harness();
+        const given = state.rope.tied
+          ? dist(limb.x, limb.y, waist.x, waist.y) <= CONFIG.chalkSnapRadius
+          : inp.hadRope && dist(limb.x, limb.y, end.x, end.y) <= CONFIG.ropeReach;
+        limb.holdId = null;
+        limb.onFloor = false;
+        const anchor = state.body.anchors[inp.limbKey];
+        limb.poise = given ? null : { x: inp.aimTargetX - anchor.x, y: inp.aimTargetY - anchor.y };
+        if (given) {
           state.rope.carry = null;
-          spawnFloater(limb.x, limb.y + 0.14, 'ROPE BACK', '#38bdf8');
+          if (!state.rope.tied) spawnFloater(limb.x, limb.y + 0.14, 'ROPE BACK', '#38bdf8');
         }
       } else if (inp.hoveredHold) {
         grabHold(inp.limbKey, inp.hoveredHold);
@@ -2382,7 +2435,6 @@
     inp.drawT = 0;
     inp.drawLock = false;
     inp.hoveredBolt = -1;
-    inp.clipT = 0;
     inp.cleanT = 0;
   }
 
@@ -2431,6 +2483,7 @@
     } else {
       drawBelays();
       if (show) drawWatcher();
+      else if (!editing && state.belayer.here) drawWatcher('#a855f7', '#facc15'); // your partner, leaving
     }
     if (!editing) drawReachAndAimOverlay();
     if (editing) {
@@ -3024,6 +3077,12 @@
         ctx.stroke();
       }
     };
+    // Clipping: a ring fills around the quickdraw or anchor while the rope goes in
+    if (state.rope.carry && inp.clipT > 0) {
+      const limb = state.limbs[state.rope.carry];
+      const on = clippable().map(clipPoint).find((c) => dist(limb.x, limb.y, c.x, c.y) <= CONFIG.clipReach);
+      if (on) ring(on, 0.14, '#22c55e', true, Math.min(1, inp.clipT));
+    }
     if (inp.mode === 'aiming') {
       const colors = { clip: '#facc15', rope: '#38bdf8', tie: '#38bdf8', untie: '#38bdf8', draw: '#c4b5fd', chalk: '#f8fafc' };
       for (const t of waistTargets(inp.limbKey)) {
@@ -3035,12 +3094,6 @@
         const on = state.placed.find((i) => dist(state.limbs[inp.limbKey].x, state.limbs[inp.limbKey].y,
           drawMiddle(i).x, drawMiddle(i).y) <= CONFIG.boltSnapRadius);
         if (on !== undefined) ring(drawMiddle(on), 0.14, '#fb923c', true, inp.cleanT);
-      }
-      // Clipping: a ring fills around the quickdraw or anchor while the rope goes in
-      if (state.rope.carry === inp.limbKey && inp.clipT > 0) {
-        const limb = state.limbs[inp.limbKey];
-        const on = clippable().map(clipPoint).find((c) => dist(limb.x, limb.y, c.x, c.y) <= CONFIG.clipReach);
-        if (on) ring(on, 0.14, '#22c55e', true, Math.min(1, inp.clipT));
       }
       // Free bolts light up for a hand with a quickdraw
       if (state.draws[inp.limbKey]) {
@@ -3082,6 +3135,57 @@
   // ---------------------------------------------------------------------------
   // Bottom '+' Control Pad
   // ---------------------------------------------------------------------------
+  // Your climber in miniature, drawn as on the wall, with one limb picked out in its effort colour
+  function drawLimbIcon(key, x, y, size, color) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(size, size);
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    const shape = (fill, path) => {
+      ctx.fillStyle = fill;
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      path();
+      ctx.fill();
+      ctx.stroke();
+    };
+    const limb = (k) => {
+      const side = k[0] === 'L' ? -1 : 1;
+      const arm = k[1] === 'H';
+      const mine = k === key;
+      const points = arm ? [[7, -8], [17, -9], [16, -21]] : [[4, 6], [14, 11], [11, 24]];
+      const width = arm ? 4.6 : 6;
+      for (const [style, w] of [['#0f172a', width + 3], [mine ? color : '#64748b', width]]) {
+        ctx.strokeStyle = style;
+        ctx.lineWidth = w;
+        ctx.beginPath();
+        points.forEach(([px, py], i) => ctx[i ? 'lineTo' : 'moveTo'](px * side, py));
+        ctx.stroke();
+      }
+      const [ex, ey] = points[2];
+      const r = mine ? 5.2 : 3.8;
+      if (arm) shape(mine ? '#f8fafc' : '#94a3b8', () => ctx.arc(ex * side, ey, r, 0, Math.PI * 2));
+      else shape(mine ? '#1e293b' : '#475569', () => ctx.ellipse(ex * side, ey + 1, r * 1.2, r * 0.8, 0, 0, Math.PI * 2));
+    };
+    limb('LF');
+    limb('RF');
+    shape('#334155', () => {
+      ctx.moveTo(-6, 8);
+      ctx.lineTo(6, 8);
+      ctx.lineTo(9, -11);
+      ctx.lineTo(-9, -11);
+      ctx.closePath();
+    });
+    shape('#0ea5e9', () => ctx.roundRect(-6.5, -9, 13, 11, 2));
+    limb('LH');
+    limb('RH');
+    shape('#f1c29b', () => ctx.arc(0, -17, 6.5, 0, Math.PI * 2));
+    shape('#1e293b', () => ctx.arc(0, -17.6, 6, Math.PI * 0.95, Math.PI * 2.05));
+    ctx.restore();
+  }
+
   function drawControlPad() {
     ctx.save();
     const { width, padTop, padHeight, centerX, centerY, centerRadius } = view;
@@ -3094,7 +3198,9 @@
     ctx.fillStyle = bg;
     ctx.fillRect(0, padTop, width, padHeight);
 
-    // Subtle quadrant stress tints + labels + slim stamina bar
+    // One card per limb: its picture, name, what it is doing and how fresh it is
+    // The gaps between the cards make the '+'
+    const size = clamp(padHeight / 340, 0.72, 1.1);
     const quads = [
       { key: 'LH', x: 0,       y: padTop,                 w: width / 2, h: padHeight / 2, lx: width * 0.25, ly: padTop + padHeight * 0.22 },
       { key: 'RH', x: width/2, y: padTop,                 w: width / 2, h: padHeight / 2, lx: width * 0.75, ly: padTop + padHeight * 0.22 },
@@ -3108,18 +3214,26 @@
       const stress = Math.max(limb.tension, limb.fatigue * 0.92);
       const color = stressToColor(stress);
 
-      // Subtle quadrant wash reflecting limb stress
+      // Flat card with the dark outline everything else in the game has
+      ctx.beginPath();
+      ctx.roundRect(q.x + 5, q.y + 5, q.w - 10, q.h - 10, 14);
+      ctx.fillStyle = '#27313d';
+      ctx.fill();
       ctx.fillStyle = isActive
-        ? 'rgba(56, 189, 248, 0.16)'
-        : stressToRGBA(stress, limb.holdId || limb.onFloor ? 0.11 : 0.04);
-      ctx.fillRect(q.x, q.y, q.w, q.h);
+        ? 'rgba(56, 189, 248, 0.2)'
+        : stressToRGBA(stress, limb.holdId || limb.onFloor ? 0.11 : 0.03);
+      ctx.fill();
+      ctx.strokeStyle = isActive ? '#38bdf8' : '#0f172a';
+      ctx.lineWidth = isActive ? 2.5 : 3;
+      ctx.stroke();
 
-      // Quadrant title
+      drawLimbIcon(q.key, q.lx, q.ly - 22 * size, size, isActive ? '#7dd3fc' : color);
+
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillStyle = isActive ? '#7dd3fc' : 'rgba(241, 245, 249, 0.9)';
-      ctx.font = '800 18px system-ui, sans-serif';
-      ctx.fillText(q.key, q.lx, q.ly - 10);
+      ctx.fillStyle = isActive ? '#e0f2fe' : 'rgba(241, 245, 249, 0.92)';
+      ctx.font = '800 12px system-ui, sans-serif';
+      ctx.fillText(`${q.key[0] === 'L' ? 'LEFT' : 'RIGHT'} ${q.key[1] === 'H' ? 'HAND' : 'FOOT'}`, q.lx, q.ly + 15 * size);
 
       // Status caption
       let status = 'FREE';
@@ -3151,26 +3265,29 @@
           : isActive
             ? '#bae6fd'
             : 'rgba(203, 213, 225, 0.65)';
-      ctx.fillText(status, q.lx, q.ly + 9);
-
-      // A limb holding a pose says so: tap the button to let it hang
+      const captionY = q.ly + 29 * size;
+      // A limb holding a pose says so: tap the card to let it hang
       if (limb.poise && !isActive) {
+        ctx.save();
         ctx.fillStyle = 'rgba(196, 181, 253, 0.18)';
         ctx.strokeStyle = '#c4b5fd';
         ctx.lineWidth = 1.5;
         ctx.beginPath();
-        ctx.roundRect(q.lx - 46, q.ly - 42, 92, 20, 10);
+        ctx.roundRect(q.lx - 46, captionY - 8, 92, 16, 8);
         ctx.fill();
         ctx.stroke();
         ctx.fillStyle = '#ddd6fe';
-        ctx.fillText('STOP POSE ✕', q.lx, q.ly - 32);
+        ctx.fillText('STOP POSE ✕', q.lx, captionY);
+        ctx.restore();
+      } else {
+        ctx.fillText(status, q.lx, captionY);
       }
 
       // Slim per-limb stamina/freshness bar (mirrors color)
       const barW = Math.min(72, q.w * 0.48);
       const barH = 5;
       const bx = q.lx - barW / 2;
-      const by = q.ly + 20;
+      const by = q.ly + 39 * size;
       ctx.fillStyle = 'rgba(255, 255, 255, 0.12)';
       ctx.beginPath();
       ctx.roundRect(bx, by, barW, barH, 3);
@@ -3189,16 +3306,6 @@
     ctx.beginPath();
     ctx.moveTo(0, padTop + 1);
     ctx.lineTo(width, padTop + 1);
-    ctx.stroke();
-
-    // The '+' lines dividing the 4 limb quadrants
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(centerX, padTop + 12);
-    ctx.lineTo(centerX, view.height - 12);
-    ctx.moveTo(14, centerY);
-    ctx.lineTo(width - 14, centerY);
     ctx.stroke();
 
     // Guide tether while arming (drag from quadrant -> center)
@@ -3554,7 +3661,11 @@
       endOverlayEl.classList.add('hidden');
       showBanner('');
       if (state.mode === 'playing') regrip(); // on the wall or on the mat, stay put
-      else resetGame(state.mode === 'fallen' ? state.fallX : state.pelvisX);
+      else {
+        const partner = state.belayer;
+        resetGame(state.mode === 'fallen' ? state.fallX : state.pelvisX);
+        state.belayer = partner; // they walk, they do not vanish
+      }
     },
     // Test the wall. A climber left there while editing carries on; otherwise one is dropped mid-view.
     startTest() {
