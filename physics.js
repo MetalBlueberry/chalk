@@ -41,7 +41,9 @@
 
     // Two-tier energy & recovery tuning
     restThreshold: 0.34,     // <= green recovers limb fatigue, but only in a true rest
-    holdingTension: 0.4,     // what a hand on a hold shows at least, outside a true rest: a little yellow
+    healElbowDeg: 135,       // a limb this long, on a good hold and in the green, recovers...
+    healKneeDeg: 125,        // ...even outside a true rest
+    holdingTension: 0.4,     // what a hand that cannot recover shows at least: a little yellow
     steadyMax: 0.42,         // up to here a limb neither tires nor recovers
     fatigueRate: 0.30,       // fatigue/sec at max stress
     holdRecoveryRate: 0.18,  // recovery/sec while resting on hold
@@ -89,6 +91,9 @@
     foldedKneeDeg: 80,        // ...and the leg
     oneLimbFoldDrain: 2.9,    // extra effort/sec for each of the two that is fully bent
     bothFoldedDrain: 0.8,     // ...and a bit more when both are
+    swingFull: 0.26,          // hips this far past your feet (m) is as bad as a swing gets
+    swingArm: 0.75,           // extra tension on the arm opposite the lean, at the worst
+    swingLeg: 0.3,            // ...and on the leg carrying you
     footSupportForRest: 0.4,  // feet must carry this share before a straight arm counts as resting
     twoArmHangDrain: 2.5,     // extra core drain/sec hanging with no foot support
     oneArmHangDrain: 8,       // ...and when only one hand is on
@@ -373,7 +378,8 @@
       outsidePenalty: 0,
       coreDrain: 0,
       offAngle: {},     // 0..1 per limb on a badly loaded edge
-      resting: true,    // only a true rest recovers (see below)
+      resting: true,    // a true rest: every limb recovers (see below)
+      heals: {},        // outside one, the limbs that still recover
     };
 
     if (!onWall) {
@@ -407,7 +413,7 @@
       const distOutside =
         pelvisX < minFX - margin ? (minFX - margin) - pelvisX :
         pelvisX > maxFX + margin ? pelvisX - (maxFX + margin) : 0;
-      outsidePenalty = clamp(distOutside / 0.44, 0, 1);
+      outsidePenalty = clamp(distOutside / CONFIG.swingFull, 0, 1);
 
       let totalWeight = 0;
       const capList = [];
@@ -500,10 +506,11 @@
       const baseHang = baseShare * 0.92;
       const lockOff = baseShare * bendCost * 1.15;
       const mantle = baseShare * belowShoulder * 0.50;
-      const sidePull = outsidePenalty * (isCounterArm ? 0.38 : 0.10);
+      const sidePull = outsidePenalty * (isCounterArm ? CONFIG.swingArm : 0.15);
 
-      const rawTension = clamp(baseHang + lockOff + mantle + sidePull, 0, 1);
-      const tension = lerp(rawTension, relieveStraightLimb(rawTension, elbowDeg), legHelp);
+      // A straight arm saves muscle on your weight, but not on holding you against a swing
+      const rawTension = clamp(baseHang + lockOff + mantle, 0, 1);
+      const tension = clamp(lerp(rawTension, relieveStraightLimb(rawTension, elbowDeg), legHelp) + sidePull, 0, 1);
       result.tensions[k] = tension;
       result.bands[k] = stressToBand(tension);
 
@@ -548,7 +555,7 @@
       const baseStand = 0.11;
       const rawTension = clamp(
         loadFactor * (baseStand + 0.52 * squatCost + 0.62 * highStep + 0.92 * splayCost) +
-        outsidePenalty * 0.14 * share,
+        outsidePenalty * CONFIG.swingLeg * share,
         0,
         1
       );
@@ -630,10 +637,17 @@
       coreDrain += spillDrain(after) - spillDrain(before);
     }
 
-    // Outside a true rest your hands are working, if only a little: nothing comes back
+    // Outside a true rest a limb still recovers if it is long enough, on a good hold and not working hard.
+    // A hand that does not is shown working, if only a little
     result.resting = resting;
+    for (const k of [...activeHands, ...activeFeet]) {
+      const isArm = LIMB_META[k].isArm;
+      result.heals[k] = ik[k].jointAngleDeg >= (isArm ? CONFIG.healElbowDeg : CONFIG.healKneeDeg) &&
+        result.tensions[k] <= CONFIG.restThreshold && (result.offAngle[k] || 0) < 0.2 &&
+        !(isArm && limbs[k].grip?.kind === 'sloper');
+    }
     if (!resting) {
-      for (const k of activeHands) {
+      for (const k of activeHands.filter((key) => !result.heals[key])) {
         result.tensions[k] = Math.max(result.tensions[k], CONFIG.holdingTension);
         result.bands[k] = stressToBand(result.tensions[k]);
       }

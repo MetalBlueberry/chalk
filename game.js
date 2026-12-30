@@ -853,8 +853,8 @@
         limb.fatigue = Math.max(0, limb.fatigue - (limb.sore ? CONFIG.soreRecoveryRate : CONFIG.freeRecoveryRate) * dt);
         if (limb.fatigue === 0) limb.sore = false;
       } else if (limb.tension <= CONFIG.steadyMax) {
-        // Recovering takes a true rest; anything else easy only holds you where you are
-        if (evaluation.resting && limb.tension <= CONFIG.restThreshold) {
+        // A rest, or a long limb on a good hold, recovers; anything else easy only holds you where you are
+        if ((evaluation.resting || evaluation.heals[k]) && limb.tension <= CONFIG.restThreshold) {
           limb.fatigue = Math.max(0, limb.fatigue - CONFIG.holdRecoveryRate * dt);
         }
       } else {

@@ -33,7 +33,6 @@
 .effort-hard { background: #fb923c; }
 .effort-very-hard { background: #ef4444; color: #fff; }
 .guide-heading { grid-column: 1 / -1; margin: 4px 0 0; font-size: 13px; text-align: center; }
-.guide-card.sequence p { min-height: 2.7em; font-size: 11.5px; }
 .guide-card.compare { grid-column: 1 / -1; }
 .guide-card .panes { display: flex; gap: 8px; }
 .guide-card .pane { flex: 1; min-width: 0; }

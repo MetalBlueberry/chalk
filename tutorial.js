@@ -136,7 +136,7 @@
   ];
 
   // ---------------------------------------------------------------------------
-  // Lesson 2: on the rope. The right hand does the gear, the left one holds on.
+  // Lesson 4: on the rope. The right hand does the gear, the left one holds on.
   // ---------------------------------------------------------------------------
   // A wall tall enough to climb on your own, rest, and be lowered in stages
   const ROPE_WALL = {
@@ -366,7 +366,7 @@
   ];
 
   // ---------------------------------------------------------------------------
-  // Lesson 4: good and bad positions, and what each kind of hold asks for, on a crowded wall
+  // Lesson 2: good and bad positions, and what each kind of hold asks for, on a crowded wall
   // ---------------------------------------------------------------------------
   const GRIP = {
     left: { x: -0.3, y: 2.0, color: 'yellow' },
@@ -374,6 +374,7 @@
     lfoot: { x: -0.22, y: 0.45, color: 'yellow' },
     rfoot: { x: 0.22, y: 0.45, color: 'yellow' },
     sidepull: { x: 0.4, y: 1.72, color: 'teal', kind: 'edge', dir: 270 },
+    twoway: { x: 0.52, y: 1.4, color: 'teal', kind: 'edge', dir: 90, both: true },
     sloper: { x: -0.6, y: 1.8, color: 'orange', kind: 'sloper' },
     chip: { x: 0, y: 0.68, color: 'white', kind: 'chip' },
     jughead: { x: 0, y: 1.98, color: 'green', big: true },
@@ -429,6 +430,8 @@
         GRIP.sidepull), like(-0.18, 1.02, { RH: GRIP.sidepull })),
       picture: true,
     },
+    shown(tryIt('This edge has a slot on both sides, so it works either way. Put your right hand on it and swing your hips from left to right: compare it with the one above.',
+      GRIP.twoway), like(0.1, 1.0, { RH: GRIP.twoway })),
     shown(tryIt('The orange sloper has nothing to hook: it works your hand from any angle. Compare it with a yellow jug.',
       GRIP.sloper), like(-0.15, 1.05, { LH: GRIP.sloper })),
     shown(tryIt('The tiny white chip is for feet only. Try a foot on it, then a hand.', GRIP.chip), like(0, 1.05, { RF: GRIP.chip })),
@@ -442,9 +445,9 @@
 
   const LESSONS = {
     basics: { steps: BASICS, wall: WALL, partner: 1.0, button: 'lessonBasicsBtn', title: '1 · Basics on a belay' },
-    rope: { steps: ROPE, wall: ROPE_WALL, partner: 1.0, button: 'lessonRopeBtn', title: '2 · Rope climbing' },
+    balance: { steps: BALANCE, wall: GYM_WALL, partner: 1.0, button: 'lessonBalanceBtn', title: '2 · Balance and holds', risky: true },
     moves: { steps: MOVES, wall: MOVE_WALL, partner: -0.9, follow: true, button: 'lessonMovesBtn', title: '3 · Advanced moves' },
-    balance: { steps: BALANCE, wall: GYM_WALL, partner: 1.0, button: 'lessonBalanceBtn', title: '4 · Balance and holds', risky: true },
+    rope: { steps: ROPE, wall: ROPE_WALL, partner: 1.0, button: 'lessonRopeBtn', title: '4 · Rope climbing' },
   };
 
   // The ? button calls for attention after a lesson, until you press it
@@ -521,7 +524,11 @@
       if (run.id === 'rope') drawInReach(ctx, s);
       const r = practice.view.scale * 0.13 * (1 + 0.12 * Math.sin(s.time * 6));
       ctx.save();
-      for (const goal of [run.steps[run.index].goal?.(s) || []].flat()) {
+      const step = run.steps[run.index];
+      for (const goal of [step.goal?.(s) || []].flat()) {
+        // While trying holds out, a ring goes once you are on its hold, so that it can be seen
+        const id = practice.holdAt(goal.x, goal.y);
+        if (step.manual && Object.values(s.limbs).some((limb) => limb.holdId === id)) continue;
         const at = practice.toScreen(goal.x, goal.y);
         for (const [color, width] of [['#0f172a', 6], ['#2dd4bf', 3]]) {
           ctx.strokeStyle = color;

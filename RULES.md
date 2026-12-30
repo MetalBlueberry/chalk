@@ -10,7 +10,7 @@ Effort is the score: it only goes up and never ends the climb. A fall happens on
 
 | # | Rule | Checked by (pose) | Tuning |
 |---|---|---|---|
-| E0 | **A true rest** needs both hands and both feet on, hips between the feet, and either long arms with knees open to at least a right angle, or straight legs (then the arms may be bent). Bending both arms and knees is what costs. Wide legs are fine. Every other position on the wall is Easy at best. Outside a true rest your hands show a little yellow, and no limb on a hold recovers (nor tires from this alone). A limb dangling free still recovers. | P1, P2; P3–P7 | `restKneeDeg`, `restFootMargin`, `workDrain`, `holdingTension`, `steadyMax` |
+| E0 | **A true rest** needs both hands and both feet on, hips between the feet, and either long arms with knees open to at least a right angle, or straight legs (then the arms may be bent). Bending both arms and knees is what costs. Wide legs are fine. Every other position on the wall is Easy at best. Outside a true rest a limb still recovers if it is fairly long (elbow or knee), on a good hold (no sloper for a hand, no badly loaded edge) and in the green. A hand that does not recover shows a little yellow, and nothing tires from that alone. A limb dangling free still recovers. | P1, P2; P3–P7 | `restKneeDeg`, `restFootMargin`, `workDrain`, `healElbowDeg`, `healKneeDeg`, `holdingTension`, `steadyMax` |
 | E1 | **A long arm is comfortable**, but only when a leg is taking weight. Bending it is harder. | P6, P7, P14 | `straightJointDeg`, `bentJointDeg`, `straightMaxTension`, `footSupportForRest` |
 | E2 | More points of contact is easier: four holds, then three, then one hand and one foot. | P1, P4, P6 | foot support in `evaluatePose` |
 | E3 | With no foot support, effort runs up: tiring on two arms, very quickly on one. **Climbing on your arms alone is expensive and tires them until they slip.** | P10, P12 | `twoArmHangDrain`, `oneArmHangDrain` |
@@ -18,15 +18,15 @@ Effort is the score: it only goes up and never ends the climb. A fall happens on
 | E5 | Adding a foot never makes the stance worse; a foot with no weight on it stays green. | T2 | |
 | E6 | A high, deeply bent leg is not tiring while the other foot is on a hold below. Once you stand up on the bent leg alone, it is hard. | P5, P11 | |
 | E7 | With one foot, the further your hips are from it, the harder. A straight leg costs less than a bent one. | P8, P15, P16, P17 | |
-| E8 | Swinging out past your feet (barn door) strains the opposite arm. | P9 | counter-arm pull in `evaluatePose` |
+| E8 | Swinging out past your feet (barn door) strains the opposite arm, soon into the red, and the leg carrying you. A straight arm does not save you from it. | P9 | `swingFull`, `swingArm`, `swingLeg` |
 | E9 | Every hand move made with no leg helping costs a burst of effort, so moving fast does not make arms-only climbing cheap. | in game only | `campusMoveCost` |
 | E10 | With one hand and one foot, what counts is how long your body is. Both arm and leg long is the best (Easy), either one bent is Tiring, both bent is Hard: the hand and foot are close and muscle has to hold you. | P6, P14, P19, P20 | `foldedElbowDeg`, `foldedKneeDeg`, `oneLimbFoldDrain`, `bothFoldedDrain` |
 | E11 | A foot left well above the hips (they dropped below it) tires very fast and soon comes off, the higher the faster. | | `footMaxAboveHip`, `highFootTireRate`, `highFootTireGain` |
 | E12 | With no hand on, feet on holds keep you up only for a while. Straight legs, hips over the feet and no strain last several seconds; strained or bent legs give about half a second. One foot is worse than two. Then you fall, or the rope catches you. | in game only | `noHandDrainSlow`, `noHandDrainFast` |
 
-## Technique taught in the tips
+## Technique taught
 
-The **?** guide animates these (`SEQUENCES` in `guide.js`): step one foot up and push on it, keep the holding arm long (S1, S2); move your hips towards a foot before letting go (S3); don't pull up with your arms (S4); pose a limb in the air and move the body to reach further (S6, C6); clip into the auto belay (S7, F1-F6); tie into the rope and hang quickdraws (S8-S11, RP1-RP15).
+The lessons (`tutorial.js`, T1) teach it by doing. The **?** screen keeps the hold types and still drawings of positions as a quick reference.
 
 ## Body limits
 
@@ -163,5 +163,5 @@ Note moves that feel wrong here, with what you did and what you expected.
 
 | # | Rule |
 |---|---|
-| T1 | Your partner teaches on a practice wall, one action at a time, and lights up what to use. Every control still works, so you can try things. Lesson 4 never moves you into place: each step waits for **Next**, so you can experiment as long as you like. Only a wrong knot starts the step again, and **Retry step** does it by hand. You cannot fall or tire out, except in lesson 4: there you slip and fall as usual, though a fall only hurts your legs. Nothing is saved or recorded. Lesson 1 (belay) is offered on the first visit, lesson 2 is the rope, lesson 3 swapping, posing and body moves, lesson 4 good and bad positions and the kinds of hold, ending in free practice on a crowded wall; after finishing one, the **?** button calls for attention until pressed; the **?** screen replays it or resets it. |
+| T1 | Your partner teaches on a practice wall, one action at a time, and lights up what to use. Every control still works, so you can try things. Lesson 2 never moves you into place: each step waits for **Next**, so you can experiment as long as you like. Only a wrong knot starts the step again, and **Retry step** does it by hand. You cannot fall or tire out, except in lesson 2: there you slip and fall as usual, though a fall only hurts your legs. Nothing is saved or recorded. Lesson 1 (belay) is offered on the first visit, lesson 2 good and bad positions and the kinds of hold, ending in free practice on a crowded wall, lesson 3 swapping, posing and body moves, lesson 4 the rope; after finishing one, the **?** button calls for attention until pressed; the **?** screen replays it or resets it. |
 |
