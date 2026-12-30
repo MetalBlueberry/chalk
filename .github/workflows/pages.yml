@@ -31,6 +31,16 @@ jobs:
           cp -r sounds _site/
           cp -r maps _site/
 
+      # The help dialog shows which commit this is, and the scripts and styles are asked for by it,
+      # so a cached file from an older version never runs under a newer number
+      - name: Stamp the version
+        run: |
+          hash="$(git log -1 --format=%h)"
+          day="$(git log -1 --format=%cs)"
+          sed -i -E "s#id=\"appVersion\">local<#id=\"appVersion\">$hash · $day<#; s#(src|href)=\"([a-z]+\.(js|css))\"#\1=\"\2?v=$hash\"#g" _site/index.html
+          grep -q "appVersion\">$hash" _site/index.html
+          echo "$hash" > _site/version.txt
+
       - uses: actions/configure-pages@v6
 
       - uses: actions/upload-pages-artifact@v5
