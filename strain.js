@@ -22,7 +22,7 @@
     grip: 1.4,      // on a good hold
     knee: 0.33,
     hip: 0.36,
-    foot: 3,
+    foot: 6,        // standing is carried by the bones, not by muscle
     footSide: 1.5,
     swing: 0.1,     // how much of being off balance you can put up with
   };
@@ -45,7 +45,7 @@
   const TIRE = 0.4;
   const TIRE_CURVE = 1.6;
   const TIRE_MOST = 0.17;
-  const RECOVER = 0.065; // at up to half of GREEN: 15 s from spent to fresh
+  const RECOVER = 0.065; // at up to three quarters of GREEN: 15 s from spent to fresh
   // The effort score: per second and unit of cost, over what simply standing on the wall takes
   const EFFORT_RATE = 8;
   const EFFORT_FREE = 0.05;
@@ -53,9 +53,9 @@
   // Share of your weight in each part; the rest is in the trunk and head
   const ARM_WEIGHT = 0.05;
   const LEG_WEIGHT = 0.16;
-  // Strain is the share of a part's full strength in use. Muscles hold about a fifth of it for a long time,
+  // Strain is the share of a part's full strength in use. Muscles hold up to about a quarter of it for a long time,
   // and half of it for under a minute: those are where green and yellow end
-  const GREEN = 0.2;
+  const GREEN = 0.25;
   const YELLOW = 0.5;
   // Names for the total, in round numbers: standing tall is a rest (0.05), a dead hang is where tiring
   // starts (0.26), a two-arm lock-off is hard (0.64)
@@ -232,7 +232,7 @@
       result.tensions[k] = colour(strain);
       result.bands[k] = P.stressToBand(result.tensions[k]);
       result.tire[k] = strain <= GREEN
-        ? -RECOVER * Math.min(1, 2 * (1 - strain / GREEN))
+        ? -RECOVER * Math.min(1, 4 * (1 - strain / GREEN))
         : Math.min(TIRE_MOST, TIRE * ((strain - GREEN) / (1 - GREEN)) ** TIRE_CURVE);
       if (!isArm) result.footSupport += f[1];
       const size = Math.hypot(...f);

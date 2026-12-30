@@ -18,7 +18,7 @@ close to the wall, drop knees and a flagging foot pressing on the wall are not t
 
 | # | Rule | Checked by (pose) | Tuning |
 |---|---|---|---|
-| E0 | **Rest** is hips over your feet, legs straight, arms long. Any limb using less than a fifth of its strength recovers, the less the faster; above that it tires, faster and faster. A limb dangling free recovers. | P1; P2 | `GREEN`, `TIRE`, `TIRE_CURVE`, `LEVELS` |
+| E0 | **Rest** is hips over your feet, legs straight, arms long. Any limb using less than a quarter of its strength recovers, the less the faster; above that it tires, faster and faster. A limb dangling free recovers. | P1; P2 | `GREEN`, `TIRE`, `TIRE_CURVE`, `LEVELS` |
 | E1 | **A long arm is comfortable**, because the pull goes straight along the bones. A slightly bent one costs slightly more: there is no angle where it suddenly changes. | P6, P7, P14 | `elbow`, `shoulder` |
 | E2 | More points of contact is easier: another hand or foot never makes a position cost more. | P1, P4, P6, T2 | |
 | E3 | With no foot support the arms carry everything: tiring on two, and on one you also swing. | P10, P12 | `grip`, `swing` |
@@ -105,11 +105,11 @@ Turned on with the rope button in the top bar (or in the editor); it replaces th
 
 | # | Rule | Tuning |
 |---|---|---|
-| H1 | A hand holding on slowly gets sweaty, the harder it works the faster. Resting does not dry it. | `sweatRate` |
+| H1 | Holding on wears off the chalk, the harder the hand works the faster. While any is left the hand is as good as dry. Only then does it get sweaty, over the same time again. Resting does not dry it. The hand is white with chalk and fades to skin; drops show sweat. | `sweatRate` |
 | H2 | A sweaty hand tires faster, up to twice as fast, so it slips sooner. Grabbing is no harder. Feet don't sweat. | `sweatPenalty` |
 | H0 | A hold behind your waist, or behind a hanging quickdraw, shares the spot with it: lift the finger to grab the hold, or keep it still and the hand chalks up, takes a quickdraw or rope, or unhooks. Having done that, lifting there leaves the hand posed, not grabbing. | |
 | H3 | On the wall, drag a free hand to the chalk bag, low at the back of the waist, and keep it there for about a second to dry it. There is no chalking on the mat (H4). | `chalkTime`, `chalkSnapRadius`, `chalkDrop` |
-| H4 | Standing on the mat dries both hands. | |
+| H4 | Standing on the mat dries and chalks both hands, so a climb starts with chalk on. | |
 
 ## Holds
 

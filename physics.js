@@ -61,7 +61,7 @@
     straightMaxTension: 0.52, // an extended limb never works harder than this (medium)
     restKneeDeg: 90,          // resting needs both knees at least this open
     restFootMargin: 0.06,     // how far past a foot the hips may hang and still rest (m)
-    sweatRate: 0.07,          // sweat/sec on a hand in the red (full in about 14 s); the less it works, the slower
+    sweatRate: 0.07,          // chalk, then sweat, on a hand in the red: from chalked to soaked in about 14 s; slower the less it works
     sweatPenalty: 1,          // extra fatigue at full sweat: 1 = tires twice as fast
     chalkTime: 0.9,           // seconds a hand stays in the bag to get dry
     chalkSnapRadius: 0.16,    // how close a dragged hand has to get to the bag (m)
@@ -860,7 +860,7 @@
     {
       name: '3-hold stance (LF under CoM)',
       id: 'P4',
-      effort: 'Tiring', guide: { title: 'Three points', tip: 'One foot under the hips. Easy, but not a full rest.' },
+      effort: 'Easy', guide: { title: 'Three points', tip: 'One foot under the hips. Easy, but not a full rest.' },
       note: 'Two long arms + one foot under the hips = easy, not rest',
       onWall: true,
       pelvisX: 1.18, pelvisY: 1.04, tilt: 0,
@@ -885,7 +885,7 @@
         LF: { x: 1.14, y: 0.28, anchored: true },
         RF: { x: 1.72, y: 0.90, anchored: true },
       },
-      expect: { LH: 'green', RH: 'green', LF: 'yellow', RF: 'yellow' },
+      expect: { LH: 'green', RH: 'green', LF: 'green', RF: 'green' },
     },
     {
       name: 'High step, lower foot on',
@@ -935,7 +935,7 @@
     {
       name: 'Side pull on straight right arm',
       id: 'P7', guide: { title: 'Side pull', tip: 'One long arm, both legs off to one side.' },
-      effort: 'Tiring',
+      effort: 'Easy',
       note: 'Hanging off to the left, right arm and legs extended = comfortable, not RED',
       onWall: true,
       pelvisX: 1.30, pelvisY: 1.05, tilt: 0,
@@ -960,7 +960,7 @@
         LF: { x: 1.30, y: 0.28, anchored: true },
         RF: { x: 1.52, y: 0.55, anchored: false },
       },
-      expect: { RH: ['green', 'yellow'], LF: 'yellow' },
+      expect: { RH: ['green', 'yellow'], LF: 'green' },
     },
     {
       name: 'One straight arm, no feet',
@@ -1173,7 +1173,7 @@
         LF: { x: 0.85, y: 0.45, anchored: true },
         RF: { x: 1.75, y: 0.45, anchored: true },
       },
-      expect: { LH: 'green', RH: 'green', LF: 'yellow', RF: 'yellow' },
+      expect: { LH: 'green', RH: 'green', LF: 'green', RF: 'green' },
     },
     {
       name: 'Wide feet, edges the right way',
@@ -1187,7 +1187,7 @@
         LF: { x: 0.85, y: 0.45, anchored: true, grip: { kind: 'edge', dir: 270 } },
         RF: { x: 1.75, y: 0.45, anchored: true, grip: { kind: 'edge', dir: 90 } },
       },
-      expect: { LH: 'yellow', RH: 'yellow', LF: 'yellow', RF: 'yellow' },
+      expect: { LH: 'green', RH: 'green', LF: 'yellow', RF: 'yellow' },
     },
     {
       name: 'Wide feet, edges the wrong way',

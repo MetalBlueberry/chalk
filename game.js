@@ -102,7 +102,8 @@
       tension: 0,      // instantaneous 0..1
       fatigue: 0,      // accumulated 0..1 (recovers in green!)
       pullStrain: 0,   // pull-off snap warning 0..1
-      sweat: 0,        // hands only, 0..1; builds in the red and stays until chalked
+      chalk: 1,        // hands only, 1..0; wears off as they work, and only then do they sweat
+      sweat: 0,        // hands only, 0..1; stays until chalked
       slipFlash: 0,    // brief visual flash timer
       vx: 0,
       vy: 0,
@@ -2278,7 +2279,7 @@
     if (inp.chalkT >= 1 || dist(limb.x, limb.y, bag.x, bag.y) > 0.1) return;
     inp.chalkT = Math.min(1, inp.chalkT + dt / CONFIG.chalkTime);
     if (inp.chalkT >= 1) {
-      limb.sweat = 0;
+      dryHand(limb);
       inp.waistUsed = true;
       spawnChalk(bag.x, bag.y, 26);
       spawnFloater(bag.x, bag.y + 0.16, 'CHALK!', '#f8fafc');
@@ -2286,13 +2287,25 @@
     }
   }
 
-  // Hands sweat whenever they hold on, the harder the faster; only chalk (or standing on the mat) dries them
+  function dryHand(limb) {
+    limb.chalk = 1;
+    limb.sweat = 0;
+  }
+
+  // Holding on wears off the chalk first, and then the hand sweats: half of the time from chalked to soaked each
+  function wearHand(limb, seconds) {
+    const work = Math.min(1, limb.tension / CONFIG.yellowMax);
+    const wear = 2 * CONFIG.sweatRate * work ** 1.5 * seconds;
+    limb.sweat = Math.min(1, limb.sweat + Math.max(0, wear - limb.chalk));
+    limb.chalk = Math.max(0, limb.chalk - wear);
+  }
+
+  // Hands wear whenever they hold on, the harder the faster; only chalk (or standing on the mat) dries them
   function updateSweat(limb, dt, onWall) {
-    if (state.isOnFloor) limb.sweat = 0;
+    if (state.isOnFloor) dryHand(limb);
     if (!onWall || !LIMB_META[limb.key].isArm || limb.holdId === null) return;
     const before = limb.sweat;
-    const work = Math.min(1, limb.tension / CONFIG.yellowMax);
-    limb.sweat = Math.min(1, limb.sweat + CONFIG.sweatRate * work ** 1.5 * dt);
+    wearHand(limb, dt);
     if (before < 0.45 && limb.sweat >= 0.45) {
       spawnFloater(limb.x, limb.y + 0.14, 'SWEATY! CHALK UP', '#38bdf8');
     }
@@ -3068,9 +3081,11 @@
     ctx.stroke();
     ctx.restore();
 
-    // Hand (chalked palm) or Climbing Shoe
+    // Hand or climbing shoe
     const tipR = (meta.isArm ? 0.056 : 0.066) * view.scale;
-    ctx.fillStyle = meta.isArm ? '#f8fafc' : '#1e293b';
+    // White with chalk, back to skin as it wears off
+    const tint = (skin, white) => Math.round(lerp(skin, white, limb.chalk));
+    ctx.fillStyle = meta.isArm ? `rgb(${tint(241, 255)}, ${tint(194, 255)}, ${tint(155, 255)})` : '#1e293b';
     ctx.strokeStyle = limb.holdId || limb.onFloor ? '#0f172a' : 'rgba(15,23,42,0.55)';
     ctx.lineWidth = 2;
     ctx.beginPath();
@@ -3743,12 +3758,12 @@
       const limb = state.limbs[k];
       const holding = HOLDS.some((h) => Math.abs(h.y - limb.y) < 0.045 &&
         (Math.abs(h.x - limb.x) < 0.045 || (h.big && Math.abs(Math.abs(h.x - limb.x) - 0.07) < 0.045)));
-      if (seconds < 0 || state.isOnFloor) limb.sweat = 0;
-      else if (holding && limb.tension > CONFIG.yellowMax) limb.sweat = Math.min(1, limb.sweat + CONFIG.sweatRate * seconds);
+      if (seconds < 0 || state.isOnFloor) dryHand(limb);
+      else if (holding) wearHand(limb, seconds);
       const atBag = !state.isOnFloor && !holding && state.cord?.key !== k && state.rope.carry !== k &&
         dist(limb.x, limb.y, bag.x, bag.y) < 0.1;
       if (atBag && !state.atBag[k]) {
-        limb.sweat = 0;
+        dryHand(limb);
         if (audible) {
           spawnChalk(bag.x, bag.y, 26);
           spawnFloater(bag.x, bag.y + 0.16, 'CHALK!', '#f8fafc');

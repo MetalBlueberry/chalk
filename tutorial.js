@@ -103,7 +103,7 @@
     },
     {
       use: 'RH',
-      enter: (s) => { s.limbs.RH.sweat = 0.6; },
+      enter: (s) => { Object.assign(s.limbs.RH, { chalk: 0, sweat: 0.6 }); },
       say: (s) => (reaching(s, 'RH') ? 'Slide down to the white bag and keep your finger still.'
         : `Sweaty hand! Chalk up before it slips. ${take('RH')}.`),
       goal: () => practice.chalkBag(),
