@@ -119,6 +119,14 @@
   const isShipped = (climb) => shipped.some((s) => s.id === climb.id);
   function ship(list) {
     shipped = clean(list);
+    // Your own copy of one of these may be from before effort was noted: take the estimate shipped with it
+    for (const climb of saved) {
+      const same = shipped.find((s) => s.id === climb.id);
+      if (same && !Number.isFinite(climb.effort) && Number.isFinite(same.effort)) {
+        Object.assign(climb, { effort: same.effort, guess: true });
+        persist();
+      }
+    }
     try { global.localStorage.setItem(SHIPPED, JSON.stringify(list)); } catch (_) { /* keep them in memory */ }
   }
   // Every climb there is on this device, each once
@@ -380,7 +388,8 @@
         const go = document.createElement('button');
         go.type = 'button';
         go.className = 'map-name';
-        const effort = Number.isFinite(climb.effort) ? climb.effort : '—';
+        // ~ marks an effort estimated afterwards from the recording
+        const effort = Number.isFinite(climb.effort) ? `${climb.guess ? '~' : ''}${climb.effort}` : '—';
         go.textContent = `▶ effort ${effort} · ${climb.time}s · ${style(climb)}`;
         go.append(Object.assign(document.createElement('small'), { textContent: [
           when(climb),
