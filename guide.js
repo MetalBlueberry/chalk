@@ -369,8 +369,8 @@
     { id: 'S10', title: 'Rope: clip, fall, take',
       note: 'With a quickdraw on the wall, bring a free hand to your waist to take the rope, and hold it on the quickdraw to clip. ' +
         'Lift your finger to let go of a rope you did not want. If you come off, the highest clip catches you: ' +
-        'the further you are above it, the longer the fall. Hanging free you can only swing, not pull yourself up. TAKE! locks the rope so you can sit and rest, but only if a clip ' +
-        'is above your waist, or you drop. Grab holds again to climb on. A bad knot gives way.',
+        'the further you are above it, the longer the fall. Hanging free you can only swing, not pull yourself up. TAKE! has your belayer hold you tight, but only if a clip ' +
+        'is above your waist, or you drop. Held, you need no hands and cannot clip. SLACK! to climb normally again. A bad knot gives way.',
       panes: [pane('', 0, [
         mark(step('A quickdraw waits for the rope', 0, 1.2, [1.30, 0.80], [0, 0.96, 0.75], [0, 1.64, 0.75], [1.15, 0], [1.45, 0]), { rope: 'tied', placed: true }),
         mark(step('Hand to your waist: you have the rope', 0.8, 0.6, [1.30, 0.80], [0, 0.96, 0.75], [0, 1.30, 0.93], [1.15, 0], [1.45, 0]), { rope: 'tied', hand: 'RH', placed: true }),
@@ -380,7 +380,7 @@
         mark(step('Hanging, you rest fully', 0.3, 1.8, [1.55, 0.95], [0, 1.25, 0.95], [0, 1.90, 0.95], [0, 1.45, 0.28], [0, 1.65, 0.28]), { rope: 'tied', placed: true, clipped: true }),
       ], undefined, { belayer: 2.35, bolt: [1.62, 1.70], draws: true })] },
     { id: 'S11', title: 'Rope: anchor, lower, clean',
-      note: 'At the top, clip the rope straight into the anchor: that finishes the route. Press TAKE!, let go and press LOWER ME!. ' +
+      note: 'At the top, clip the rope straight into the anchor: that finishes the route. Press TAKE!, then LOWER ME!. ' +
         'STOP! holds you where you are, so you can climb again or clean: hold a free hand on a quickdraw for two seconds to take it, ' +
         'then hold it at your side to hang it on your waist.',
       panes: [pane('', 0, [

@@ -104,7 +104,7 @@
     };
   }
 
-  const freshRope = () => ({ tied: false, secure: false, carry: null, length: null, clip: -1, taking: false, lowering: false });
+  const freshRope = () => ({ tied: false, secure: false, carry: null, length: null, clip: -1, lowering: false });
 
   function resetGame(spawnX = level.spawn.x) {
     state = {
@@ -998,13 +998,7 @@
     if (level.rope && state.rope.tied) {
       if (sandbox()) return false;
       if (!ropeLocked()) return catchFall();
-      // Legs alone only keep you on while the rope is tight: with slack you drop onto it
-      if (!ropeTaut() && LIMB_KEYS.some((k) => state.limbs[k].holdId !== null)) {
-        letGoAll();
-        state.pelvisVelY = 0;
-        triggerHaptic(30);
-      }
-      return false;
+      return false; // held tight, the rope stands in for your hands
     }
     if (state.hooked === null) {
       if (sandbox()) return false;
@@ -1214,7 +1208,7 @@
   }
 
   function unlockRope() {
-    Object.assign(state.rope, { length: null, taking: false, lowering: false });
+    Object.assign(state.rope, { length: null, lowering: false });
     state.pelvisVelY = 0;
   }
 
@@ -1242,7 +1236,7 @@
       return true;
     }
     letGoAll();
-    Object.assign(state.rope, { clip, length, taking: false, lowering: false, carry: null });
+    Object.assign(state.rope, { clip, length, lowering: false, carry: null });
     state.pelvisVelY = 0;
     state.effortRate = 0;
     spawnFloater(state.pelvisX, state.pelvisY + 0.7, 'CAUGHT!', '#38bdf8');
@@ -1296,10 +1290,11 @@
       return;
     }
     if (rope.lowering) return;
-    const held = LIMB_KEYS.filter((k) => state.limbs[k].holdId !== null);
-    const backOn = held.length >= 2 && held.some((k) => LIMB_META[k].isArm);
-    if (rope.taking ? harness().y > clipPoint(rope.clip).y : backOn) unlockRope();
-    else if (!rope.secure && !supported()) {
+    // Held: the belayer takes in whatever you gain and gives none back, until you shout SLACK!
+    if (supported()) {
+      const c = clipPoint(rope.clip);
+      rope.length = Math.min(rope.length, dist(c.x, c.y, state.pelvisX, state.pelvisY + CONFIG.harnessRise) + 0.02);
+    } else if (!rope.secure) {
       // A bad knot gives way as soon as it takes your weight
       rope.tied = false;
       unlockRope();
@@ -1350,7 +1345,7 @@
     if (state.done) return;
     state.done = snapshot();
     state.top = state.top || state.done;
-    showBanner(`ROUTE DONE: ${timeAndEffort(state.done)}\nTAKE!, let go, then LOWER ME!`);
+    showBanner(`ROUTE DONE: ${timeAndEffort(state.done)}\nTAKE!, then LOWER ME!`);
     triggerHaptic(45);
   }
 
@@ -1359,8 +1354,9 @@
     if (editing || !level.rope || !state.rope.tied || state.knot || state.mode !== 'playing') return '';
     if (state.rope.lowering) return 'STOP!';
     if (ropeLocked() && !supported()) return 'LOWER ME!';
+    if (ropeLocked()) return 'SLACK!';
     if (state.isOnFloor) return '';
-    return state.rope.taking ? 'SLACK!' : 'TAKE!';
+    return 'TAKE!';
   }
 
   function shout(call) {
@@ -1379,7 +1375,7 @@
       const h = harness();
       if (clip >= 0 && clipPoint(clip).y > h.y) {
         const c = clipPoint(clip);
-        Object.assign(rope, { clip, length: dist(c.x, c.y, h.x, h.y) + 0.02, taking: true, carry: null });
+        Object.assign(rope, { clip, length: dist(c.x, c.y, h.x, h.y) + 0.02, carry: null });
         state.pelvisVelY = 0;
       } else if (!sandbox()) {
         // Nothing above your waist: the belayer cannot hold you, and you come off
@@ -3077,7 +3073,7 @@
     const call = shoutLabel();
     shoutBtn.classList.toggle('hidden', !call);
     // Held tight but still on the wall, you can also ask to come down
-    lowerBtn.classList.toggle('hidden', !(ropeLocked() && (call === 'SLACK!' || call === 'TAKE!')));
+    lowerBtn.classList.toggle('hidden', !(ropeLocked() && call === 'SLACK!'));
     if (call && shoutBtn.textContent !== call) shoutBtn.textContent = call;
     effortValueEl.textContent = Math.round(state.effort);
     effortMeterEl.classList.toggle('straining', state.effortRate > 2.2);
