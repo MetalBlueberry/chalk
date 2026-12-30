@@ -53,7 +53,7 @@ The **?** guide animates these (`SEQUENCES` in `guide.js`): step one foot up and
 | F3 | The route is done, and time and effort stop, once you have touched the finish and are clipped in. | |
 | F4 | Hooked, nothing lets go by itself. When no hand holds and no foot is on the mat (you let go, or slip), the belay lowers you. Before the finish you land still hooked and carry on. Not hooked, you fall, and the screen says YOU DIED. | `lowerSpeed` |
 | F5 | Auto belays are placed in the editor (**✎ → Belay**). A saved wall that never had any gets one above each finish. | |
-| F6 | Unhooking only works standing on the mat: bring a hand to the waist and it takes the cord, which you then put back (F2). The belay ties on above the chalk bag, and we see the climber from behind, so the cord is drawn behind the body. | `harnessRise` |
+| F6 | Unhooking only works standing on the mat: bring a hand to the waist and it takes the cord, which you then put back (F2). While a hand holds the cord, a ring marks where it goes back. The belay ties on above the chalk bag, and we see the climber from behind, so the cord is drawn behind the body. | `harnessRise` |
 
 ## Sweat and chalk
 

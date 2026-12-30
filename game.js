@@ -1927,6 +1927,33 @@
   // Drops over sweaty hands, and the chalk bag as a target while a hand is being dragged
   function drawSweatAndChalk() {
     ctx.save();
+    // Carrying a cord: mark where it goes back, over the climber so the body cannot hide it
+    if (state.cord) {
+      const home = cordEnd(level.belays[state.cord.index]);
+      const x = worldToScreenX(home.x);
+      const y = worldToScreenY(home.y);
+      const over = cordHome(state.limbs[state.cord.key]);
+      ctx.save();
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 5;
+      ctx.setLineDash(over ? [] : [6, 5]);
+      ctx.beginPath();
+      ctx.arc(x, y, CONFIG.cordReach * view.scale * (over ? 1.15 : 1 + Math.sin(state.time * 5) * 0.08), 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = over ? '#22c55e' : '#facc15';
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+      ctx.font = '800 10px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.lineWidth = 3;
+      ctx.setLineDash([]);
+      ctx.strokeStyle = '#0f172a';
+      const textY = y + CONFIG.cordReach * view.scale + 14;
+      ctx.strokeText('PUT BACK HERE', x, textY);
+      ctx.fillStyle = over ? '#86efac' : '#fde047';
+      ctx.fillText('PUT BACK HERE', x, textY);
+      ctx.restore();
+    }
     for (const k of ['LH', 'RH']) {
       const limb = state.limbs[k];
       if (limb.sweat < 0.15) continue;
