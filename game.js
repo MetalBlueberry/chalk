@@ -65,6 +65,7 @@
   const restartBtn = document.getElementById('restartBtn');
   const playAgainBtn = document.getElementById('playAgainBtn');
   const topBannerEl = document.getElementById('topBanner');
+  const shoutBtn = document.getElementById('shoutBtn');
 
   let view = {
     width: 390,
@@ -101,6 +102,8 @@
     };
   }
 
+  const freshRope = () => ({ tied: false, secure: false, carry: null, length: null, clip: -1, taking: false, lowering: false });
+
   function resetGame(spawnX = level.spawn.x) {
     state = {
       mode: 'playing', // 'playing' | 'lowering' | 'down' (lowered by the belay) | 'fallen'
@@ -116,9 +119,10 @@
       done: null,         // { time, effort } once topped and clipped in
       deadly: false,      // the fall under way is from too high
       hurt: 0,            // 1..0 crouch after landing a fall
-      rope: { tied: false, secure: false, carry: null }, // rope climbing: carry is the hand with the rope end
+      rope: freshRope(), // rope climbing: carry is the hand with the rope
       draws: { LH: false, RH: false }, // quickdraws in hand
       placed: [],         // bolts that have a quickdraw
+      clipped: [],        // quickdraws the rope runs through
       knot: null,         // drawing the figure 8: { points, failed, pointerId }
       belayer: { x: spawnX + 0.9, walk: 0 },
 
@@ -169,6 +173,9 @@
         drawT: 0,          // how long the hand has been on a quickdraw holster
         drawLock: false,   // just took or hung up a quickdraw: the hand has to leave first
         hoveredBolt: -1,
+        clipT: 0,          // 0..1 progress of clipping the rope into a quickdraw
+        cleanT: 0,         // 0..1 progress of taking a quickdraw off its bolt
+        cleanLock: -1,     // the bolt the hand has to leave before it can clean or hang there
         chalkT: 0,         // 0..1 progress of chalking up
         centerPop: 0,
       },
@@ -250,9 +257,11 @@
     state.cord = null;
     if (state.hooked !== null && (level.rope || !level.belays[state.hooked])) state.hooked = null; // its belay is gone
     state.placed = level.rope ? state.placed.filter((i) => i < level.bolts.length) : [];
+    state.clipped = state.clipped.filter((i) => state.placed.includes(i) || (level.rope && level.anchors[i - ANCHOR]));
+    unlockRope();
     state.knot = null;
     if (!level.rope) {
-      state.rope = { tied: false, secure: false, carry: null };
+      state.rope = freshRope();
       state.draws = { LH: false, RH: false };
     }
     // A fall that happened just before editing is forgotten
@@ -678,6 +687,8 @@
     // Without a hold to pull on, the hips can't rise off the mat
     if (state.isOnFloor) targetY = Math.min(targetY, 0.80);
 
+    if (ropeLocked()) ({ x: targetX, y: targetY } = ropeHold(dt, targetX, targetY));
+
     state.pelvisX = lerp(state.pelvisX, targetX, Math.min(1, dt * 18));
     state.pelvisY = lerp(state.pelvisY, targetY, Math.min(1, dt * 18));
     if (state.input.mode !== 'body') {
@@ -693,6 +704,9 @@
       0.26
     );
     state.tilt = lerp(state.tilt, targetTilt, Math.min(1, dt * 7));
+
+    ropeAfter();
+    if (state.mode !== 'playing') return;
 
     // Lose both hands while off the floor mat -> instant fall
     const anyFootOnFloor = state.limbs.LF.onFloor || state.limbs.RF.onFloor;
@@ -781,6 +795,12 @@
       // Smooth visual transition
       limb.tension = lerp(limb.tension, targetTension, Math.min(1, dt * 10));
 
+      if (ropeTaut()) {
+        limb.tension = lerp(limb.tension, 0, Math.min(1, dt * 10));
+        limb.fatigue = Math.max(0, limb.fatigue - CONFIG.holdRecoveryRate * dt);
+        continue;
+      }
+
       // Fatigue update: restores completely in green / unloaded positions!
       if (limb.poise) {
         // Held in the air: it tires slowly, and in the end drops to hanging
@@ -825,7 +845,7 @@
       (state.limbs.RH.holdId !== null ? 1 : 0);
     if (state.mode === 'playing' && !anyFootOnFloorAfter && handsHoldingAfter === 0 && loseGrip()) return;
 
-    if (onWall && state.started && !state.done) {
+    if (onWall && state.started && !state.done && !ropeTaut()) {
       const rate = evaluation.coreDrain + poiseDrain;
       state.effortRate = rate;
       state.effort += rate * dt;
@@ -901,7 +921,7 @@
     triggerHaptic(30);
     if (state.hooked !== null) completeRoute();
     else {
-      showBanner(`TOP in ${timeAndEffort(state.top)}\n` + (level.rope ? 'Clipping the anchor is not built yet' :
+      showBanner(`TOP in ${timeAndEffort(state.top)}\n` + (level.rope ? 'Now clip the rope into the anchor' :
         (level.belays.length ? 'Not clipped in: the belay clip is at the bottom' : 'No auto belay here: add one with ✎')));
     }
   }
@@ -972,6 +992,7 @@
 
   // No hand on and no foot on the mat: the belay catches you, or you fall
   function loseGrip() {
+    if (level.rope && state.rope.tied) return !ropeLocked() && !sandbox() && catchFall();
     if (state.hooked === null) {
       if (sandbox()) return false;
       triggerFall('Lost Both Hands!');
@@ -1013,18 +1034,11 @@
     for (const k of ['LF', 'RF']) {
       Object.assign(state.limbs[k], { x: state.pelvisX + LIMB_META[k].side * 0.14, y: 0, onFloor: true });
     }
-    if (!state.done) return;
-    showBanner('');
-    endBadgeEl.textContent = 'TOP!';
-    endBadgeEl.classList.remove('fall');
-    endTitleEl.textContent = 'Route Sent!';
-    endStatsEl.textContent =
-      `Top: ${timeAndEffort(state.top)}\nClipped in: ${timeAndEffort(state.done)}\nSlips: ${state.slipCount} · Snaps: ${state.snapCount}`;
-    endOverlayEl.classList.remove('hidden');
+    if (state.done) routeSent();
   }
 
   // ---------------------------------------------------------------------------
-  // Rope climbing (RULES.md RP1-RP7). Clipping and catching falls are not built yet.
+  // Rope climbing (RULES.md RP1-RP15).
   // ---------------------------------------------------------------------------
   // Where each hand's quickdraws hang
   function holster(key) {
@@ -1105,7 +1119,8 @@
       if (dist(limb.x, limb.y, spot.x, spot.y) > CONFIG.chalkSnapRadius) return;
       inp.drawT += dt / CONFIG.drawTakeTime;
       if (inp.drawT >= 1) {
-        state.rope.tied = state.rope.secure = false;
+        state.rope = freshRope();
+        state.clipped = []; // the rope is pulled out of the quickdraws
         inp.drawT = 0;
         inp.clipLock = true;
         inp.atWaist = null;
@@ -1117,18 +1132,226 @@
     inp.drawT = 0;
     if (inp.clipLock && dist(limb.x, limb.y, harness().x, harness().y) > CONFIG.chalkSnapRadius + 0.05) inp.clipLock = false;
 
-    // The rope end: pass a free hand over it, then bring it to your waist
+    // The rope: pass a free hand over its end and bring it to your waist to tie in.
+    // Once tied, take it at the waist and hold it on a quickdraw to clip.
     if (state.rope.carry === key) {
-      if (inp.atWaist === 'tie' && dist(limb.x, limb.y, harness().x, harness().y) <= CONFIG.chalkSnapRadius) openKnot();
+      if (!state.rope.tied) {
+        if (inp.atWaist === 'tie' && dist(limb.x, limb.y, harness().x, harness().y) <= CONFIG.chalkSnapRadius) openKnot();
+        return;
+      }
+      const on = clippable().find((i) => dist(limb.x, limb.y, clipPoint(i).x, clipPoint(i).y) <= CONFIG.clipReach);
+      inp.clipT = on === undefined ? 0 : inp.clipT + dt / CONFIG.clipTime;
+      if (inp.clipT >= 1) {
+        const c = clipPoint(on);
+        state.clipped.push(on);
+        if (on >= ANCHOR) finishRope();
+        else inp.cleanLock = on; // resting on it must not take it straight back off
+        state.rope.carry = null;
+        inp.clipT = 0;
+        spawnFloater(c.x, c.y + 0.16, 'CLIPPED!', '#22c55e');
+        triggerHaptic(30);
+      }
       return;
     }
-    if (state.rope.tied || state.rope.carry || state.draws[key]) return;
-    const end = ropeEnd();
-    inp.cordT = dist(limb.x, limb.y, end.x, end.y) <= CONFIG.ropeReach ? inp.cordT + dt : 0;
+    cleanStep(dt, key);
+    if (state.rope.carry || state.draws[key]) return;
+    let onRope;
+    if (state.rope.tied) onRope = inp.atWaist === 'rope';
+    else {
+      const end = ropeEnd();
+      onRope = dist(limb.x, limb.y, end.x, end.y) <= CONFIG.ropeReach;
+    }
+    inp.cordT = onRope ? inp.cordT + dt : 0;
     if (inp.cordT >= CONFIG.cordDwell) {
       state.rope.carry = key;
-      spawnFloater(limb.x, limb.y + 0.14, 'GOT THE ROPE', '#38bdf8');
+      inp.cordT = 0;
+      inp.atWaist = null;
+      spawnFloater(limb.x, limb.y + 0.14, state.rope.tied ? 'ROPE' : 'GOT THE ROPE', '#38bdf8');
       triggerHaptic(18);
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // The rope holding you (RULES.md RP8-RP13). `rope.length` is null while the belayer feeds
+  // slack; otherwise that much rope is locked between the quickdraw `rope.clip` and your harness.
+  // ---------------------------------------------------------------------------
+  const ANCHOR = 1000; // clip ids from here up are anchors, below are bolts
+  const clipPoint = (i) => (i >= ANCHOR
+    ? { x: level.anchors[i - ANCHOR].x, y: level.anchors[i - ANCHOR].y - 0.15 }
+    : { x: level.bolts[i].x, y: level.bolts[i].y - CONFIG.drawLength });
+  // Quickdraws and anchors near enough that the rope could go in
+  const clippable = () => [...state.placed, ...level.anchors.map((_, j) => ANCHOR + j)].filter((i) => !state.clipped.includes(i) &&
+    dist(state.pelvisX, state.pelvisY, clipPoint(i).x, clipPoint(i).y) <= 1.3);
+  const supported = () => LIMB_KEYS.some((k) => state.limbs[k].holdId !== null || state.limbs[k].onFloor);
+  const topClip = () => state.clipped.reduce((top, i) => (top < 0 || clipPoint(i).y > clipPoint(top).y ? i : top), -1);
+  const ropeLocked = () => state.rope.length !== null;
+
+  // Sitting on the rope: it takes your weight, so everything rests
+  function ropeTaut() {
+    if (!ropeLocked()) return false;
+    const c = clipPoint(state.rope.clip);
+    const h = harness();
+    return dist(c.x, c.y, h.x, h.y) >= state.rope.length - 0.06;
+  }
+
+  function unlockRope() {
+    Object.assign(state.rope, { length: null, taking: false, lowering: false });
+    state.pelvisVelY = 0;
+  }
+
+  function letGoAll() {
+    for (const k of LIMB_KEYS) {
+      Object.assign(state.limbs[k], { holdId: null, onFloor: false, pullStrain: 0, poise: null });
+    }
+  }
+
+  // A tied climber comes off: the highest clipped quickdraw catches you, if the knot and the height allow
+  function catchFall() {
+    const clip = topClip();
+    if (clip < 0 || !state.rope.secure) {
+      const reason = clip < 0 ? 'No quickdraw clipped!' : 'Your knot came undone!';
+      if (!state.rope.secure) state.rope.tied = false;
+      triggerFall(reason);
+      return true;
+    }
+    const c = clipPoint(clip);
+    const h = harness();
+    // Above the quickdraw you fall past it by as much again; you always drop a bit
+    const length = (c.y >= h.y ? dist(c.x, c.y, h.x, h.y) : h.y - c.y) + CONFIG.catchSlack;
+    if (c.y - length - CONFIG.harnessRise < 0.72) {
+      triggerFall('Too much rope out!');
+      return true;
+    }
+    letGoAll();
+    Object.assign(state.rope, { clip, length, taking: false, lowering: false, carry: null });
+    state.pelvisVelY = 0;
+    state.effortRate = 0;
+    spawnFloater(state.pelvisX, state.pelvisY + 0.7, 'CAUGHT!', '#38bdf8');
+    triggerHaptic(45);
+    return true;
+  }
+
+  // Where the hips may be with the rope locked
+  function ropeHold(dt, tx, ty) {
+    const rope = state.rope;
+    const c = clipPoint(rope.clip);
+    const rise = CONFIG.harnessRise;
+    if (rope.lowering) rope.length += CONFIG.lowerSpeed * dt;
+    const low = c.y - rope.length - rise;
+    if (rope.lowering || (!supported() && state.input.mode !== 'body')) {
+      // Nothing holds you: drop to the end of the rope and swing in under the quickdraw
+      state.pelvisVelY -= 9.2 * dt;
+      ty = state.pelvisY + state.pelvisVelY * dt;
+      if (ty <= low || rope.lowering) {
+        ty = low;
+        state.pelvisVelY = state.pelvisVelY < -1 && !rope.lowering ? -state.pelvisVelY * 0.18 : 0;
+      }
+      tx = lerp(state.pelvisX, c.x, Math.min(1, dt * 3));
+    }
+    const dx = tx - c.x;
+    const dy = ty + rise - c.y;
+    const d = Math.hypot(dx, dy);
+    if (d > rope.length) {
+      tx = c.x + (dx / d) * rope.length;
+      ty = c.y + (dy / d) * rope.length - rise;
+    }
+    return { x: tx, y: ty };
+  }
+
+  // After the body has moved: see whether the rope still has a job
+  function ropeAfter() {
+    const rope = state.rope;
+    if (!ropeLocked()) return;
+    if (rope.lowering && state.pelvisY <= 0.74) {
+      unlockRope();
+      for (const k of ['LF', 'RF']) {
+        Object.assign(state.limbs[k], { x: state.pelvisX + LIMB_META[k].side * 0.14, y: 0, onFloor: true });
+      }
+      spawnFloater(state.pelvisX, 1.3, 'DOWN', '#22c55e');
+      if (state.done) {
+        state.mode = 'down';
+        routeSent();
+      }
+      return;
+    }
+    if (rope.lowering) return;
+    const held = LIMB_KEYS.filter((k) => state.limbs[k].holdId !== null);
+    const backOn = held.length >= 2 && held.some((k) => LIMB_META[k].isArm);
+    if (rope.taking ? harness().y > clipPoint(rope.clip).y : backOn) unlockRope();
+    else if (!rope.secure && !supported()) {
+      // A bad knot gives way as soon as it takes your weight
+      rope.tied = false;
+      unlockRope();
+      triggerFall('Your knot came undone!');
+    }
+  }
+
+  // The middle of a quickdraw hanging on bolt i
+  const drawMiddle = (i) => ({ x: level.bolts[i].x, y: level.bolts[i].y - CONFIG.drawLength / 2 });
+
+  // A free hand resting on a quickdraw takes it off the bolt, and the rope comes out of it
+  function cleanStep(dt, key) {
+    const inp = state.input;
+    const limb = state.limbs[key];
+    if (inp.cleanLock >= 0 && (!level.bolts[inp.cleanLock] ||
+      dist(limb.x, limb.y, drawMiddle(inp.cleanLock).x, drawMiddle(inp.cleanLock).y) > 0.25)) inp.cleanLock = -1;
+    const on = state.draws[key] || state.rope.carry === key || inp.hoveredHold || inp.atWaist ? undefined
+      : state.placed.find((i) => i !== inp.cleanLock && !(ropeLocked() && state.rope.clip === i) &&
+        dist(limb.x, limb.y, drawMiddle(i).x, drawMiddle(i).y) <= CONFIG.boltSnapRadius);
+    inp.cleanT = on === undefined ? 0 : inp.cleanT + dt / CONFIG.cleanTime;
+    if (inp.cleanT < 1) return;
+    state.placed = state.placed.filter((i) => i !== on);
+    state.clipped = state.clipped.filter((i) => i !== on);
+    state.draws[key] = true;
+    inp.cleanT = 0;
+    inp.cleanLock = on;
+    inp.hoveredBolt = -1;
+    spawnFloater(limb.x, limb.y + 0.14, 'GOT THE QUICKDRAW', '#e2e8f0');
+    triggerHaptic(25);
+  }
+
+  // The rope is through the anchor: the route is done, you only have to get down
+  function finishRope() {
+    if (state.done) return;
+    state.done = snapshot();
+    state.top = state.top || state.done;
+    showBanner(`ROUTE DONE: ${timeAndEffort(state.done)}\nTAKE!, let go, then LOWER ME!`);
+    triggerHaptic(45);
+  }
+
+  // What the button over the pad would shout now; '' hides it
+  function shoutLabel() {
+    if (editing || !level.rope || !state.rope.tied || state.knot || state.mode !== 'playing') return '';
+    if (state.rope.lowering) return 'STOP!';
+    if (ropeLocked() && !supported()) return 'LOWER ME!';
+    if (state.isOnFloor) return '';
+    return state.rope.taking ? 'SLACK!' : 'TAKE!';
+  }
+
+  function shout() {
+    const call = shoutLabel();
+    if (!call) return;
+    spawnFloater(state.pelvisX, state.pelvisY + 0.85, call, '#facc15');
+    spawnFloater(state.belayer.x, 1.75, 'OK!', '#c4b5fd');
+    triggerHaptic(20);
+    const rope = state.rope;
+    if (call === 'STOP!') rope.lowering = false;
+    else if (call === 'LOWER ME!') {
+      letGoAll();
+      rope.lowering = true;
+    } else if (call === 'SLACK!') unlockRope();
+    else {
+      const clip = topClip();
+      const h = harness();
+      if (clip >= 0 && clipPoint(clip).y > h.y) {
+        const c = clipPoint(clip);
+        Object.assign(rope, { clip, length: dist(c.x, c.y, h.x, h.y) + 0.02, taking: true });
+        state.pelvisVelY = 0;
+      } else if (!sandbox()) {
+        // Nothing above your waist: the belayer cannot hold you, and you come off
+        letGoAll();
+        catchFall();
+      }
     }
   }
 
@@ -1144,7 +1367,7 @@
 
   function tieIn(secure) {
     state.knot = null;
-    state.rope = { tied: true, secure, carry: null };
+    state.rope = { ...freshRope(), tied: true, secure };
     const spot = harness();
     // A bad knot looks just like a good one from here on
     spawnFloater(spot.x, spot.y + 0.16, 'TIED IN', '#22c55e');
@@ -1335,21 +1558,31 @@
       ctx.lineWidth = 2.5;
       ctx.stroke();
     }
-    const end = rope.tied || state.knot ? harness() : rope.carry ? state.limbs[rope.carry] : offered;
-    const sag = (a, b) => {
-      ctx.beginPath();
-      ctx.moveTo(...at(a[0], a[1]));
-      ctx.quadraticCurveTo(...at((a[0] + b[0]) / 2, Math.max(0, Math.min(a[1], b[1]) - 0.35)), ...at(b[0], b[1]));
-      ctx.strokeStyle = '#0f172a';
-      ctx.lineWidth = 5;
-      ctx.stroke();
-      ctx.strokeStyle = '#38bdf8';
-      ctx.lineWidth = 2.5;
-      ctx.stroke();
-    };
-    sag([x, 0.08], brake);
-    sag(brake, [end.x, end.y]);
-    if (!rope.tied) circle(...at(end.x, end.y), 0.05 * u, '#38bdf8');
+    // From the belayer up through the clipped quickdraws, then to your hand and harness
+    const points = [[x, 0.08], brake];
+    for (const i of [...state.clipped].sort((a, b) => clipPoint(a).y - clipPoint(b).y)) {
+      const c = clipPoint(i);
+      points.push([c.x, c.y]);
+    }
+    if (rope.carry) points.push([state.limbs[rope.carry].x, state.limbs[rope.carry].y]);
+    if (rope.tied || state.knot) points.push([harness().x, harness().y]);
+    else if (!rope.carry) points.push(tail);
+    ctx.beginPath();
+    ctx.moveTo(...at(...points[0]));
+    for (let i = 1; i < points.length; i++) {
+      const a = points[i - 1];
+      const b = points[i];
+      // Slack sags; rope that runs through a quickdraw or holds you is straight
+      const sag = !ropeLocked() && (i === 1 || (i === 2 && !state.clipped.length)) ? 0.3 : 0;
+      ctx.quadraticCurveTo(...at((a[0] + b[0]) / 2, sag ? Math.max(0, Math.min(a[1], b[1]) - sag) : (a[1] + b[1]) / 2), ...at(...b));
+    }
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 5;
+    ctx.stroke();
+    ctx.strokeStyle = '#38bdf8';
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+    if (!rope.tied) circle(...at(...points[points.length - 1]), 0.05 * u, '#38bdf8');
     ctx.restore();
   }
 
@@ -1361,6 +1594,16 @@
       const limb = state.limbs[key];
       if (state.draws[key]) drawDraw(limb.x, limb.y);
     }
+  }
+
+  function routeSent() {
+    showBanner('');
+    endBadgeEl.textContent = 'TOP!';
+    endBadgeEl.classList.remove('fall');
+    endTitleEl.textContent = 'Route Sent!';
+    endStatsEl.textContent =
+      `Top: ${timeAndEffort(state.top)}\nClipped in: ${timeAndEffort(state.done)}\nSlips: ${state.slipCount} · Snaps: ${state.snapCount}`;
+    endOverlayEl.classList.remove('hidden');
   }
 
   // The devices and their cords. A cord in use runs to the hand or the waist. It ties on at the front,
@@ -1505,6 +1748,9 @@
     inp.drawT = 0;
     inp.drawLock = false;
     inp.hoveredBolt = -1;
+    inp.clipT = 0;
+    inp.cleanT = 0;
+    inp.cleanLock = -1;
 
     if (hit.type === 'center') {
       // Body control engages directly without releasing any limb
@@ -1595,9 +1841,10 @@
       if (state.cord?.key === key || (state.hooked !== null && state.isOnFloor)) return [near('clip', harness())];
       return chalk();
     }
-    if (state.rope.carry === key) return [near('tie', harness())];
+    if (state.rope.carry === key) return state.rope.tied ? [] : [near('tie', harness())];
     const draw = near('draw', holster(key), CONFIG.holsterRadius);
     if (state.draws[key]) return [draw];
+    if (state.rope.tied && clippable().length && !state.rope.carry) return [draw, near('rope', harness()), ...chalk()];
     return [draw, ...(state.rope.tied && state.isOnFloor ? [near('untie', harness())] : chalk())];
   }
 
@@ -1763,10 +2010,18 @@
     inp.atWaist = waist && (handFull(key) || !hold || waist.d < dist(tx, ty, hold.x, hold.y)) ? waist.kind : null;
     if (inp.atWaist !== 'chalk') inp.chalkT = 0;
     if (inp.atWaist !== 'draw' && inp.atWaist !== 'untie') inp.drawT = 0;
-    const bolt = state.draws[key] && !inp.atWaist ? boltAt(tx, ty) : -1;
+    const found = state.draws[key] && !inp.atWaist ? boltAt(tx, ty) : -1;
+    const bolt = found === inp.cleanLock ? -1 : found;
     inp.hoveredBolt = bolt >= 0 && dist(anchor.x, anchor.y, level.bolts[bolt].x, level.bolts[bolt].y) <= meta.fullReach * 1.08 ? bolt : -1;
-    const end = level.rope && meta.isArm && !state.rope.tied && !handFull(key) ? ropeEnd() : null;
-    const onRope = !inp.atWaist && end !== null && dist(tx, ty, end.x, end.y) <= CONFIG.ropeReach;
+    // A rope end pulls a free hand in, and a rope in hand is pulled into a waiting quickdraw
+    let spot = null;
+    if (level.rope && meta.isArm && !inp.atWaist) {
+      if (!state.rope.tied && !handFull(key)) spot = ropeEnd();
+      else if (state.rope.tied && state.rope.carry === key) {
+        spot = clippable().map(clipPoint).find((c) => dist(tx, ty, c.x, c.y) <= CONFIG.clipReach) || null;
+      }
+    }
+    const onRope = spot !== null && dist(tx, ty, spot.x, spot.y) <= (state.rope.tied ? CONFIG.clipReach : CONFIG.ropeReach);
 
     if (inp.atWaist) {
       inp.hoveredHold = null;
@@ -1774,8 +2029,8 @@
       inp.aimTargetY = waist.y;
     } else if (onRope) {
       inp.hoveredHold = null;
-      inp.aimTargetX = end.x;
-      inp.aimTargetY = end.y;
+      inp.aimTargetX = spot.x;
+      inp.aimTargetY = spot.y;
     } else if (inp.hoveredBolt >= 0) {
       inp.hoveredHold = null;
       inp.aimTargetX = level.bolts[inp.hoveredBolt].x;
@@ -1815,7 +2070,9 @@
         // The hand keeps the rope until it ties in, or takes it back to the belayer and lets go
         const end = ropeEnd();
         limb.poise = null;
-        if (inp.hadRope && dist(limb.x, limb.y, end.x, end.y) <= CONFIG.ropeReach) {
+        if (state.rope.tied) {
+          state.rope.carry = null; // taken by mistake: just let go
+        } else if (inp.hadRope && dist(limb.x, limb.y, end.x, end.y) <= CONFIG.ropeReach) {
           state.rope.carry = null;
           spawnFloater(limb.x, limb.y + 0.14, 'ROPE BACK', '#38bdf8');
         }
@@ -1855,6 +2112,9 @@
     inp.drawT = 0;
     inp.drawLock = false;
     inp.hoveredBolt = -1;
+    inp.clipT = 0;
+    inp.cleanT = 0;
+    inp.cleanLock = -1;
   }
 
   canvas.addEventListener('pointerdown', onPointerDown);
@@ -1862,6 +2122,7 @@
   window.addEventListener('pointerup', onPointerUp);
   window.addEventListener('pointercancel', onPointerUp);
 
+  shoutBtn.addEventListener('pointerdown', shout);
   restartBtn.addEventListener('click', () => restart());
   playAgainBtn.addEventListener('click', () => restart());
 
@@ -2480,11 +2741,16 @@
       }
     };
     if (inp.mode === 'aiming') {
-      const colors = { clip: '#facc15', tie: '#38bdf8', untie: '#38bdf8', draw: '#c4b5fd', chalk: '#f8fafc' };
+      const colors = { clip: '#facc15', rope: '#38bdf8', tie: '#38bdf8', untie: '#38bdf8', draw: '#c4b5fd', chalk: '#f8fafc' };
       for (const t of waistTargets(inp.limbKey)) {
         const on = inp.atWaist === t.kind;
         const progress = t.kind === 'chalk' ? inp.chalkT : t.kind === 'draw' || t.kind === 'untie' ? inp.drawT : 1;
         ring(t, t.kind === 'draw' ? 0.08 : 0.09, colors[t.kind], on, progress);
+      }
+      if (inp.cleanT > 0) {
+        const on = state.placed.find((i) => dist(state.limbs[inp.limbKey].x, state.limbs[inp.limbKey].y,
+          drawMiddle(i).x, drawMiddle(i).y) <= CONFIG.boltSnapRadius);
+        if (on !== undefined) ring(drawMiddle(on), 0.14, '#fb923c', true, inp.cleanT);
       }
       // Free bolts light up for a hand with a quickdraw
       if (state.draws[inp.limbKey]) {
@@ -2570,7 +2836,7 @@
       if (isActive && inp.mode === 'arming') status = 'DRAG → +';
       else if (isActive && inp.mode === 'aiming') {
         status = state.cord?.key === q.key ? (cordHome(state.limbs[q.key]) ? 'PUT BACK' : 'HAS CORD')
-          : state.rope.carry === q.key ? 'HAS ROPE'
+          : state.rope.carry === q.key ? (inp.clipT > 0 ? 'CLIPPING…' : 'HAS ROPE')
           : inp.atWaist === 'draw' ? (state.draws[q.key] ? 'HAS DRAW' : 'TAKING…')
           : inp.atWaist === 'untie' ? 'UNTYING…'
           : inp.hoveredBolt >= 0 ? 'HANG IT!'
@@ -2742,6 +3008,9 @@
   // 6. Main Loop & HUD Sync
   // ---------------------------------------------------------------------------
   function updateHUD() {
+    const call = shoutLabel();
+    shoutBtn.classList.toggle('hidden', !call);
+    if (call && shoutBtn.textContent !== call) shoutBtn.textContent = call;
     effortValueEl.textContent = Math.round(state.effort);
     effortMeterEl.classList.toggle('straining', state.effortRate > 2.2);
 

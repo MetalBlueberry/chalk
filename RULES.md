@@ -24,7 +24,7 @@ Effort is the score: it only goes up and never ends the climb. A fall happens on
 
 ## Technique taught in the tips
 
-The **?** guide animates these (`SEQUENCES` in `guide.js`): step one foot up and push on it, keep the holding arm long (S1, S2); move your hips towards a foot before letting go (S3); don't pull up with your arms (S4); pose a limb in the air and move the body to reach further (S6, C6); clip into the auto belay (S7, F1-F6); tie into the rope and hang quickdraws (S8, S9, RP1-RP7).
+The **?** guide animates these (`SEQUENCES` in `guide.js`): step one foot up and push on it, keep the holding arm long (S1, S2); move your hips towards a foot before letting go (S3); don't pull up with your arms (S4); pose a limb in the air and move the body to reach further (S6, C6); clip into the auto belay (S7, F1-F6); tie into the rope and hang quickdraws (S8-S11, RP1-RP15).
 
 ## Body limits
 
@@ -64,7 +64,7 @@ The **?** guide animates these (`SEQUENCES` in `guide.js`): step one foot up and
 
 ## Rope climbing
 
-Turned on with the rope button in the top bar (or in the editor); it replaces the auto belays with bolts and anchors. Clipping the rope, catching falls, "Take!", lowering and cleaning are not built yet, so the rope does not hold you.
+Turned on with the rope button in the top bar (or in the editor); it replaces the auto belays with bolts and anchors.
 
 | # | Rule | Setting |
 |---|---|---|
@@ -75,6 +75,14 @@ Turned on with the rope button in the top bar (or in the editor); it replaces th
 | RP5 | Each hand takes a quickdraw from its own side of the waist by holding there. Come back to hang it up again. | `drawTakeTime`, `drawReturnTime` |
 | RP6 | A hand with a quickdraw or the rope cannot grab holds. | |
 | RP7 | A quickdraw hangs on a free bolt when released on it, by dragging the hand or the body. | `boltSnapRadius` |
+| RP8 | Tied, with a quickdraw or anchor nearby, a free hand takes the rope at the waist. Holding it there clips it; lifting the finger lets go. | `clipTime` |
+| RP9 | With no hand on and no foot on the floor, the highest clip catches you. You drop at least a little, plus twice your height above the clip. With nothing clipped, or too much rope out, you hit the floor (D1). | `catchSlack` |
+| RP10 | A badly tied knot gives way as soon as it takes your weight; the fall follows D1. | |
+| RP11 | Sitting on the rope you rest fully: no effort, no slips. You can swing the body within the rope's length, and two holds, one of them a hand, take you back on the wall. | |
+| RP12 | **TAKE!** locks the rope if a clip is above your waist, and drops you if not. **SLACK!**, or climbing past the clip, releases it. | |
+| RP13 | Hanging, the button is **LOWER ME!**; on the way down it is **STOP!**. | `lowerSpeed` |
+| RP14 | Clipping the rope into an anchor finishes the route. Being lowered to the floor after that ends the climb. | |
+| RP15 | A free hand held on a quickdraw takes it off and frees the rope from it; hang it back on your waist (RP5). The one you are hanging on stays. | `cleanTime` |
 
 ## Sweat and chalk
 

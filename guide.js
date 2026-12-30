@@ -120,6 +120,15 @@
       if (marks.placed) drawQuickdraw(ctx, toX(scene.bolt[0]), toY(scene.bolt[1]));
     }
     if (marks.knot) drawKnotHint(ctx, 44, 52);
+    if (marks.shout) {
+      ctx.font = '900 14px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#facc15';
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 3;
+      ctx.strokeText(marks.shout, w / 2, 20);
+      ctx.fillText(marks.shout, w / 2, 20);
+    }
 
     // Dashed ring on a posed hand, solid ring on a hold that is about to be grabbed
     const ring = (x, y, r, color, dash) => {
@@ -201,7 +210,9 @@
         : marks.rope === 'tied' ? [ev.body.pelvisX, ev.body.pelvisY + P.CONFIG.harnessRise]
           : [ev.ik[marks.rope].endX, ev.ik[marks.rope].endY];
       line([[x, 0.05], [x - 0.14, 0.86]], '#0284c7', 2.5);
-      line([[x - 0.14, 0.86], end], '#0284c7', 2.5);
+      const via = marks.clipped ? [[scene.bolt[0], scene.bolt[1] - P.CONFIG.drawLength]] : [];
+      if (marks.hand) via.push([ev.ik[marks.hand].endX, ev.ik[marks.hand].endY]);
+      line([[x - 0.14, 0.86], ...via, end], '#0284c7', 2.5);
       dot(end[0], end[1], 3.5, '#38bdf8');
     }
     ctx.restore();
@@ -347,7 +358,7 @@
     { id: 'S9', title: 'Quickdraws: take one, hang it on a bolt',
       note: 'Each hand takes a quickdraw from its own side: hold it there for a moment. Took one by mistake? Move away and come back. ' +
         'With a quickdraw in hand you cannot grab holds. Let go on a bolt, or carry your body there with the hand posed. ' +
-        'Clipping the rope into it comes next, so for now the rope does not catch you.',
+        'The next lessons clip the rope into it.',
       panes: [pane('', 0, [
         step('Quickdraws hang at your sides', 0, 1.4, [1.30, 0.80], [0, 0.96, 0.75], [0, 1.64, 0.75], [1.15, 0], [1.45, 0]),
         mark(step('Hold a hand there to take one', 0.8, 1.0, [1.30, 0.80], [0, 0.96, 0.75], [0, 1.51, 0.82], [1.15, 0], [1.45, 0]), { draw: 'RH' }),
@@ -355,6 +366,30 @@
         mark(step('Let go: it hangs there', 0.1, 1.2, [1.30, 0.80], [0, 0.96, 0.75], [0, 1.62, 1.70], [1.15, 0], [1.45, 0]), { placed: true }),
         mark(step('Your hand is free again', 0.9, 1.6, [1.30, 0.80], [0, 0.96, 0.75], [0, 1.64, 0.75], [1.15, 0], [1.45, 0]), { placed: true }),
       ], undefined, { bolt: [1.62, 1.70], draws: true })] },
+    { id: 'S10', title: 'Rope: clip, fall, take',
+      note: 'With a quickdraw on the wall, bring a free hand to your waist to take the rope, and hold it on the quickdraw to clip. ' +
+        'Lift your finger to let go of a rope you did not want. If you come off, the highest clip catches you: ' +
+        'the further you are above it, the longer the fall. TAKE! locks the rope so you can sit and rest, but only if a clip ' +
+        'is above your waist, or you drop. Grab holds again to climb on. A bad knot gives way.',
+      panes: [pane('', 0, [
+        mark(step('A quickdraw waits for the rope', 0, 1.2, [1.30, 0.80], [0, 0.96, 0.75], [0, 1.64, 0.75], [1.15, 0], [1.45, 0]), { rope: 'tied', placed: true }),
+        mark(step('Hand to your waist: you have the rope', 0.8, 0.6, [1.30, 0.80], [0, 0.96, 0.75], [0, 1.30, 0.93], [1.15, 0], [1.45, 0]), { rope: 'tied', hand: 'RH', placed: true }),
+        mark(step('Hold it on the quickdraw', 1.2, 0.9, [1.30, 0.80], [0, 0.96, 0.75], [0, 1.62, 1.54], [1.15, 0], [1.45, 0]), { rope: 'tied', hand: 'RH', placed: true }),
+        mark(step('Clipped! Climb on', 1.8, 0.8, [1.30, 1.45], [1.05, 2.25], [1.55, 2.25], [1.15, 0.80], [1.45, 0.80]), { rope: 'tied', placed: true, clipped: true }),
+        mark(step('You slip: the quickdraw catches you', 0.7, 1.6, [1.55, 0.95], [0, 1.25, 0.95], [0, 1.90, 0.95], [0, 1.45, 0.28], [0, 1.65, 0.28]), { rope: 'tied', placed: true, clipped: true, shout: 'CAUGHT!' }),
+        mark(step('Hanging, you rest fully', 0.3, 1.8, [1.55, 0.95], [0, 1.25, 0.95], [0, 1.90, 0.95], [0, 1.45, 0.28], [0, 1.65, 0.28]), { rope: 'tied', placed: true, clipped: true }),
+      ], undefined, { belayer: 2.35, bolt: [1.62, 1.70], draws: true })] },
+    { id: 'S11', title: 'Rope: anchor, lower, clean',
+      note: 'At the top, clip the rope straight into the anchor: that finishes the route. Press TAKE!, let go and press LOWER ME!. ' +
+        'STOP! holds you where you are, so you can climb again or clean: hold a free hand on a quickdraw for a moment to take it, ' +
+        'then hold it at your side to hang it on your waist.',
+      panes: [pane('', 0, [
+        mark(step('Sit on the rope', 0, 1.2, [1.55, 0.95], [0, 1.25, 0.95], [0, 1.90, 0.95], [0, 1.45, 0.28], [0, 1.65, 0.28]), { rope: 'tied', placed: true, clipped: true, shout: 'LOWER ME!' }),
+        mark(step('STOP! next to a quickdraw', 0.6, 0.8, [1.45, 0.90], [0, 1.15, 0.90], [0, 1.80, 0.90], [0, 1.35, 0.23], [0, 1.55, 0.23]), { rope: 'tied', placed: true, clipped: true, shout: 'STOP!' }),
+        mark(step('Hold a hand on it to take it', 0.9, 1.4, [1.45, 0.90], [0, 1.15, 0.90], [0, 1.62, 1.62], [0, 1.35, 0.23], [0, 1.55, 0.23]), { rope: 'tied', placed: true, clipped: true }),
+        mark(step('It is yours', 0.1, 0.8, [1.45, 0.90], [0, 1.15, 0.90], [0, 1.62, 1.62], [0, 1.35, 0.23], [0, 1.55, 0.23]), { rope: 'tied', draw: 'RH' }),
+        mark(step('Hang it back on your waist', 0.9, 1.4, [1.45, 0.90], [0, 1.15, 0.90], [0, 1.66, 0.92], [0, 1.35, 0.23], [0, 1.55, 0.23]), { rope: 'tied', draw: 'RH' }),
+      ], undefined, { belayer: 2.35, bolt: [1.62, 1.70], draws: true })] },
     { id: 'S2', title: 'How to climb up', panes: [pane('', 0.30, [
       step('Hang low on long arms', 0, 1.4, [1.486, 0.969], [0.824, 1.766], [1.78, 2.00], [1.00, 0.36], [1.50, 0.48]),
       step('Step one foot up: the left one', 0.8, 0.5, [1.486, 0.969], [0.824, 1.766], [1.78, 2.00], [1.08, 0.62], [1.50, 0.48]),

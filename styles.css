@@ -387,6 +387,8 @@ body {
 
 .top-banner { position: absolute; top: 58px; left: 50%; transform: translateX(-50%); z-index: 4; width: max-content; max-width: 92%; padding: 8px 14px; border-radius: 14px; background: rgba(15, 23, 42, 0.88); border: 1px solid #5eead4; color: #fff; text-align: center; font: 700 12px/1.5 system-ui, sans-serif; white-space: pre-line; pointer-events: none; }
 .top-banner.hidden { display: none; }
+.shout { position: absolute; right: 10px; bottom: calc(43% + 8px); z-index: 4; padding: 10px 16px; border-radius: 999px; border: 2px solid #0f172a; background: #facc15; color: #0f172a; font: 900 13px system-ui, sans-serif; box-shadow: 0 3px 10px rgba(0, 0, 0, 0.35); touch-action: none; }
+.shout.hidden { display: none; }
 .test-bar:not(.hidden) ~ .top-banner { top: 100px; }
 
 /* Falling without the belay: the screen darkens and the words come up slowly, after you have seen the fall */

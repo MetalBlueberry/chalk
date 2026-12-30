@@ -62,6 +62,11 @@
     drawReturnTime: 0.25,     // and this long, coming back, to hang it up again
     boltSnapRadius: 0.14,     // how close a quickdraw must be to a bolt to hang on it
     ropeReach: 0.2,           // how close a hand must pass to take the rope end
+    drawLength: 0.16,         // a quickdraw hangs this far below its bolt (m)
+    clipReach: 0.14,          // how close the rope must be to a quickdraw to clip it
+    clipTime: 0.5,            // and how long it has to stay there (s)
+    catchSlack: 0.3,          // you always drop at least this far before the rope holds (m)
+    cleanTime: 1,             // hold a hand on a quickdraw this long to take it off the bolt (s)
     belayerSpeed: 2.0,        // m/s along the mat
     chalkDrop: 0.04,         // the chalk bag sits this far below the hips...
     harnessRise: 0.13,        // ...and the belay clips on this far above them (m)
