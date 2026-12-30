@@ -148,7 +148,7 @@
       effort: 0,          // total spent on this climb; only ever goes up
       effortRate: 0,
       effortLevel: { LH: 0, RH: 0, LF: 0, RF: 0 }, // last effort level sounded, per limb
-      effortCooldown: 0,  // seconds until the next effort sound may play
+      effortSince: 99,    // seconds since the last effort sound
       atBag: {},          // playback: which hands are in the chalk bag
       say: null,          // what your partner is saying: { text, life, urgent }
       nagIn: 0,           // seconds until they warn you again about your knot
@@ -524,9 +524,42 @@
     }
   }
 
+  // Your voice: 1 light (yellow), 2 medium (red), 3 hard (close to slipping).
+  // Seconds since the last sound, whichever it was, before each may play
+  const EFFORT_GAP = { 1: 8, 2: 5, 3: 1.5 };
+  const EFFORT_MARGIN = 0.1; // how far back under yellow or red a limb must ease before it counts again
+
+  function effortOf(k, stress, hard) {
+    if (hard) return 3;
+    const was = state.effortLevel[k];
+    if (stress > CONFIG.yellowMax - (was >= 2 ? EFFORT_MARGIN : 0)) return 2;
+    return stress > CONFIG.restThreshold - (was >= 1 ? EFFORT_MARGIN : 0) ? 1 : 0;
+  }
+
+  // It sounds when a limb's level rises, the hardest first. Medium and hard wait for their gap and
+  // play if the limb is still at it; light is skipped. One light or medium sound speaks for every
+  // limb, but each limb that gets to hard has its own.
+  function voiceEffort(efforts) {
+    const voiced = state.effortLevel;
+    let top = null;
+    for (const k of Object.keys(efforts)) {
+      if (efforts[k] < voiced[k]) voiced[k] = efforts[k]; // eased off: can rise and sound again
+      if (efforts[k] > voiced[k] && (!top || efforts[k] > efforts[top])) top = k;
+    }
+    if (!top) return;
+    const plays = state.effortSince >= EFFORT_GAP[efforts[top]];
+    if (plays) {
+      window.ChalkAudio?.playEffort(efforts[top]);
+      state.effortSince = 0;
+    }
+    for (const k of Object.keys(efforts)) {
+      if (efforts[k] === 1 || (plays && (k === top || efforts[k] === 2))) voiced[k] = efforts[k];
+    }
+  }
+
   function updatePhysicsAndEnergy(dt) {
     state.time += dt;
-    state.effortCooldown = Math.max(0, state.effortCooldown - dt);
+    state.effortSince += dt;
 
     ageEffects(dt); // particles & floating labels, regardless of mode
     nagAboutKnot(dt);
@@ -852,6 +885,7 @@
     const legsOnly = !sandbox() && activeHands.length === 0 && !state.limbs.LF.onFloor && !state.limbs.RF.onFloor;
     const legDrain = legsOnly ? noHandDrain() : 0;
     let poiseDrain = 0;
+    const efforts = {}; // how hard each limb is working, for the voice
     for (const k of LIMB_KEYS) {
       const limb = state.limbs[k];
       const isAnchored = limb.holdId !== null || limb.onFloor;
@@ -917,26 +951,12 @@
         triggerHaptic(35);
       }
 
-      // Human effort voice: sound only when a limb's effort level RISES,
-      // so a straining limb speaks once per step, not every frame.
-      // Level 1 light when stress first passes green into yellow (> 0.34),
-      // 2 medium into red (> 0.66), 3 hard when fatigue is close to a slip.
       if (state.mode === 'playing' && !sandbox() && isAnchored) {
-        const stress = Math.max(limb.tension, limb.fatigue * 0.92);
-        const level = limb.fatigue >= 0.85 ? 3 : stress > CONFIG.yellowMax ? 2 : stress > CONFIG.restThreshold ? 1 : 0;
-        if (level > state.effortLevel[k]) {
-          if (state.effortCooldown <= 0) {
-            window.ChalkAudio?.playEffort(level);
-            state.effortLevel[k] = level;
-            state.effortCooldown = 1.5;
-          }
-          // On cooldown the stored level is left alone, so the rise
-          // still sounds once the cooldown has expired.
-        } else if (level < state.effortLevel[k]) {
-          state.effortLevel[k] = level; // recovered: can rise and sound again
-        }
+        // Hard is when the fatigue is close to a slip
+        efforts[k] = effortOf(k, Math.max(limb.tension, limb.fatigue * 0.92), limb.fatigue >= 0.85);
       }
     }
+    voiceEffort(efforts);
 
     // Also catch losing the last hand due to a fatigue slip on this same frame
     const anyFootOnFloorAfter = state.limbs.LF.onFloor || state.limbs.RF.onFloor;
@@ -3752,16 +3772,12 @@
         state.placed.length > before.placed || (drew && state.placed.length === before.placed)) audio?.playClip();
     if (lowering) audio?.playLowering();
     else audio?.stopLowering();
+    const efforts = {};
     for (const k of LIMB_KEYS) {
       const stress = state.limbs[k].tension;
-      const effort = stress >= 0.8 ? 3 : stress > CONFIG.yellowMax ? 2 : stress > CONFIG.restThreshold ? 1 : 0;
-      if (effort > state.effortLevel[k]) {
-        if (state.effortCooldown > 0) continue;
-        audio?.playEffort(effort);
-        state.effortCooldown = 1.5;
-      }
-      state.effortLevel[k] = effort;
+      efforts[k] = effortOf(k, stress, stress >= 0.8);
     }
+    voiceEffort(efforts);
   }
 
   // Sweat and chalk are not recorded: they follow from where the hands were and how hard they worked
@@ -4000,7 +4016,7 @@
         state.draws = { LH: Boolean(gear.draws?.[0]), RH: Boolean(gear.draws?.[1]) };
       }
       state.hushed = !audible;
-      state.effortCooldown = Math.max(0, state.effortCooldown - dt);
+      state.effortSince += dt;
       if (audible) showSounds(before, gear?.low);
       else window.ChalkAudio?.stopLowering();
       showSweat(seconds, audible);
