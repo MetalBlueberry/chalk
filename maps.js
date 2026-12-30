@@ -94,7 +94,7 @@
     if (editing === null) return;
     const entry = list[editing];
     if (entry.kind !== 'own') {
-      // Built-in and downloaded maps stay as they are: the change goes into your copy
+      // A downloaded map stays as it was: the change makes it yours (built-in ones are copied before editing)
       list[editing] = { kind: 'own', name: `${nameOf(entry)} (mine)`, from: entry.builtin };
     }
     list[editing].data = plain(level);
@@ -115,14 +115,10 @@
     return { ...plain(level), name: typeof data.name === 'string' ? data.name.slice(0, 40) : '', climbs: C.clean(data.climbs) };
   }
 
-  const shipped = new Set(); // climbs that come with the game, so links need not carry them
-
   async function loadClimbs() {
     try {
       const data = await (await fetch('maps/climbs.json', { cache: 'no-cache' })).json();
-      const climbs = C.clean(data.climbs);
-      for (const c of climbs) shipped.add(c.id);
-      C.absorb(climbs);
+      C.ship(data.climbs); // links need not carry these: everyone has them
     } catch (_) { /* none to be had */ }
   }
 
@@ -270,7 +266,7 @@
       try {
 
         // Everyone has the built-in maps: naming one is enough, unless you have a climb to send along
-        const brief = entry.kind === 'builtin' && (climbs || C.proof(mapOf(entry))).every((c) => shipped.has(c.id));
+        const brief = entry.kind === 'builtin' && (climbs || C.proof(mapOf(entry))).every(C.isShipped);
         link = brief ? `${global.location.origin}${global.location.pathname}#map=${entry.builtin}`
           : await shareLink(nameOf(entry), mapOf(entry), climbs);
         if (navigator.share) return await navigator.share({ title: nameOf(entry), url: link });
@@ -408,7 +404,20 @@
     get editing() { return editing; },
     get rope() { return rope; },
     setRope(on) { rope = on; write('chalk.rope', on); },
-    edit(index) { editing = list[index] ? index : null; return editing !== null; },
+    // Opens map `index` in the editor. A built-in one is never edited: you are offered a copy of it.
+    // false: there is no such map. null: you said no.
+    edit(index) {
+      const entry = list[index];
+      if (!entry) return false;
+      if (entry.kind === 'builtin') {
+        if (!global.confirm(`"${nameOf(entry)}" is built in and cannot be changed. Make your own copy to edit?`)) return null;
+        index += 1;
+        list.splice(index, 0, { kind: 'own', name: `${nameOf(entry)} (mine)`, from: entry.builtin, data: plain(mapOf(entry)) });
+        persist();
+      }
+      editing = index;
+      return true;
+    },
     endEdit() { const index = editing; editing = null; return index; },
     startOf: (index) => spans[index]?.start,
     startNear: (x) => spans[indexAt(x)]?.start,

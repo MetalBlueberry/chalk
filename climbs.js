@@ -24,9 +24,12 @@
   const finishes = (map) => map.holds.filter((h) => h.type === 'finish');
   const proves = (climb, map) =>
     finishes(map).some((h) => fits(climb.finish, h)) && climb.holds.every((s) => map.holds.some((h) => fits(s, h)));
+  // Least effort first, then quickest. Older climbs did not note their effort, so they come last
+  const effortOf = (c) => (Number.isFinite(c.effort) ? c.effort : Infinity);
+  const better = (a, b) => effortOf(a) - effortOf(b) || a.time - b.time;
   const proofOf = (map, finish, climbs) => climbs
     .filter((c) => fits(c.finish, finish) && proves(c, map))
-    .sort((a, b) => a.time - b.time)[0];
+    .sort(better)[0];
 
   // To travel, a climb is packed: each number's whole story together, which compresses far better than
   // frame by frame. Every frame and position is kept; only the limb colours get coarser.
@@ -68,9 +71,21 @@
     } catch (_) { return false; }
   }
 
+  // The climbs that come with the game are held apart from yours, so an update replaces them cleanly
+  const SHIPPED = 'chalk.shipped';
+  let shipped = [];
+  try { shipped = clean(JSON.parse(global.localStorage.getItem(SHIPPED))); } catch (_) { /* none yet */ }
+  const isShipped = (climb) => shipped.some((s) => s.id === climb.id);
+  function ship(list) {
+    shipped = clean(list);
+    try { global.localStorage.setItem(SHIPPED, JSON.stringify(list)); } catch (_) { /* keep them in memory */ }
+  }
+  // Every climb there is on this device, each once
+  const known = () => [...saved, ...shipped.filter((s) => !saved.some((c) => c.id === s.id))];
+
   // Adds the climbs that came with a map
   function absorb(list) {
-    const fresh = clean(list).filter((c) => !saved.some((s) => s.id === c.id));
+    const fresh = clean(list).filter((c) => !known().some((s) => s.id === c.id));
     if (!fresh.length) return;
     saved.push(...fresh);
     persist();
@@ -82,15 +97,15 @@
   const when = (c) => new Date(Number.isFinite(c.date) ? c.date : parseInt(c.id.slice(0, 8), 36))
     .toLocaleString([], { dateStyle: 'short', timeStyle: 'short' });
 
-  // What goes along with a map when it is shared: the quickest climb of each route, on rope and without
+  // What goes along with a map when it is shared: the least tiring climb of each route, on rope and without
   function proof(map, extra = []) {
-    const all = [...saved, ...clean(extra)];
+    const all = [...known(), ...clean(extra)];
     const kinds = [all.filter((c) => style(c) === 'rope'), all.filter((c) => style(c) !== 'rope')];
     return [...new Set(finishes(map).flatMap((h) => kinds.map((climbs) => proofOf(map, h, climbs))).filter(Boolean))];
   }
 
   function status(map, extra = []) {
-    const all = [...saved, ...clean(extra)];
+    const all = [...known(), ...clean(extra)];
     return { total: finishes(map).length, done: finishes(map).filter((h) => proofOf(map, h, all)).length };
   }
 
@@ -151,7 +166,7 @@
     for (const h of now.holds) take.holds.add(h);
     const topped = now.hands.filter((h) => h.type === 'finish' && !take.reached.has(h.id));
     for (const hold of topped) {
-      take.reached.set(hold.id, { hold, time: now.time, shift: global.ChalkMaps.shiftAt(hold.x) });
+      take.reached.set(hold.id, { hold, time: now.time, effort: now.effort, shift: global.ChalkMaps.shiftAt(hold.x) });
     }
 
     elapsed += dt;
@@ -169,7 +184,7 @@
   }
 
   // Turns the attempt so far into a climb of the map the finish is on
-  function keep(attempt, { hold, time, shift }) {
+  function keep(attempt, { hold, time, effort, shift }) {
     const local = (x) => Math.round((x - shift) * 100) / 100;
     const holdSign = (h) => sign({ ...h, x: local(h.x) });
     const move = (p) => p && [local(p[0]), ...p.slice(1)];
@@ -198,12 +213,13 @@
       rope: attempt.rope,
       fps: FPS,
       time: Math.round(time * 10) / 10,
+      effort: Math.round(effort),
       finish: holdSign(hold),
       holds: [...attempt.holds].map(holdSign),
       gear,
       frames,
     });
-    showPrompt(`Topped in ${time.toFixed(1)}s. Save this climb?`, true);
+    showPrompt(`Topped in ${time.toFixed(1)}s, effort ${Math.round(effort)}. Save this climb?`, true);
   }
 
   // The little prompt after a climb
@@ -300,8 +316,9 @@
   function ask() {
     const map = global.ChalkMaps.mapAt(global.ChalkGame.x);
     const rows = [];
+    const carried = proof(map); // what goes along when this map is shared
     for (const finish of finishes(map)) {
-      const climbs = saved.filter((c) => fits(c.finish, finish) && proves(c, map)).sort((a, b) => a.time - b.time);
+      const climbs = known().filter((c) => fits(c.finish, finish) && proves(c, map)).sort(better);
       const title = document.createElement('h3');
       title.textContent = routeName(map, finish);
       rows.push(title);
@@ -310,14 +327,24 @@
         none.textContent = '“No idea. Nobody has made it yet.”';
         rows.push(none);
       }
-      for (const climb of climbs) {
+      // The bests first: the ones that took least effort, which are what the map is shared with
+      const best = climbs.filter((c) => carried.includes(c));
+      const others = climbs.filter((c) => !carried.includes(c));
+      const heading = (text) => Object.assign(document.createElement('h4'), { textContent: text });
+      for (const climb of [...best, ...others]) {
+        if (climb === best[0]) rows.push(heading('★ Best · shared with the map'));
+        if (climb === others[0]) rows.push(heading('Other recordings'));
         const row = document.createElement('div');
         row.className = 'map-row';
         const go = document.createElement('button');
         go.type = 'button';
         go.className = 'map-name';
-        go.textContent = `▶ ${climb.time}s · ${style(climb)}`;
-        go.append(Object.assign(document.createElement('small'), { textContent: when(climb) }));
+        const effort = Number.isFinite(climb.effort) ? climb.effort : '—';
+        go.textContent = `▶ effort ${effort} · ${climb.time}s · ${style(climb)}`;
+        go.append(Object.assign(document.createElement('small'), { textContent: [
+          when(climb),
+          isShipped(climb) ? 'comes with the game' : 'yours',
+        ].join(' · ') }));
         go.addEventListener('click', () => {
           $('howOverlay').classList.add('hidden');
           watch(climb);
@@ -337,7 +364,8 @@
           persist();
           ask();
         });
-        row.append(go, share, remove);
+        row.append(go, share);
+        if (!isShipped(climb)) row.append(remove); // the game's own cannot be deleted
         rows.push(row);
       }
     }
@@ -371,5 +399,5 @@
     $('showStopBtn').addEventListener('click', stop);
   }
 
-  global.ChalkClimbs = { start, record, play, stop, absorb, proof, status, warning, clean, slim };
+  global.ChalkClimbs = { start, record, play, stop, absorb, ship, isShipped, proof, status, warning, clean, slim };
 })(window);

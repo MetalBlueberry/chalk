@@ -3363,6 +3363,7 @@
       return {
         state,
         time: state.elapsedTime,
+        effort: state.effort,
         rope: level.rope,
         grounded: state.mode !== 'lowering' && state.limbs.LF.onFloor && state.limbs.RF.onFloor,
         holds: held(LIMB_KEYS),

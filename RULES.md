@@ -136,10 +136,10 @@ Note moves that feel wrong here, with what you did and what you expected.
 | # | Rule |
 |---|---|
 | M1 | The wall is every loaded map side by side, in list order. The first one gives the start; the arrows travel between them, and restart goes to the start of the map you are on. |
-| M2 | Built-in maps (`maps/*.json`, by grade: 5, 6, 7, 8 and boulders) are read-only and update with the game. Editing one turns it into your copy. |
+| M2 | Built-in maps (`maps/*.json`, by grade: 5, 6, 7, 8 and boulders) are read-only and update with the game. To edit one you are asked to make your own copy; the built-in stays. |
 | M3 | Your maps are saved in the browser. Add one blank, as a copy, from text, from a link to its JSON, or from a share link. |
 | M4 | Every map carries both its auto belays and its bolts and anchors; rope or belay is your setting for what you see. |
-| M5 | A climb is recorded from grabbing the cord, rope or first hold until you are back on the mat; if it reached a finish it can be saved. It must start with no quickdraws or clipped rope on the wall (restart, or remove them first). It counts for a map while the holds it used are unchanged. Sharing or loading a map with unclimbed routes warns but does not forbid. A shared map carries the fastest climb of each route on rope and the fastest without; sharing from "Show me how" carries only the chosen one. |
+| M5 | A climb is recorded from grabbing the cord, rope or first hold until you are back on the mat; if it reached a finish it can be saved. It must start with no quickdraws or clipped rope on the wall (restart, or remove them first). It counts for a map while the holds it used are unchanged. Sharing or loading a map with unclimbed routes warns but does not forbid. A shared map carries the climb of each route that took least effort on rope, and the one without; sharing from "Show me how" carries only the chosen one. Built-in maps come with those climbs; any others are yours and stay on your device. |
 | M7 | Topped and clipped to the auto belay, a JUMP! button lets go, and the belay lowers you. |
 | M6 | "Show me how" plays a saved climb of the map you stand on: your partner climbs, and on rope you hold it. Test mode records nothing. |
 

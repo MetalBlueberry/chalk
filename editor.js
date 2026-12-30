@@ -420,7 +420,9 @@
   // Editing shows one map by itself: the one asked for, or the one you are standing on
   function setOpen(on, index) {
     if (on && M.editing === null) {
-      if (!M.edit(index ?? M.indexAt(game.x))) return maps.open(); // no maps to edit
+      const ready = M.edit(index ?? M.indexAt(game.x));
+      if (ready === null) return; // a built-in map, and no copy wanted
+      if (!ready) return maps.open(); // no maps to edit
       history.length = 0;
       $('undoBtn').disabled = true;
       game.setLevel(M.wall());
