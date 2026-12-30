@@ -719,7 +719,7 @@
     const handsHolding =
       (state.limbs.LH.holdId !== null ? 1 : 0) +
       (state.limbs.RH.holdId !== null ? 1 : 0);
-    if (state.mode === 'playing' && !anyFootOnFloor && handsHolding === 0 && loseGrip()) return;
+    if (state.mode === 'playing' && !anyFootOnFloor && handsHolding === 0 && !standing() && loseGrip()) return;
 
     // Free limbs: dragged, held where they were let go (carried with the body), or dangling
     const body = getBodyAnchors(state.pelvisX, state.pelvisY, state.tilt);
@@ -792,6 +792,9 @@
     );
     state.offAngle = evaluation.offAngle;
 
+    // With no hand on, the legs hold everything, and give out fast unless they are well placed
+    const legsOnly = !sandbox() && activeHands.length === 0 && !state.limbs.LF.onFloor && !state.limbs.RF.onFloor;
+    const legDrain = legsOnly ? noHandDrain() : 0;
     let poiseDrain = 0;
     for (const k of LIMB_KEYS) {
       const limb = state.limbs[k];
@@ -808,7 +811,14 @@
       }
 
       // Fatigue update: restores completely in green / unloaded positions!
-      if (limb.poise) {
+      // How far a foot on a hold is above where it can work: the hips have dropped below it
+      const over = !LIMB_META[k].isArm && limb.holdId !== null ? limb.y - state.pelvisY - CONFIG.footMaxAboveHip : 0;
+      const giving = !sandbox() && !LIMB_META[k].isArm && limb.holdId !== null && (legsOnly || over > 0.01);
+
+      if (giving) {
+        const high = over > 0.01 ? CONFIG.highFootTireRate + CONFIG.highFootTireGain * over : 0;
+        limb.fatigue = Math.min(1, limb.fatigue + Math.max(high, legDrain) * dt);
+      } else if (limb.poise) {
         // Held in the air: it tires slowly, and in the end drops to hanging
         const strain = poiseStrain(k);
         poiseDrain += strain * CONFIG.poiseEffortDrain;
@@ -831,7 +841,7 @@
       updateSweat(limb, dt, onWall);
 
       // Recoverable SLIP if limb is abused at red until fatigue maxes out
-      if (onWall && !sandbox() && limb.holdId !== null && limb.fatigue >= 1.0) {
+      if ((onWall || giving) && !sandbox() && limb.holdId !== null && limb.fatigue >= 1.0) {
         limb.holdId = null;
         limb.onFloor = false;
         limb.fatigue = CONFIG.slipFatigueReset;
@@ -869,7 +879,7 @@
     const handsHoldingAfter =
       (state.limbs.LH.holdId !== null ? 1 : 0) +
       (state.limbs.RH.holdId !== null ? 1 : 0);
-    if (state.mode === 'playing' && !anyFootOnFloorAfter && handsHoldingAfter === 0 && loseGrip()) return;
+    if (state.mode === 'playing' && !anyFootOnFloorAfter && handsHoldingAfter === 0 && !standing() && loseGrip()) return;
 
     if (onWall && state.started && !state.done && !ropeTaut()) {
       const rate = evaluation.coreDrain + poiseDrain;
@@ -1019,6 +1029,24 @@
     triggerHaptic(18);
   }
 
+  // Feet on holds keep you up a moment with no hand on. Not on the auto belay, which lowers you at once
+  const standing = () => state.hooked === null && !sandbox() &&
+    [state.limbs.LF, state.limbs.RF].some((foot) => foot.holdId !== null);
+
+  // Fatigue per second for legs holding you alone (RULES.md E12)
+  function noHandDrain() {
+    const feet = ['LF', 'RF'].filter((k) => state.limbs[k].holdId !== null);
+    if (!feet.length || !state.ik) return 0;
+    const xs = feet.map((k) => state.limbs[k].x);
+    const out = Math.max(0, Math.min(...xs) - 0.08 - state.pelvisX, state.pelvisX - Math.max(...xs) - 0.08);
+    const balanced = 1 - clamp(out / 0.2, 0, 1);
+    const straight = Math.min(...feet.map((k) => clamp((state.ik[k].jointAngleDeg - 100) / 55, 0, 1)));
+    const strain = Math.max(...feet.map((k) => state.limbs[k].tension));
+    const calm = clamp((CONFIG.yellowMax - strain) / (CONFIG.yellowMax - CONFIG.restThreshold), 0, 1);
+    const good = balanced * straight * calm * (feet.length === 2 ? 1 : 0.6);
+    return lerp(CONFIG.noHandDrainFast, CONFIG.noHandDrainSlow, Math.sqrt(good));
+  }
+
   // No hand on and no foot on the mat: the belay catches you, or you fall
   function loseGrip() {
     if (level.rope && state.rope.tied) {
@@ -1145,6 +1173,7 @@
           inp.drawT = 0;
           inp.drawLock = true;
           spawnFloater(home.x, home.y + 0.16, state.draws[key] ? 'QUICKDRAW' : 'PUT BACK', '#e2e8f0');
+          window.ChalkAudio?.playClip();
           triggerHaptic(18);
         }
       }
@@ -1312,7 +1341,6 @@
     if (!ropeLocked()) return;
     if (rope.lowering && state.pelvisY <= 0.74) {
       unlockRope();
-      window.ChalkAudio?.stopLowering();
       for (const k of ['LF', 'RF']) {
         Object.assign(state.limbs[k], { x: state.pelvisX + LIMB_META[k].side * 0.14, y: 0, onFloor: true });
       }
@@ -1398,11 +1426,9 @@
     const rope = state.rope;
     if (call === 'STOP!') {
       rope.lowering = false;
-      window.ChalkAudio?.stopLowering();
     } else if (call === 'LOWER ME!') {
       letGoAll();
       rope.lowering = true;
-      window.ChalkAudio?.playLowering();
     } else if (call === 'SLACK!') unlockRope();
     else {
       const clip = topClip();

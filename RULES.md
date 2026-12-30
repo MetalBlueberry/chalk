@@ -21,6 +21,8 @@ Effort is the score: it only goes up and never ends the climb. A fall happens on
 | E8 | Swinging out past your feet (barn door) strains the opposite arm. | P9 | counter-arm pull in `evaluatePose` |
 | E9 | Every hand move made with no leg helping costs a burst of effort, so moving fast does not make arms-only climbing cheap. | in game only | `campusMoveCost` |
 | E10 | With one hand and one foot, what counts is how long your body is. Both arm and leg long is the best (Easy), either one bent is Tiring, both bent is Hard: the hand and foot are close and muscle has to hold you. | P6, P14, P19, P20 | `foldedElbowDeg`, `foldedKneeDeg`, `oneLimbFoldDrain`, `bothFoldedDrain` |
+| E11 | A foot left well above the hips (they dropped below it) tires very fast and soon comes off, the higher the faster. | | `footMaxAboveHip`, `highFootTireRate`, `highFootTireGain` |
+| E12 | With no hand on, feet on holds keep you up only for a while. Straight legs, hips over the feet and no strain last several seconds; strained or bent legs give about half a second. One foot is worse than two. Then you fall, or the rope catches you. | in game only | `noHandDrainSlow`, `noHandDrainFast` |
 
 ## Technique taught in the tips
 
@@ -51,7 +53,7 @@ The **?** guide animates these (`SEQUENCES` in `guide.js`): step one foot up and
 | F1 | A hand on a finish block shows the time and effort so far. The climb goes on: the route is not done yet. | |
 | F2 | Each auto belay cord waits with its clip near the mat. A free hand takes it by resting on the clip for a moment; bringing it to the waist hooks you in, and you climb with it. Until you hook in, that hand keeps the cord and cannot grab a hold. To put it back, take it to where it waited and let go there. | `cordReach`, `cordDwell`, `belayClipY` |
 | F3 | The route is done, and time and effort stop, once you have touched the finish and are clipped in. | |
-| F4 | Hooked, nothing lets go by itself. When no hand holds and no foot is on the mat (you let go, or slip), the belay lowers you. Before the finish you land still hooked and carry on. Not hooked, you fall, and the screen says YOU DIED. | `lowerSpeed` |
+| F4 | Hooked, nothing lets go by itself. When no hand holds and no foot is on the mat (you let go, or slip), the belay lowers you at once. Before the finish you land still hooked and carry on. Not hooked, your feet hold you as in E12, then you fall, and the screen says YOU DIED. | `lowerSpeed` |
 | F5 | Auto belays are placed in the editor (**✎ → Belay**). A saved wall that never had any gets one above each finish. | |
 | F6 | Unhooking only works standing on the mat: bring a hand to the waist and it takes the cord, which you then put back (F2). While a hand holds the cord, a ring marks where it goes back. The belay ties on above the chalk bag, and we see the climber from behind, so the cord is drawn behind the body. | `harnessRise` |
 
@@ -76,7 +78,7 @@ Turned on with the rope button in the top bar (or in the editor); it replaces th
 | RP6 | A hand with a quickdraw or the rope cannot grab holds. | |
 | RP7 | A quickdraw hangs on a free bolt the moment a hand brings it there, by dragging the hand or the body. | `boltSnapRadius` |
 | RP8 | Tied, with a quickdraw or anchor nearby, a free hand takes the rope at the waist. Holding it there clips it; lifting the finger lets go. With no slack (after **TAKE!** or a catch) there is no rope to pull up. | `clipTime` |
-| RP9 | With no hand on and no foot on the floor, the highest clip catches you. You drop at least a little, plus twice your height above the clip. With nothing clipped, or too much rope out, you hit the floor (D1). | `catchSlack` |
+| RP9 | With no hand on and no foot on the floor or on a hold (see E12), the highest clip catches you. You drop at least a little, plus twice your height above the clip. With nothing clipped, or too much rope out, you hit the floor (D1). | `catchSlack` |
 | RP10 | A badly tied knot gives way as soon as it takes your weight; the fall follows D1. | |
 | RP11 | Sitting on the rope you rest fully: no effort, no slips. With nothing held you cannot pull yourself up: your weight stays at the end of the rope and you can only swing. | |
 | RP12 | Climbing normally the rope does nothing, and the only shout is **TAKE!**. It holds you if a clip is above your waist, and drops you if not. | |

@@ -87,6 +87,10 @@
     twoArmHangDrain: 2.5,     // extra core drain/sec hanging with no foot support
     oneArmHangDrain: 8,       // ...and when only one hand is on
     footMaxAboveHip: 0.10,    // highest a foot can be lifted, relative to the hip (m)
+    highFootTireRate: 0.6,    // fatigue/sec for a foot above that, plus this much more
+    highFootTireGain: 5,      // per metre further up (see RULES.md E11)
+    noHandDrainSlow: 0.12,    // fatigue/sec for the legs with no hand on: straight and balanced
+    noHandDrainFast: 2.2,     // and already strained: about half a second to react
     belayClipY: 0.9,          // the free end of an auto belay cord waits here, near the mat (m)
     cordReach: 0.14,          // how close a passing hand takes the clip at the end of the cord (m)
     cordDwell: 0.2,           // the hand has to stay on the clip this long, so a passing swipe misses it (s)
