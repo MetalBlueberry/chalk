@@ -107,6 +107,7 @@
   const freshRope = () => ({ tied: false, secure: false, carry: null, length: null, clip: -1, lowering: false });
 
   function resetGame(spawnX = level.spawn.x) {
+    window.ChalkAudio?.stopLowering();
     state = {
       mode: 'playing', // 'playing' | 'lowering' | 'down' (lowered by the belay) | 'fallen'
       hasInteracted: false,
@@ -862,6 +863,7 @@
   function triggerFall(reason) {
     state.deadly = Math.max(...LIMB_KEYS.map((k) => state.limbs[k].y)) > CONFIG.deadlyHeight;
     state.mode = 'fallen';
+    window.ChalkAudio?.stopLowering();
     state.cord = null;
     state.rope.carry = null;
     state.draws = { LH: false, RH: false };
@@ -1006,6 +1008,7 @@
       return true;
     }
     state.mode = 'lowering';
+    window.ChalkAudio?.playLowering();
     for (const k of LIMB_KEYS) {
       Object.assign(state.limbs[k], { holdId: null, onFloor: false, pullStrain: 0, poise: null });
     }
@@ -1037,6 +1040,7 @@
 
   function land() {
     // Not finished: stay clipped in and carry on from the mat
+    window.ChalkAudio?.stopLowering();
     state.mode = state.done ? 'down' : 'playing';
     for (const k of ['LF', 'RF']) {
       Object.assign(state.limbs[k], { x: state.pelvisX + LIMB_META[k].side * 0.14, y: 0, onFloor: true });
@@ -1282,6 +1286,7 @@
     if (!ropeLocked()) return;
     if (rope.lowering && state.pelvisY <= 0.74) {
       unlockRope();
+      window.ChalkAudio?.stopLowering();
       for (const k of ['LF', 'RF']) {
         Object.assign(state.limbs[k], { x: state.pelvisX + LIMB_META[k].side * 0.14, y: 0, onFloor: true });
       }
@@ -1365,10 +1370,13 @@
     spawnFloater(state.belayer.x, 1.75, 'OK!', '#c4b5fd');
     triggerHaptic(20);
     const rope = state.rope;
-    if (call === 'STOP!') rope.lowering = false;
-    else if (call === 'LOWER ME!') {
+    if (call === 'STOP!') {
+      rope.lowering = false;
+      window.ChalkAudio?.stopLowering();
+    } else if (call === 'LOWER ME!') {
       letGoAll();
       rope.lowering = true;
+      window.ChalkAudio?.playLowering();
     } else if (call === 'SLACK!') unlockRope();
     else {
       const clip = topClip();
