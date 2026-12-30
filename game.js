@@ -508,6 +508,12 @@
       state.input.centerPop = Math.max(0, state.input.centerPop - dt * 3.8);
     }
 
+    // A topped boulder is sent when you are back on the mat
+    if (state.boulderTop && state.mode === 'playing' && state.isOnFloor && endOverlayEl.classList.contains('hidden') && !state.sent) {
+      state.sent = true;
+      routeSent();
+    }
+
     // Fall animation when both hands and feet are lost high up
     if (state.mode === 'fallen') {
       state.pelvisVelY -= 9.2 * dt;
@@ -925,6 +931,8 @@
   }
 
   function hitFloor() {
+    const soft = state.softLanding;
+    state.softLanding = false;
     state.mode = 'playing';
     state.hurt = 1;
     state.pelvisY = state.desiredPelvisY = 0.42;
@@ -933,9 +941,10 @@
     state.desiredPelvisX = state.pelvisX;
     for (const k of ['LF', 'RF']) {
       const x = state.pelvisX + LIMB_META[k].side * 0.14;
-      Object.assign(state.limbs[k], { x, y: 0, onFloor: true, fatigue: 0.95, sore: true });
+      Object.assign(state.limbs[k], { x, y: 0, onFloor: true, ...(soft ? {} : { fatigue: 0.95, sore: true }) });
       spawnChalk(x, 0.04, 14, 'rgba(226,232,240,0.85)');
     }
+    if (soft) return;
     spawnFloater(state.pelvisX, 1.25, 'OUCH!', '#ef4444');
     triggerHaptic(90);
   }
@@ -951,6 +960,15 @@
   const timeAndEffort = (at) => `${at.time.toFixed(1)}s · effort ${Math.round(at.effort)}`;
   const snapshot = () => ({ time: state.elapsedTime, effort: state.effort });
 
+  // A finish with no anchor or auto belay over it is the top of a boulder
+  const isBoulder = (finish) => ![...level.anchors, ...level.belays].some((p) => Math.abs(p.x - finish.x) < 0.8);
+
+  // Unroped, on the wall, and low enough that letting go only means landing
+  const canJump = () => state.hooked === null && !state.cord && !(level.rope && state.rope.tied) &&
+    !state.isOnFloor && !state.limbs.LF.onFloor && !state.limbs.RF.onFloor &&
+    LIMB_KEYS.some((k) => state.limbs[k].holdId !== null) &&
+    Math.max(...LIMB_KEYS.map((k) => state.limbs[k].y)) <= CONFIG.deadlyHeight;
+
   // A hand on a finish block: the time is shown, but the route is only done once you are clipped in
   function reachTop(hold) {
     if (state.top) return;
@@ -958,6 +976,13 @@
     spawnFloater(hold.x, hold.y + 0.18, 'FINISH!', '#f43f5e');
     triggerHaptic(30);
     if (state.hooked !== null) completeRoute();
+    else if (isBoulder(hold)) {
+      // No rope gear: topping it counts, once you are back on the mat (RULES.md B1-B3)
+      state.boulderTop = true;
+      state.done = state.top;
+      showBanner(`BOULDER TOPPED in ${timeAndEffort(state.top)}\nClimb down until JUMP! shows`);
+      triggerHaptic(45);
+    }
     else if (level.rope && state.clipped.some((i) => i >= ANCHOR)) finishRope(); // a top rope: already through it
     else {
       showBanner(`TOP in ${timeAndEffort(state.top)}\n` + (level.rope ? 'Now clip the rope into the anchor' :
@@ -1411,7 +1436,9 @@
 
   // What the button over the pad would shout now; '' hides it
   function shoutLabel() {
-    if (editing || !level.rope || !state.rope.tied || state.knot || state.mode !== 'playing') return '';
+    if (editing || state.knot || state.mode !== 'playing') return '';
+    if (canJump()) return 'JUMP!';
+    if (!level.rope || !state.rope.tied) return '';
     if (state.rope.lowering) return 'STOP!';
     if (ropeLocked() && !supported()) return 'LOWER ME!';
     if (ropeLocked()) return 'SLACK!';
@@ -1421,6 +1448,12 @@
 
   function shout(call) {
     if (!call) return;
+    if (call === 'JUMP!') {
+      const low = state.pelvisY < 2; // a short drop is landed properly
+      triggerFall('Jumped');
+      state.softLanding = low;
+      return;
+    }
     spawnFloater(state.pelvisX, state.pelvisY + 0.85, call, '#facc15');
     spawnFloater(state.belayer.x, 1.75, 'OK!', '#c4b5fd');
     triggerHaptic(20);
@@ -1696,7 +1729,7 @@
 
   // After a rope route you are still tied in and the quickdraws stay up: only the score starts over
   function newAttempt() {
-    Object.assign(state, { done: null, top: null, started: false, elapsedTime: 0, effort: 0, slipCount: 0, snapCount: 0, maxHeight: 0 });
+    Object.assign(state, { done: null, top: null, boulderTop: false, sent: false, started: false, elapsedTime: 0, effort: 0, slipCount: 0, snapCount: 0, maxHeight: 0 });
     endOverlayEl.classList.add('hidden');
     playAgainBtn.textContent = 'Climb Again';
   }
@@ -1706,9 +1739,9 @@
     endBadgeEl.textContent = 'TOP!';
     endBadgeEl.classList.remove('fall');
     endTitleEl.textContent = 'Route Sent!';
-    playAgainBtn.textContent = level.rope ? 'Keep the rope on' : 'Climb Again';
+    playAgainBtn.textContent = level.rope && !state.boulderTop ? 'Keep the rope on' : 'Climb Again';
     endStatsEl.textContent =
-      `Top: ${timeAndEffort(state.top)}\nClipped in: ${timeAndEffort(state.done)}\nSlips: ${state.slipCount} · Snaps: ${state.snapCount}`;
+      `Top: ${timeAndEffort(state.top)}\n${state.boulderTop ? '' : `Clipped in: ${timeAndEffort(state.done)}\n`}Slips: ${state.slipCount} · Snaps: ${state.snapCount}`;
     endOverlayEl.classList.remove('hidden');
   }
 
@@ -2237,7 +2270,7 @@
   shoutBtn.addEventListener('pointerdown', () => shout(shoutLabel()));
   lowerBtn.addEventListener('pointerdown', () => shout('LOWER ME!'));
   restartBtn.addEventListener('click', () => restart());
-  playAgainBtn.addEventListener('click', () => (level.rope && state.done && state.mode === 'playing' ? newAttempt() : restart()));
+  playAgainBtn.addEventListener('click', () => ((level.rope || state.boulderTop) && state.done && state.mode === 'playing' ? newAttempt() : restart()));
 
   // Position guide: the climb is paused while it is open
   const guideOverlayEl = document.getElementById('guideOverlay');

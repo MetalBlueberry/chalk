@@ -148,7 +148,29 @@
     {"x":21.82,"y":2.46,"color":"purple","shape":2},
     {"x":21.05,"y":2.71,"color":"purple","shape":2},
     {"x":21.19,"y":3.86,"color":"purple","shape":0,"type":"finish"},
-    {"x":21.93,"y":3.28,"color":"purple","shape":1}
+    {"x":21.93,"y":3.28,"color":"purple","shape":1},
+    {"x":25.75,"y":0.35,"color":"black","shape":0},
+    {"x":26.25,"y":0.7,"color":"black","shape":1},
+    {"x":25.75,"y":1.05,"color":"black","shape":2,"kind":"edge","dir":0},
+    {"x":26.25,"y":1.42,"color":"black","shape":0},
+    {"x":25.75,"y":1.78,"color":"black","shape":1,"kind":"sloper"},
+    {"x":26.25,"y":2.12,"color":"black","shape":2},
+    {"x":25.75,"y":2.48,"color":"black","shape":0,"kind":"edge","dir":90},
+    {"x":26.25,"y":2.85,"color":"black","shape":1},
+    {"x":25.75,"y":3.2,"color":"black","shape":2,"kind":"sloper","big":true},
+    {"x":26.25,"y":3.55,"color":"black","shape":0},
+    {"x":25.75,"y":3.88,"color":"black","shape":1},
+    {"x":26.25,"y":4.18,"color":"black","shape":2,"big":true},
+    {"x":26,"y":4.5,"color":"black","shape":0,"big":true,"type":"finish"},
+    {"x":27.85,"y":0.35,"color":"blue","shape":1},
+    {"x":28.35,"y":0.68,"color":"blue","shape":2},
+    {"x":27.85,"y":1.02,"color":"blue","shape":0},
+    {"x":28.35,"y":1.35,"color":"blue","shape":1},
+    {"x":27.85,"y":1.68,"color":"blue","shape":2},
+    {"x":28.35,"y":2.02,"color":"blue","shape":0},
+    {"x":27.85,"y":2.35,"color":"blue","shape":1},
+    {"x":28.35,"y":2.7,"color":"blue","shape":2},
+    {"x":28.1,"y":3.05,"color":"blue","shape":2,"big":true,"type":"finish"}
   ],
   "labels": [
     {"x":1.49,"y":-0.14,"text":"First Steps · 3","color":"yellow"},
@@ -159,7 +181,9 @@
     {"x":13.26,"y":-0.14,"text":"Long Reach · 7a","color":"red"},
     {"x":15.82,"y":-0.14,"text":"Slippery Slope · 7a+","color":"orange"},
     {"x":18.07,"y":-0.14,"text":"Tilted · 7b","color":"white"},
-    {"x":22.24,"y":-0.14,"text":"Boulder: The Cave · 6b","color":"purple"}
+    {"x":22.24,"y":-0.14,"text":"Boulder: The Cave · 6b","color":"purple"},
+    {"x":26,"y":-0.14,"text":"Boulder: High Rock · 6c+","color":"black"},
+    {"x":28.1,"y":-0.14,"text":"Boulder: Pebbles · 3","color":"blue"}
   ],
   "belays": [
     {"x":1.75,"y":4.15},
