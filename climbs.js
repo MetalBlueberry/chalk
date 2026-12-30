@@ -28,35 +28,76 @@
     .filter((c) => fits(c.finish, finish) && proves(c, map))
     .sort((a, b) => a.time - b.time)[0];
 
-  // To travel, a climb is packed: each number's whole story together, which compresses far better than
-  // frame by frame. Every frame and position is kept; only the limb colours get coarser.
+  // How far playback may stray from what happened, per number: tilt, belayer, positions, stresses
+  const slack = (j) => (j === 2 ? 3 : j === 11 ? 10 : j < MOVES ? 2 : 15);
+
+  // Keeps only the moments where a value changes course: [frames since the last one, change, ...]
+  function corners(values, tol) {
+    const keys = [0, values[0]];
+    let from = 0;
+    const straight = (to) => {
+      for (let i = from + 1; i < to; i++) {
+        if (Math.abs(values[from] + (values[to] - values[from]) * (i - from) / (to - from) - values[i]) > tol) return false;
+      }
+      return true;
+    };
+    while (from < values.length - 1) {
+      let to = from + 1;
+      while (to < values.length - 1 && to - from < 200 && straight(to + 1)) to++;
+      keys.push(to - from, values[to] - values[from]);
+      from = to;
+    }
+    return keys;
+  }
+
+  // To travel, a climb keeps those corners instead of every frame, which makes links far shorter
   function slim(climb) {
     const all = [];
     for (let i = 0; i < climb.frames.length; i += WIDTH) {
       const before = all[all.length - 1];
       all.push(climb.frames.slice(i, i + WIDTH).map((v, j) => (before ? before[j] + v : v)));
     }
-    const kept = all.map((f) => f.map((v, j) => (j < MOVES ? v : Math.round(v / 10) * 10)));
-    const frames = [];
-    for (let j = 0; j < WIDTH; j++) kept.forEach((f, i) => frames.push(f[j] - (i ? kept[i - 1][j] : 0)));
-    return { ...climb, cols: 1, frames };
+    const { frames, ...rest } = climb;
+    return { ...rest, keys: all[0].map((_, j) => corners(all.map((f) => f[j]), slack(j))) };
   }
 
-  // Back to frame by frame
+  // Back to every frame, filling in the movement between the corners
   function unslim(climb) {
-    if (!climb.cols) return climb;
-    const { cols, ...rest } = climb;
-    const n = climb.frames.length / WIDTH;
-    return { ...rest, frames: climb.frames.map((_, k) => climb.frames[(k % WIDTH) * n + Math.floor(k / WIDTH)]) };
+    if (climb && climb.cols && Array.isArray(climb.frames)) { // the first packed form
+      const { cols, ...rest } = climb;
+      const n = climb.frames.length / WIDTH;
+      return { ...rest, frames: climb.frames.map((_, k) => climb.frames[(k % WIDTH) * n + Math.floor(k / WIDTH)]) };
+    }
+    if (!climb || !Array.isArray(climb.keys) || climb.keys.length !== WIDTH) return climb;
+    const channels = climb.keys.map((keys) => {
+      if (!Array.isArray(keys)) return [];
+      const out = [keys[1]];
+      let v = keys[1];
+      for (let i = 2; i < keys.length; i += 2) {
+        const span = keys[i];
+        if (!(Number.isInteger(span) && span > 0 && out.length + span <= MAX)) return [];
+        const next = v + keys[i + 1];
+        for (let k = 1; k <= span; k++) out.push(Math.round(v + (next - v) * k / span));
+        v = next;
+      }
+      return out;
+    });
+    const n = channels[0].length;
+    if (!channels.every((c) => c.length === n)) return null;
+    const frames = [];
+    for (let i = 0; i < n; i++) for (const c of channels) frames.push(c[i] - (i ? c[i - 1] : 0));
+    const { keys, ...rest } = climb;
+    return { ...rest, frames };
   }
 
   // Climbs come in from files and links, so nothing about them is taken on trust
   function clean(list) {
     const numbers = (a) => Array.isArray(a) && a.every(Number.isFinite);
-    return (Array.isArray(list) ? list : []).filter((c) => c && typeof c.id === 'string' && c.id.length <= 40 &&
-      Number.isFinite(c.time) && Array.isArray(c.finish) && Array.isArray(c.holds) && c.holds.every(Array.isArray) &&
-      numbers(c.frames) && c.frames.length && c.frames.length % WIDTH === 0 && c.frames.length <= MAX * WIDTH &&
-      Array.isArray(c.gear) && c.gear.every((g) => Array.isArray(g) && Number.isInteger(g[0]) && g[1])).slice(0, 200).map(unslim);
+    return (Array.isArray(list) ? list : []).slice(0, 200).map(unslim).filter((c) => c && typeof c.id === 'string' &&
+      c.id.length <= 40 && Number.isFinite(c.time) && Array.isArray(c.finish) && Array.isArray(c.holds) &&
+      c.holds.every(Array.isArray) && numbers(c.frames) && c.frames.length && c.frames.length % WIDTH === 0 &&
+      c.frames.length <= MAX * WIDTH && Array.isArray(c.gear) &&
+      c.gear.every((g) => Array.isArray(g) && Number.isInteger(g[0]) && g[1]));
   }
 
   let saved = [];

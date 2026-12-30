@@ -2326,7 +2326,7 @@
   // Position guide: the climb is paused while it is open
   const guideOverlayEl = document.getElementById('guideOverlay');
   const guideIsOpen = () => !guideOverlayEl.classList.contains('hidden') ||
-    ['mapsOverlay', 'howOverlay'].some((id) => !document.getElementById(id).classList.contains('hidden')); // these lists pause too
+    ['mapsOverlay', 'howOverlay', 'shareOverlay'].some((id) => !document.getElementById(id).classList.contains('hidden')); // these lists pause too
   document.getElementById('guideBtn').addEventListener('click', () => {
     window.ChalkGuide.renderGuide(document.getElementById('guideGrid'));
     guideOverlayEl.classList.remove('hidden');
