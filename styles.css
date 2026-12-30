@@ -401,3 +401,8 @@ body {
 .overlay.died:not(.hidden) h2 { animation: died 3s ease-out 0.5s both; }
 .overlay.died .primary-btn { max-width: 220px; background: none; border: 1px solid rgba(255, 255, 255, 0.3); box-shadow: none; }
 @keyframes died { from { opacity: 0; transform: scale(0.9); } to { opacity: 1; transform: scale(1.08); } }
+
+.sound-menu { position: absolute; top: 54px; right: 10px; z-index: 6; display: grid; gap: 4px; padding: 8px 14px; border-radius: 14px; background: rgba(15, 23, 42, 0.94); border: 1px solid rgba(255, 255, 255, 0.2); color: #fff; font: 700 13px system-ui, sans-serif; }
+.sound-menu.hidden { display: none; }
+.sound-menu label { display: flex; align-items: center; justify-content: space-between; gap: 18px; padding: 6px 0; }
+.sound-menu input { width: 20px; height: 20px; }

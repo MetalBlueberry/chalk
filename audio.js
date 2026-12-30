@@ -29,6 +29,14 @@
   let lastEffort = { 1: -1, 2: -1, 3: -1 }; // last variant played, per level
   let loweringSrc = null; // looping source while lowering
   let loweringWanted = false; // true between playLowering() and stopLowering()
+  // Voice and effects are switched off separately, and the choice is remembered
+  const STORE = 'chalk.sound';
+  const on = { voice: true, effects: true };
+  try {
+    Object.assign(on, JSON.parse(localStorage.getItem(STORE)));
+  } catch (_) {
+    // no storage: everything stays on
+  }
 
   function ensureContext() {
     if (ctx) return ctx;
@@ -69,7 +77,7 @@
   // A carabiner closing (belay, quickdraw or rope): one of three clicks, never the same twice in a row
   function playClip() {
     try {
-      if (!resume()) return;
+      if (!on.effects || !resume()) return;
       let i;
       do { i = Math.floor(Math.random() * CLIP_FILES.length); } while (i === lastClip);
       lastClip = i;
@@ -91,7 +99,7 @@
   function playEffort(level) {
     try {
       const files = EFFORT_FILES[level];
-      if (!files || !resume()) return;
+      if (!on.voice || !files || !resume()) return;
       let i;
       do { i = Math.floor(Math.random() * files.length); } while (i === lastEffort[level]);
       lastEffort[level] = i;
@@ -109,9 +117,9 @@
   function playLowering() {
     try {
       loweringWanted = true;
-      if (!resume() || loweringSrc) return;
+      if (!on.effects || !resume() || loweringSrc) return;
       load(LOWERING_FILE).then((buffer) => {
-        if (!buffer || !loweringWanted || loweringSrc) return;
+        if (!buffer || !on.effects || !loweringWanted || loweringSrc) return;
         loweringSrc = source(buffer, LOWERING_VOLUME);
         loweringSrc.loop = true;
         loweringSrc.start();
@@ -143,6 +151,37 @@
     if (document.hidden) ctx?.suspend().catch(() => {});
     else if (ctx) resume();
   });
+
+  // The speaker button in the top bar
+  const button = document.getElementById('soundBtn');
+  const menu = document.getElementById('soundMenu');
+  const show = (open) => {
+    menu.classList.toggle('hidden', !open);
+    button.setAttribute('aria-expanded', String(open));
+  };
+  button.addEventListener('click', () => show(menu.classList.contains('hidden')));
+  window.addEventListener('pointerdown', (e) => {
+    if (!menu.contains(e.target) && !button.contains(e.target)) show(false);
+  });
+  for (const kind of ['voice', 'effects']) {
+    const box = document.getElementById(`${kind}Toggle`);
+    box.checked = on[kind];
+    box.addEventListener('change', () => {
+      on[kind] = box.checked;
+      try {
+        localStorage.setItem(STORE, JSON.stringify(on));
+      } catch (_) {
+        // not remembered, but still applied
+      }
+      // The lowering clicks are a loop: cut it, or pick it up again
+      if (kind !== 'effects' || !loweringWanted) return;
+      if (on.effects) playLowering();
+      else {
+        stopLowering();
+        loweringWanted = true;
+      }
+    });
+  }
 
   window.ChalkAudio = { playClip, playEffort, playLowering, stopLowering };
 })();
