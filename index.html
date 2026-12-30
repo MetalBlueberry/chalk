@@ -187,11 +187,32 @@
         <div class="guide-panel">
           <small class="app-version" id="appVersion">local</small>
           <h2>Climbing tips</h2>
-          <p class="guide-intro">Colours show how hard a limb works. Full rest: both arms long, both feet on, hips between your feet, knees open. Dashed line: where your hips hang. Black bar: your feet.</p>
+          <div class="lessons">
+            <button type="button" class="primary-btn" id="lessonBasicsBtn">1 · Basics on a belay</button>
+            <button type="button" class="primary-btn" id="lessonRopeBtn">2 · Rope climbing</button>
+            <button type="button" class="primary-btn" id="lessonMovesBtn">3 · Advanced moves</button>
+            <button type="button" class="primary-btn" id="lessonBalanceBtn">4 · Balance and holds</button>
+            <button type="button" class="lesson-reset" id="lessonResetBtn">Reset tutorials</button>
+          </div>
+          <p class="guide-intro">Colours show how hard a limb works. Full rest: all four on, hips between your feet, and either long arms with open knees, or straight legs. Dashed line: where your hips hang. Black bar: your feet.</p>
           <div class="guide-grid" id="guideGrid"></div>
           <button type="button" class="primary-btn" id="guideCloseBtn">Back to the wall</button>
         </div>
       </div>
+
+      <!-- Lessons (tutorial.js): the offer on your first visit, and the way out -->
+      <div class="overlay hidden" id="lessonOffer" role="dialog" aria-modal="true" aria-label="First lesson">
+        <div class="overlay-card">
+          <h2>First time here?</h2>
+          <p class="overlay-stats">Your climbing partner can show you the basics.</p>
+          <button type="button" class="primary-btn" id="lessonStartBtn">Start lesson 1</button>
+          <button type="button" class="lesson-reset" id="lessonSkipBtn">Skip</button>
+        </div>
+      </div>
+      <div class="coach-picture hidden" id="coachPicture" title="Tap to close"></div>
+      <button type="button" class="coach-exit hidden" id="coachExitBtn">Exit lesson</button>
+      <button type="button" class="coach-exit coach-next hidden" id="coachNextBtn">Next ▸</button>
+      <button type="button" class="coach-exit coach-retry hidden" id="coachRetryBtn">↻ Retry step</button>
 
       <!-- Win / Fall overlay -->
       <div class="overlay hidden" id="endOverlay" role="dialog" aria-modal="true">
@@ -217,5 +238,6 @@
   <script src="audio.js"></script>
   <script src="game.js"></script>
   <script src="editor.js"></script>
+  <script src="tutorial.js"></script>
 </body>
 </html>

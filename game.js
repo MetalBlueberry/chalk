@@ -42,7 +42,8 @@
   let baseScale = 100; // px per metre at zoom 1, which the climb always uses
   let show = null;    // watching a recorded climb: what to put back afterwards
   let test = null;    // test mode: { x, y, real } where the climber was dropped
-  const sandbox = () => test !== null && !test.real; // nothing can slip or fall
+  let coach = null; // a lesson is running (tutorial.js)
+  const sandbox = () => (coach !== null && !coach.risky) || (test !== null && !test.real); // nothing can slip or fall
 
   function applyLevel() {
     HOLDS = level.holds.map((h, i) => ({ ...h, id: `b${i}`, r: radiusOf(h) }));
@@ -173,7 +174,10 @@
         startPelvisY: 0,
         aimTargetX: 0,
         aimTargetY: 0,
+        fingerX: 0,        // where the finger points on the wall, before the hand snaps to anything
+        fingerY: 0,
         hoveredHold: null,
+        nearHold: null,    // a hold the finger is close to, but not close enough to take
         originPx: 0,
         originPy: 0,
         originHoldId: null,
@@ -182,7 +186,6 @@
         clipLock: false,   // just clipped on or off: the hand has to leave the waist first
         cordT: 0,          // how long the hand has been on a belay clip
         unhookT: 0,        // 0..1 progress of taking the belay off your harness
-        holdWait: 0,       // how long the finger has stayed where a hold and the waist overlap (s)
         waistUsed: false,  // the hand has done something at the waist: lifting it there grabs nothing
         drawT: 0,          // how long the hand has been on a quickdraw holster
         drawLock: false,   // just took or hung up a quickdraw: the hand has to leave first
@@ -418,7 +421,7 @@
 
     // Top viewport displays ~2.5x character height vertically
     const worldVisibleH = CONFIG.charHeight * CONFIG.viewportHeights;
-    baseScale = view.wallHeightPx / worldVisibleH;
+    baseScale = view.wallHeightPx / (worldVisibleH * 1.1); // zoomed out a little: what is said goes under your feet
     view.scale = editing ? baseScale * zoom : baseScale;
     if (state && !editing) state.camX = cameraTargetX(); // the editor keeps its view
   }
@@ -522,9 +525,7 @@
 
     ageEffects(dt); // particles & floating labels, regardless of mode
     nagAboutKnot(dt);
-    const touch = state.input;
-    touch.holdWait = touch.mode === 'aiming' && touch.atWaist && touch.hoveredHold ? touch.holdWait + dt : 0;
-    if (!level.rope) walkAway(dt);
+    if (!level.rope && !coach) walkAway(dt);
     if (state.input.centerPop > 0) {
       state.input.centerPop = Math.max(0, state.input.centerPop - dt * 3.8);
     }
@@ -656,22 +657,11 @@
         pullBackY -= ny * (foldLimit - d);
       }
 
-      // Protect the last remaining hand from pull-release: clamp body to its reach circle
-      if (isArm && handsStillHolding <= 1) {
-        limb.pullStrain = Math.max(0, limb.pullStrain - dt * 8);
-        if (d > fullReach) {
-          const nx = (limb.x - anchor.x) / (d || 1);
-          const ny = (limb.y - anchor.y) / (d || 1);
-          const over = d - fullReach;
-          pullBackX += nx * over;
-          pullBackY += ny * over;
-        }
-        continue;
-      }
-
       const softLimit = fullReach * CONFIG.softStretchRatio;
-      const isLastFoot = !isArm && feetStillOn <= 1;
-      const snapLimit = fullReach * (isLastFoot ? CONFIG.lastFootStretchRatio : CONFIG.snapStretchRatio);
+      // The last hand, or the last foot, holds out longer: letting it go has to be meant
+      const isLast = (isArm ? handsStillHolding : feetStillOn) <= 1;
+      const lastRatio = isArm ? CONFIG.lastHandStretchRatio : CONFIG.lastFootStretchRatio;
+      const snapLimit = fullReach * (isLast ? lastRatio : CONFIG.snapStretchRatio);
 
       if (d > softLimit) {
         const strain = clamp((d - softLimit) / (snapLimit - softLimit), 0, 1);
@@ -681,11 +671,11 @@
         const nx = (limb.x - anchor.x) / (d || 1);
         const ny = (limb.y - anchor.y) / (d || 1);
         const over = d - softLimit;
-        const resist = isLastFoot ? 1 : 0.45;
+        const resist = isLast ? 1 : 0.45;
         pullBackX += nx * over * resist;
         pullBackY += ny * over * resist;
 
-        // Snap free when pulled past threshold (one hand max; both feet allowed for pull-ups)
+        // Snap free when pulled past threshold
         if (strain >= 1.0 && state.mode === 'playing') {
           const wasFloor = limb.onFloor;
           limb.holdId = null;
@@ -862,8 +852,11 @@
       } else if (!isAnchored || (state.isOnFloor && limb.onFloor)) {
         limb.fatigue = Math.max(0, limb.fatigue - (limb.sore ? CONFIG.soreRecoveryRate : CONFIG.freeRecoveryRate) * dt);
         if (limb.fatigue === 0) limb.sore = false;
-      } else if (limb.tension <= CONFIG.restThreshold) {
-        limb.fatigue = Math.max(0, limb.fatigue - CONFIG.holdRecoveryRate * dt);
+      } else if (limb.tension <= CONFIG.steadyMax) {
+        // Recovering takes a true rest; anything else easy only holds you where you are
+        if (evaluation.resting && limb.tension <= CONFIG.restThreshold) {
+          limb.fatigue = Math.max(0, limb.fatigue - CONFIG.holdRecoveryRate * dt);
+        }
       } else {
         const excess = (limb.tension - CONFIG.restThreshold) / (1 - CONFIG.restThreshold);
         const slippery = 1 + limb.sweat * CONFIG.sweatPenalty;
@@ -925,7 +918,7 @@
 
   // Falling. From no higher than deadlyHeight you only hurt your legs (RULES.md D1, D2).
   function triggerFall(reason) {
-    state.deadly = Math.max(...LIMB_KEYS.map((k) => state.limbs[k].y)) > CONFIG.deadlyHeight;
+    state.deadly = !coach && Math.max(...LIMB_KEYS.map((k) => state.limbs[k].y)) > CONFIG.deadlyHeight;
     state.mode = 'fallen';
     window.ChalkAudio?.stopLowering();
     state.cord = null;
@@ -1066,7 +1059,7 @@
     const limb = state.limbs[aiming];
     if (state.hooked !== null) {
       // The hand has to stay there a while: passing by your waist must not take the belay off
-      const onIt = state.isOnFloor && !inp.clipLock && waistReady() && fromWaist(limb) <= CONFIG.chalkSnapRadius;
+      const onIt = state.isOnFloor && !inp.clipLock && fromWaist(limb) <= CONFIG.chalkSnapRadius;
       inp.unhookT = onIt ? inp.unhookT + dt / CONFIG.unhookTime : 0;
       if (inp.unhookT < 1) return;
       inp.unhookT = 0;
@@ -1267,7 +1260,7 @@
     if (inp.atWaist === 'draw') {
       inp.aimTargetX = home.x; // the holster moves with the hips
       inp.aimTargetY = home.y;
-      if (!inp.drawLock && waistReady() && dist(limb.x, limb.y, home.x, home.y) <= CONFIG.holsterRadius) {
+      if (!inp.drawLock && dist(limb.x, limb.y, home.x, home.y) <= CONFIG.holsterRadius) {
         inp.drawT += dt / (state.draws[key] ? CONFIG.drawReturnTime : CONFIG.drawTakeTime);
         if (inp.drawT >= 1) {
           state.draws[key] = !state.draws[key];
@@ -1284,7 +1277,7 @@
     // Untying: only on the mat, with a hand held at the waist
     if (inp.atWaist === 'untie') {
       const spot = harness();
-      if (!waistReady() || dist(limb.x, limb.y, spot.x, spot.y) > CONFIG.chalkSnapRadius) return;
+      if (dist(limb.x, limb.y, spot.x, spot.y) > CONFIG.chalkSnapRadius) return;
       inp.drawT += dt / CONFIG.drawTakeTime;
       if (inp.drawT >= 1) {
         state.rope = freshRope();
@@ -1315,7 +1308,7 @@
     cleanStep(dt, key);
     if (state.rope.carry || state.draws[key]) return;
     let onRope;
-    if (state.rope.tied) onRope = inp.atWaist === 'rope' && waistReady();
+    if (state.rope.tied) onRope = inp.atWaist === 'rope';
     else {
       const end = ropeEnd();
       onRope = dist(limb.x, limb.y, end.x, end.y) <= CONFIG.ropeReach;
@@ -1480,14 +1473,30 @@
   // The middle of a quickdraw hanging on bolt i
   const drawMiddle = (i) => ({ x: level.bolts[i].x, y: level.bolts[i].y - CONFIG.drawLength / 2 });
 
+  // The quickdraw a dragged free hand could take: under the hand, or under the hold it is about to grab
+  function drawUnder(key) {
+    const inp = state.input;
+    const limb = state.limbs[key];
+    if (state.draws[key] || state.rope.carry === key || inp.atWaist) return undefined;
+    const near = (p, i) => dist(p.x, p.y, drawMiddle(i).x, drawMiddle(i).y) <= CONFIG.boltSnapRadius;
+    // Anywhere along it counts for the finger, even when the hand has snapped to a hold beside it
+    const onDraw = (i) => {
+      const b = level.bolts[i];
+      return dist(inp.fingerX, inp.fingerY, b.x, clamp(inp.fingerY, b.y - CONFIG.drawLength, b.y)) <= CONFIG.boltSnapRadius;
+    };
+    return state.placed.find((i) => i !== state.boltLock[key] && !(ropeLocked() && state.rope.clip === i) &&
+      (near(limb, i) || (inp.hoveredHold && (near(inp.hoveredHold, i) || onDraw(i)))));
+  }
+
   // A free hand resting on a quickdraw takes it off the bolt, and the rope comes out of it
   function cleanStep(dt, key) {
     const inp = state.input;
     const limb = state.limbs[key];
-    const on = state.draws[key] || state.rope.carry === key || inp.hoveredHold || inp.atWaist ? undefined
-      : state.placed.find((i) => i !== state.boltLock[key] && !(ropeLocked() && state.rope.clip === i) &&
-        dist(limb.x, limb.y, drawMiddle(i).x, drawMiddle(i).y) <= CONFIG.boltSnapRadius);
+    // With a hold behind it, lifting the finger grabs the hold and keeping it still takes the quickdraw
+    const on = drawUnder(key);
+    const before = Math.floor(inp.cleanT * 3);
     inp.cleanT = on === undefined ? 0 : inp.cleanT + dt / CONFIG.cleanTime;
+    if (inp.cleanT < 1 && Math.floor(inp.cleanT * 3) > before) triggerHaptic(12);
     if (inp.cleanT < 1) return;
     state.placed = state.placed.filter((i) => i !== on);
     state.clipped = state.clipped.filter((i) => i !== on);
@@ -1511,6 +1520,7 @@
   // What the button over the pad would shout now; '' hides it
   function shoutLabel() {
     if (editing || state.knot || state.mode !== 'playing') return '';
+    if (coach && !level.rope && !level.belays.length) return ''; // a low practice boulder: nothing to shout
     if (canJump()) return 'JUMP!';
     // Topped and on the auto belay: let go without having to drag both hands off
     if (state.hooked !== null && state.done && !state.isOnFloor) return 'JUMP!';
@@ -1526,7 +1536,7 @@
   }
 
   function shout(call) {
-    if (!call) return;
+    if (!call || (coach && !coach.allows(call))) return;
     if (call === 'JUMP!') {
       if (state.hooked !== null) return loseGrip(); // the auto belay takes you down
       const low = state.pelvisY < 2; // a short drop is landed properly
@@ -1612,25 +1622,30 @@
     state.nagIn = 7;
   }
 
-  // A speech bubble along the bottom of the wall, on your partner's side, clear of the climbing
+  // Height taken at the bottom of the wall by an announcement (ROUTE DONE and the like)
+  const bannerRoom = () => (topBannerEl.classList.contains('hidden') ? 0 : topBannerEl.offsetHeight + 8);
+
+  // A wide, flat speech bubble along the bottom of the wall, on your partner's side, clear of the climbing
   function drawSay() {
     const say = state.say;
     if (!say) return;
     ctx.save();
     ctx.font = `${say.urgent ? 900 : 700} 12px system-ui, sans-serif`;
+    // The shout button sits in the bottom right corner: stay out of its way
+    const taken = shoutBtn.classList.contains('hidden') ? 0 : shoutBtn.offsetWidth + 10;
+    const widest = Math.min(270, view.width - 36 - taken);
     const lines = [''];
     for (const word of say.text.split(' ')) {
       const next = `${lines[lines.length - 1]} ${word}`.trim();
-      if (ctx.measureText(next).width > 180 && lines[lines.length - 1]) lines.push(word);
+      if (ctx.measureText(next).width > widest && lines[lines.length - 1]) lines.push(word);
       else lines[lines.length - 1] = next;
     }
     const w = Math.max(...lines.map((t) => ctx.measureText(t).width)) + 20;
     const h = lines.length * 15 + 12;
     const at = worldToScreenX(state.belayer.x);
-    // The shout button sits in the bottom right corner: stay out of its way
-    const taken = shoutBtn.classList.contains('hidden') ? 0 : shoutBtn.offsetWidth + 10;
-    const x = clamp(at - w / 2, 8, Math.max(8, view.width - w - 8 - taken));
-    const y = view.wallHeightPx - h - 14;
+    const x = at < view.width / 2 ? 8 : Math.max(8, view.width - w - 8 - taken);
+    say.h = h;
+    const y = view.wallHeightPx - h - 6 - bannerRoom();
     const tail = clamp(at, x + 12, x + w - 12);
     ctx.globalAlpha = Math.min(1, say.life * 2);
     ctx.fillStyle = say.urgent ? '#fecaca' : '#f8fafc';
@@ -1641,9 +1656,9 @@
     ctx.stroke();
     ctx.fill();
     ctx.beginPath();
-    ctx.moveTo(tail - 6, y + h);
-    ctx.lineTo(tail, y + h + 9);
-    ctx.lineTo(tail + 6, y + h);
+    ctx.moveTo(tail - 6, y); // pointing up at who is talking
+    ctx.lineTo(tail, y - 9);
+    ctx.lineTo(tail + 6, y);
     ctx.fill();
     ctx.fillStyle = '#0f172a';
     ctx.textAlign = 'center';
@@ -1776,7 +1791,14 @@
       ctx.textAlign = 'center';
       ctx.fillText('ANCHOR', x, y - 9 * u);
     }
-    if (!editing) for (const i of state.placed) drawDraw(level.bolts[i].x, level.bolts[i].y);
+    const inp = state.input;
+    const coming = !editing && inp.cleanT > 0 ? drawUnder(inp.limbKey) : undefined;
+    if (!editing) {
+      for (const i of state.placed) {
+        const shake = i === coming ? Math.sin(state.time * 45) * 0.025 * (0.4 + inp.cleanT) : 0;
+        drawDraw(level.bolts[i].x + shake, level.bolts[i].y);
+      }
+    }
     ctx.restore();
   }
 
@@ -2013,9 +2035,14 @@
       desiredBottom = Math.max(desiredBottom, Math.min(clear, state.pelvisY - 0.9)); // your feet stay in view
     }
     const maxBottom = Math.max(minBottom, bounds.top + 0.3 - visibleH, clear);
-    const clampedTarget = clamp(desiredBottom, minBottom, maxBottom);
+    let clampedTarget = clamp(desiredBottom, minBottom, maxBottom);
+    const targetX = cameraTargetX();
+    // Keep your feet above anything written along the bottom (a lesson always has something)
+    const spoken = state.say ? (state.say.h || 40) + 16 : 0;
+    const covered = Math.max(spoken + bannerRoom(), coach ? 90 : 0);
+    if (covered) clampedTarget = Math.min(clampedTarget, Math.min(state.limbs.LF.y, state.limbs.RF.y) - (covered + 8) / view.scale);
     state.camBottom = lerp(state.camBottom, clampedTarget, Math.min(1, dt * 5.2));
-    state.camX = lerp(state.camX, cameraTargetX(), Math.min(1, dt * 8));
+    state.camX = lerp(state.camX, targetX, Math.min(1, dt * 8));
   }
 
   // ---------------------------------------------------------------------------
@@ -2057,6 +2084,7 @@
 
     const pt = getCanvasPoint(e);
     const hit = hitTestPad(pt.x, pt.y);
+    if (coach && hit.type !== 'wall' && !coach.allows(hit.type === 'center' ? 'body' : hit.key)) return;
     if (hit.type === 'wall') {
       if (test) placeClimber(state.camX + pt.x / view.scale, state.camBottom + (view.wallHeightPx - pt.y) / view.scale);
       return;
@@ -2072,11 +2100,11 @@
     inp.startPx = pt.x;
     inp.startPy = pt.y;
     inp.hoveredHold = null;
+    inp.nearHold = null;
     inp.atWaist = null;
     inp.clipLock = false;
     inp.cordT = 0;
     inp.unhookT = 0;
-    inp.holdWait = 0;
     inp.waistUsed = false;
     inp.chalkT = 0;
     inp.drawT = 0;
@@ -2099,6 +2127,15 @@
       inp.mode = 'arming';
       inp.limbKey = hit.key;
     }
+  }
+
+  // How far a body drag of (dx, dy) pixels moves your hips, in metres. A short drag is fine work;
+  // past `dragFine` each pixel counts for more, so a pull to any side fits on the screen.
+  function bodyDrag(dx, dy) {
+    const r = Math.hypot(dx, dy);
+    const far = r + Math.max(0, r - CONFIG.dragFine) * (CONFIG.dragBoost - 1);
+    const k = r ? (far / r) * CONFIG.bodySensitivity : 0;
+    return { x: dx * k, y: dy * k };
   }
 
   function onPointerMove(e) {
@@ -2135,10 +2172,9 @@
       }
       updateAimTarget(pt.x, pt.y);
     } else if (inp.mode === 'body') {
-      const dx = pt.x - inp.startPx;
-      const dy = pt.y - inp.startPy;
-      state.desiredPelvisX = inp.startPelvisX + dx * CONFIG.bodySensitivity;
-      state.desiredPelvisY = inp.startPelvisY - dy * CONFIG.bodySensitivity;
+      const move = bodyDrag(pt.x - inp.startPx, pt.y - inp.startPy);
+      state.desiredPelvisX = inp.startPelvisX + move.x;
+      state.desiredPelvisY = inp.startPelvisY - move.y;
     }
   }
 
@@ -2191,13 +2227,10 @@
     return best;
   }
 
-  // Over a hold, the waist only answers a finger that stays: a quick lift means the hold
-  const waistReady = () => !state.input.hoveredHold || state.input.holdWait >= CONFIG.overHoldWait;
-
   // A hand kept in the bag for a moment comes out dry
   function chalkUp(dt) {
     const inp = state.input;
-    if (inp.mode !== 'aiming' || inp.atWaist !== 'chalk' || state.cord?.key === inp.limbKey || state.isOnFloor || !waistReady()) return;
+    if (inp.mode !== 'aiming' || inp.atWaist !== 'chalk' || state.cord?.key === inp.limbKey || state.isOnFloor) return;
     const bag = chalkBag();
     inp.aimTargetX = bag.x; // the bag moves with the hips
     inp.aimTargetY = bag.y;
@@ -2230,6 +2263,8 @@
     const inp = state.input;
     const limb = state.limbs[inp.limbKey];
     chargeArmOnlyMove(inp.limbKey);
+    // A new move: an empty hand may take back the quickdraw it last used, however close it has stayed
+    if (LIMB_META[inp.limbKey].isArm && !state.draws[inp.limbKey]) state.boltLock[inp.limbKey] = -1;
     if (limb.holdId || limb.onFloor) {
       spawnChalk(limb.x, limb.y, 7);
     }
@@ -2338,11 +2373,16 @@
     tx = clamp(tx, bounds.left + 0.08, bounds.right - 0.08);
     ty = clamp(ty, 0, bounds.top);
 
-    const hold = findNearestHold(tx, ty, CONFIG.holdSnapRadius, key);
+    inp.fingerX = tx;
+    inp.fingerY = ty;
+    // A hold shows from afar, but only pulls the hand in, and is only grabbed, from close by
+    const hold = findNearestHold(tx, ty, CONFIG.holdGrabRadius, key);
+    const sighted = hold || findNearestHold(tx, ty, CONFIG.holdSnapRadius, key);
+    inp.nearHold = null;
     const grabbable = hold && hold.y <= maxY && dist(anchor.x, anchor.y, hold.x, hold.y) <= meta.fullReach * 1.08 &&
       !takesLastHand(key, hold.id) && !handFull(key);
     // Around the waist a hand can clip, tie, take a quickdraw or chalk up. With a hold there too,
-    // lifting the finger grabs the hold and keeping it still does the other thing (see waistReady)
+    // lifting the finger grabs the hold and keeping it still does the other thing
     const waist = waistAt(key, tx, ty);
     inp.atWaist = waist ? waist.kind : null;
     if (!inp.atWaist) inp.waistUsed = false;
@@ -2383,6 +2423,7 @@
       inp.aimTargetY = spot.y;
     } else {
       inp.hoveredHold = null;
+      if (sighted && !handFull(key)) inp.nearHold = sighted;
       inp.aimTargetX = tx;
       inp.aimTargetY = ty;
     }
@@ -2451,6 +2492,7 @@
       triggerHaptic(16);
     }
 
+    coach?.released();
     inp.pointerId = null;
     inp.mode = 'idle';
     inp.limbKey = null;
@@ -2459,7 +2501,6 @@
     inp.clipLock = false;
     inp.cordT = 0;
     inp.unhookT = 0;
-    inp.holdWait = 0;
     inp.waistUsed = false;
     inp.chalkT = 0;
     inp.drawT = 0;
@@ -2505,6 +2546,7 @@
 
     drawGymWall();
     drawCrashMat();
+    drawImages();
     drawLabels();
     drawHolds();
     if (level.rope) {
@@ -2513,7 +2555,7 @@
     } else {
       drawBelays();
       if (show) drawWatcher();
-      else if (!editing && state.belayer.here) drawWatcher('#a855f7', '#facc15'); // your partner, leaving
+      else if (!editing && state.belayer.here) drawWatcher('#a855f7', '#facc15'); // your partner: leaving, or teaching
     }
     if (!editing) drawReachAndAimOverlay();
     if (editing) {
@@ -2536,12 +2578,14 @@
     if (!editing) drawSweatAndChalk();
     drawParticlesAndFloaters();
     if (!editing) drawSay();
+    coach?.drawWall(ctx);
 
     ctx.restore();
 
     // Bottom '+' touch control pad
     if (state.knot && !editing) drawKnotPad();
     else drawControlPad();
+    coach?.drawPad(ctx);
 
     ctx.restore();
   }
@@ -2604,6 +2648,23 @@
     ctx.fillRect(0, matY, view.width, 2.5);
   }
 
+  // Pictures that belong to the layout, painted on the wall behind the holds
+  const pictures = new Map();
+  function drawImages() {
+    for (const image of level.images || []) {
+      let img = pictures.get(image.src);
+      if (!img) {
+        img = new Image();
+        img.src = image.src;
+        pictures.set(image.src, img);
+      }
+      if (!img.complete || !img.naturalWidth) continue;
+      const w = image.w * view.scale;
+      const h = w * img.naturalHeight / img.naturalWidth;
+      ctx.drawImage(img, worldToScreenX(image.x) - w / 2, worldToScreenY(image.y) - h / 2, w, h);
+    }
+  }
+
   // Text cards anywhere on the wall or mat, placed in the level editor
   function drawLabels() {
     ctx.save();
@@ -2648,6 +2709,17 @@
       const pal = paletteFor(h.color);
       const isHovered = ready.has(h.id);
       const isHeld = LIMB_KEYS.some((k) => state.limbs[k].holdId === h.id);
+      // There it is: a dashed ring until the finger is close enough to take it
+      if (state.input.mode === 'aiming' && state.input.nearHold?.id === h.id && !isHovered) {
+        ctx.save();
+        ctx.strokeStyle = '#0ea5e9';
+        ctx.lineWidth = 2.5;
+        ctx.setLineDash([5, 5]);
+        ctx.beginPath();
+        ctx.arc(sx, sy, rPx * 1.5, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
 
       // TOP tape V marker behind hold
       if (h.type === 'finish') {
@@ -3002,7 +3074,36 @@
     }
   }
 
-  // Drops over sweaty hands, and the chalk bag as a target while a hand is being dragged
+  // A quickdraw on its way off the bolt: big enough to be seen round the finger that is on it
+  function drawRemoval(at, progress) {
+    const x = worldToScreenX(at.x);
+    const y = worldToScreenY(at.y);
+    const r = 0.24 * view.scale;
+    ctx.save();
+    ctx.lineCap = 'round';
+    for (const [color, width, turn] of [['#0f172a', 11, 1], ['rgba(255, 255, 255, 0.35)', 7, 1], ['#fb923c', 7, progress]]) {
+      ctx.strokeStyle = color;
+      ctx.lineWidth = width;
+      ctx.beginPath();
+      ctx.arc(x, y, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * turn);
+      ctx.stroke();
+    }
+    const top = y - r - 30;
+    ctx.fillStyle = '#fb923c';
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.roundRect(x - 82, top, 164, 22, 11);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#0f172a';
+    ctx.font = '900 11px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(`REMOVING QUICKDRAW ${Math.floor(progress * 100)}%`, x, top + 11.5);
+    ctx.restore();
+  }
+
   function drawSweatAndChalk() {
     ctx.save();
     // The rope waiting to be taken, marked over the climber so nothing hides it
@@ -3122,9 +3223,8 @@
         ring(t, t.kind === 'draw' ? 0.08 : 0.09, colors[t.kind], on, progress);
       }
       if (inp.cleanT > 0) {
-        const on = state.placed.find((i) => dist(state.limbs[inp.limbKey].x, state.limbs[inp.limbKey].y,
-          drawMiddle(i).x, drawMiddle(i).y) <= CONFIG.boltSnapRadius);
-        if (on !== undefined) ring(drawMiddle(on), 0.14, '#fb923c', true, inp.cleanT);
+        const on = drawUnder(inp.limbKey);
+        if (on !== undefined) drawRemoval(drawMiddle(on), Math.min(1, inp.cleanT));
       }
       // Free bolts light up for a hand with a quickdraw
       if (state.draws[inp.limbKey]) {
@@ -3272,7 +3372,7 @@
       else if (isActive && inp.mode === 'aiming') {
         status = state.cord?.key === q.key ? (cordHome(state.limbs[q.key]) ? 'PUT BACK' : 'HAS CORD')
           : state.rope.carry === q.key ? (inp.clipT > 0 ? 'CLIPPING…' : 'HAS ROPE')
-          : inp.atWaist && inp.hoveredHold && !inp.waistUsed && !waistReady() ? 'LIFT TO GRAB'
+          : inp.cleanT > 0 ? 'TAKING…'
           : inp.atWaist === 'draw' ? (state.draws[q.key] ? 'HAS DRAW' : 'TAKING…')
           : inp.atWaist === 'untie' ? 'UNTYING…'
           : inp.hoveredBolt >= 0 ? 'HANG IT!'
@@ -3531,7 +3631,8 @@
     if (show) window.ChalkClimbs.play(guideIsOpen() ? 0 : dt);
     else if (!editing && !guideIsOpen()) {
       updatePhysicsAndEnergy(dt);
-      window.ChalkClimbs.record(dt);
+      if (coach) coach.tick(dt);
+      else window.ChalkClimbs.record(dt);
     }
     render();
     updateHUD();
@@ -3569,7 +3670,63 @@
     state.camBottom = wy - (view.wallHeightPx - py) / view.scale;
   }
 
+  // What a lesson may see and do
+  const lessonAccess = {
+    view,
+    get state() { return state; },
+    // The finger travel (px) that moves the hips by (x, y) metres on the screen's axes
+    bodyPixels(x, y) {
+      const far = Math.hypot(x, y) / CONFIG.bodySensitivity;
+      const r = far <= CONFIG.dragFine ? far : CONFIG.dragFine + (far - CONFIG.dragFine) / CONFIG.dragBoost;
+      const k = far ? r / far / CONFIG.bodySensitivity : 0;
+      return { x: x * k, y: y * k };
+    },
+    begin(wall, teacher, partnerX) {
+      window.ChalkGame.setLevel(wall);
+      resetGame(wall.spawn.x);
+      Object.assign(state.belayer, { x: partnerX, here: true, arriving: false }); // already beside you
+      hintBannerEl.classList.add('hidden');
+      endOverlayEl.classList.add('hidden');
+      showBanner('');
+      coach = teacher;
+    },
+    end() { coach = null; },
+    images(list) { level.images = list; },
+    snapshot: () => structuredClone(state),
+    restore(saved) {
+      const partner = state.belayer; // they stay where they have walked to
+      state = structuredClone(saved);
+      state.belayer = partner;
+    },
+    // Sets you on the wall with each limb on the hold at the given spot
+    pose(hips, limbs) {
+      Object.assign(state, {
+        pelvisX: hips.x, pelvisY: hips.y, desiredPelvisX: hips.x, desiredPelvisY: hips.y,
+        pelvisVelY: 0, tilt: 0, isOnFloor: false,
+      });
+      for (const [key, at] of Object.entries(limbs)) {
+        Object.assign(state.limbs[key], {
+          holdId: lessonAccess.holdAt(at.x, at.y), x: at.x, y: at.y, onFloor: false, poise: null, pullStrain: 0, fatigue: 0,
+        });
+      }
+      updateIK();
+    },
+    toScreen: (x, y) => ({ x: worldToScreenX(x), y: worldToScreenY(y) }),
+    holdAt: (x, y) => HOLDS.find((h) => dist(h.x, h.y, x, y) < 0.01)?.id,
+    harness: () => harness(),
+    chalkBag: () => chalkBag(),
+    cordEnd: (i) => cordEnd(level.belays[i]),
+    ropeEnd: () => ropeEnd(),
+    holster: (key) => holster(key),
+    bolt: (i) => level.bolts[i],
+    draw: (i) => drawMiddle(i),
+    clipSpot: (i) => clipPoint(i),
+    anchorSpot: (i) => clipPoint(ANCHOR + i),
+    travel: (key) => LIMB_META[key].fullReach * 2.2, // metres the finger's full swing covers
+  };
+
   window.ChalkGame = {
+    practice: lessonAccess,
     get level() { return level; },
     canvas,
     paletteFor,

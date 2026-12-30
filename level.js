@@ -5,6 +5,8 @@
  *   belays: auto belay devices, x and y; the cord hangs below. A layout without the list gets one by each finish
  *   rope:   true for rope climbing: bolts (quickdraws hang on them) and anchors replace the belays
  *   labels: free text, x and y
+ *   images: pictures on the wall, behind the holds: x, y (centre), w (width in metres) and src, which is
+ *           a data:image/ URL or a picture file beside the game. Optional; the editor keeps them but cannot add them
  */
 (function (global) {
   'use strict';
@@ -39,6 +41,13 @@
         text: l.text.slice(0, 60),
         color: typeof l.color === 'string' ? l.color : 'teal',
       }));
+    // Only pictures carried in the layout or served with the game: a shared wall must not call out elsewhere
+    const safeSrc = (src) => typeof src === 'string' && src.length <= 200000 && (/^data:image\/(png|jpeg|webp|gif|svg\+xml)[;,]/.test(src)
+      || (/^[\w-][\w./-]*\.(png|jpe?g|webp|gif|svg)$/i.test(src) && !src.includes('..')));
+    const images = (Array.isArray(d.images) ? d.images : [])
+      .filter((m) => num(m.x, -LIMIT, LIMIT) && num(m.y, -0.3, LIMIT) && num(m.w, 0.05, 20) && safeSrc(m.src))
+      .slice(0, 50)
+      .map((m) => ({ x: m.x, y: m.y, w: m.w, src: m.src }));
     const spawnX = d.spawn && num(d.spawn.x, -LIMIT, LIMIT) ? d.spawn.x : 0;
     // Fixtures a layout does not list are put by each finish
     const near = (dx, dy) => holds.filter((h) => h.type === 'finish')
@@ -49,12 +58,12 @@
     const belays = points(d.belays, () => near(0.25, 0.55));
     const bolts = points(d.bolts, () => [-2.7, -1.8, -0.9].flatMap((dy) => near(0.15, dy)).filter((p) => p.y >= 0.9));
     const anchors = points(d.anchors, () => near(0.2, 0.3));
-    return { version: 1, spawn: { x: spawnX }, rope: Boolean(d.rope), holds, labels, belays, bolts, anchors };
+    return { version: 1, spawn: { x: spawnX }, rope: Boolean(d.rope), holds, labels, belays, bolts, anchors, images };
   }
 
   // The board is just what is on it, with a margin round the edges
   function bounds(level) {
-    const items = [...level.holds, ...level.labels, ...level.belays, ...level.bolts, ...level.anchors];
+    const items = [...level.holds, ...level.labels, ...level.belays, ...level.bolts, ...level.anchors, ...(level.images || [])];
     const xs = [level.spawn.x, ...items.map((i) => i.x)];
     return {
       left: Math.min(...xs) - 1,
@@ -66,7 +75,8 @@
   const stringify = (level) => {
     const list = (items) => items.map((i) => `    ${JSON.stringify(i)}`).join(',\n');
     return `{\n  "version": 1,\n  "spawn": ${JSON.stringify(level.spawn)},\n  "rope": ${level.rope},\n` +
-      `  "holds": [\n${list(level.holds)}\n  ],\n  "labels": [\n${list(level.labels)}\n  ],\n  "belays": [\n${list(level.belays)}\n  ],\n  "bolts": [\n${list(level.bolts)}\n  ],\n  "anchors": [\n${list(level.anchors)}\n  ]\n}`;
+      `  "holds": [\n${list(level.holds)}\n  ],\n  "labels": [\n${list(level.labels)}\n  ],\n  "belays": [\n${list(level.belays)}\n  ],\n  "bolts": [\n${list(level.bolts)}\n  ],\n  "anchors": [\n${list(level.anchors)}\n  ]` +
+      (level.images?.length ? `,\n  "images": [\n${list(level.images)}\n  ]` : '') + '\n}';
   };
 
   global.ChalkLevel = { parse, stringify, bounds };

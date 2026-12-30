@@ -23,11 +23,13 @@
 
     // Gameplay / feel tuning
     holdSnapRadius: 0.24,
+    holdGrabRadius: 0.14,     // a dragged hand or foot takes a hold only from this close; farther it is only shown
     floorSnapHeight: 0.24,
     // Allow crisp full extension (100%) before pull-off strain begins
     softStretchRatio: 1.01,
     snapStretchRatio: 1.22,
     lastFootStretchRatio: 1.8, // the last foot on holds out much longer, so a pull-up has to be deliberate
+    lastHandStretchRatio: 1.5,  // ...and so does the last hand
     campusMoveCost: 20,         // core spent moving a hand with no leg helping, however fast you are
     gravitySagRate: 0.09,
     minPelvisY: 0.34,
@@ -38,13 +40,17 @@
     yellowMax: 0.66,
 
     // Two-tier energy & recovery tuning
-    restThreshold: 0.34,     // <= green recovers limb fatigue
+    restThreshold: 0.34,     // <= green recovers limb fatigue, but only in a true rest
+    holdingTension: 0.4,     // what a hand on a hold shows at least, outside a true rest: a little yellow
+    steadyMax: 0.42,         // up to here a limb neither tires nor recovers
     fatigueRate: 0.30,       // fatigue/sec at max stress
     holdRecoveryRate: 0.18,  // recovery/sec while resting on hold
     freeRecoveryRate: 0.30,  // recovery/sec while dangling free
     slipFatigueReset: 0.52,
     stressCoreDrain: 6.8,    // spillover core drain/sec per stressed limb
     bodySensitivity: 0.0046,
+    dragFine: 90,             // a body drag longer than this (px)...
+    dragBoost: 3,             // ...counts this many times over for the rest of the way
     straightJointDeg: 150,    // at or above this a limb counts as extended (see RULES.md)
     bentJointDeg: 115,        // at or below this it counts as fully bent
     straightMaxTension: 0.52, // an extended limb never works harder than this (medium)
@@ -95,7 +101,6 @@
     cordReach: 0.14,          // how close a passing hand takes the clip at the end of the cord (m)
     cordDwell: 0.2,           // the hand has to stay on the clip this long, so a passing swipe misses it (s)
     unhookTime: 1,            // a hand has to stay at the waist this long to take the belay off (s)
-    overHoldWait: 0.6,        // extra wait before the waist answers a finger that is also on a hold (s)
     lowerSpeed: 0.7,          // how fast the belay lets you down (m/s)
     // A limb held in the air (see RULES.md C6): these are for one far out, scaled down nearer to hanging
     poiseTireRate: 0.1,       // fatigue/sec: it drops after about 10 s
@@ -335,11 +340,12 @@
   }
 
   // 0 when the limb loads an edge the right way, up to 1 the further off it is (see holds.js for `dir`).
-  // A hand pulls from the hold towards its shoulder; a foot pushes from the hip into the hold.
-  function edgeMisload(dir, limb, anchor, isArm) {
+  // The force goes along the forearm or shin: a hand pulls from the hold towards its elbow, a foot
+  // pushes from its knee into the hold.
+  function edgeMisload(dir, limb, joint, isArm) {
     const sign = isArm ? 1 : -1;
-    const lx = (anchor.x - limb.x) * sign;
-    const ly = (anchor.y - limb.y) * sign;
+    const lx = (joint.jointX - limb.x) * sign;
+    const ly = (joint.jointY - limb.y) * sign;
     const want = degToRad(dir);
     const cos = (lx * Math.sin(want) - ly * Math.cos(want)) / (Math.hypot(lx, ly) || 1);
     const off = radToDeg(Math.acos(clamp(cos, -1, 1)));
@@ -367,6 +373,7 @@
       outsidePenalty: 0,
       coreDrain: 0,
       offAngle: {},     // 0..1 per limb on a badly loaded edge
+      resting: true,    // only a true rest recovers (see below)
     };
 
     if (!onWall) {
@@ -566,11 +573,13 @@
       coreDrain += 0.6;
     }
 
-    // A true rest: four holds, long arms, open knees, hips between the feet. Anything less is Easy at best.
+    // A true rest: four holds, hips between the feet, and either long arms over open knees, or straight
+    // legs (then the arms may bend). Anything less is Easy at best.
     const feetX = activeFeet.map((k) => limbs[k].x);
+    const open = (keys, deg) => keys.every((k) => ik[k].jointAngleDeg >= deg);
     const resting = activeHands.length === 2 && activeFeet.length === 2 &&
-      activeHands.every((k) => ik[k].jointAngleDeg >= CONFIG.straightJointDeg) &&
-      activeFeet.every((k) => ik[k].jointAngleDeg >= CONFIG.restKneeDeg) &&
+      ((open(activeHands, CONFIG.straightJointDeg) && open(activeFeet, CONFIG.restKneeDeg)) ||
+        open(activeFeet, CONFIG.straightJointDeg)) &&
       pelvisX >= Math.min(...feetX) - CONFIG.restFootMargin &&
       pelvisX <= Math.max(...feetX) + CONFIG.restFootMargin;
     if (resting) {
@@ -607,7 +616,7 @@
       if (grip.kind === 'sloper' && isArm) {
         after = before * CONFIG.sloperGrip + CONFIG.sloperExtra;
       } else if (grip.kind === 'edge') {
-        const misload = (dir) => edgeMisload(dir, limbs[k], body.anchors[k], isArm);
+        const misload = (dir) => edgeMisload(dir, limbs[k], ik[k], isArm);
         let wrong = misload(grip.dir || 0);
         if (grip.both) wrong = Math.min(wrong, misload((grip.dir || 0) + 180));
         result.offAngle[k] = wrong;
@@ -619,6 +628,15 @@
       result.tensions[k] = after;
       result.bands[k] = stressToBand(after);
       coreDrain += spillDrain(after) - spillDrain(before);
+    }
+
+    // Outside a true rest your hands are working, if only a little: nothing comes back
+    result.resting = resting;
+    if (!resting) {
+      for (const k of activeHands) {
+        result.tensions[k] = Math.max(result.tensions[k], CONFIG.holdingTension);
+        result.bands[k] = stressToBand(result.tensions[k]);
+      }
     }
 
     result.coreDrain = coreDrain;

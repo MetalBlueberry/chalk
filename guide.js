@@ -546,6 +546,109 @@
     return card;
   }
 
+  // Which way to load an edge: a hand hooks the slot and pulls away, a foot pushes into it
+  function drawEdge(canvas) {
+    const H = global.ChalkHolds;
+    const dpr = Math.min(global.devicePixelRatio || 1, 2);
+    const w = 240, h = 200;
+    canvas.width = w * dpr;
+    canvas.height = h * dpr;
+    const ctx = canvas.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.fillStyle = '#e0d3bc';
+    ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = 'rgba(92,72,48,0.3)';
+    ctx.fillRect(w / 2, 6, 1, h - 12);
+    ctx.fillRect(6, h / 2, w - 12, 1);
+    ctx.textAlign = 'center';
+    // [panel x, panel y, slot direction, hold, body part, its name, words]
+    const panels = [
+      [0, 0, 0, [60, 28], [60, 68], 'elbow', 'Hand: hang below'],
+      [120, 0, 0, [60, 60], [60, 22], 'knee', 'Foot: stand over'],
+      [0, 100, 270, [82, 34], [30, 58], 'elbow', 'Hand: pull away'],
+      [120, 100, 270, [38, 56], [86, 30], 'knee', 'Foot: push into'],
+    ];
+    for (const [px, py, dir, [hx, hy], [bx, by], part, words] of panels) {
+      const hand = part === 'elbow';
+      ctx.save();
+      ctx.translate(px, py);
+      H.drawHold(ctx, hx, hy, H.radiusOf({}) * 170, { kind: 'edge', shape: 0, dir, color: 'teal' });
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(bx, by);
+      ctx.lineTo(hx, hy);
+      ctx.stroke();
+      ctx.fillStyle = '#0ea5e9';
+      ctx.beginPath();
+      ctx.arc(bx, by, 6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      // The force on the hold: a hand pulls towards the elbow, a foot pushes away from the knee
+      const angle = hand ? Math.atan2(by - hy, bx - hx) : Math.atan2(hy - by, hx - bx);
+      const tip = hand ? 26 : -12;
+      const at = [hx + Math.cos(angle) * tip, hy + Math.sin(angle) * tip];
+      ctx.fillStyle = '#dc2626';
+      ctx.beginPath();
+      ctx.moveTo(at[0] + Math.cos(angle) * 9, at[1] + Math.sin(angle) * 9);
+      for (const turn of [2.4, -2.4]) ctx.lineTo(at[0] + Math.cos(angle + turn) * 8, at[1] + Math.sin(angle + turn) * 8);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#0f172a';
+      ctx.font = '700 9px system-ui, sans-serif';
+      ctx.fillText(part, bx + (dir ? 0 : 30), by + (dir ? (by > hy ? 17 : -11) : 3));
+      ctx.font = '900 11px system-ui, sans-serif';
+      ctx.fillText(words, 60, 93);
+      ctx.restore();
+    }
+  }
+
+  function edgeCard() {
+    const card = document.createElement('article');
+    card.className = 'guide-card explained';
+    card.innerHTML = '<h3>How to load an edge</h3><div class="panes"><div class="pane"><canvas style="aspect-ratio: 240 / 200"></canvas></div></div>' +
+      '<p class="note">A hand hooks the slot and pulls away from it. A foot pushes into it, with your knee on the slot side. What counts is your forearm or shin.</p>';
+    drawEdge(card.querySelector('canvas'));
+    return card;
+  }
+
+  function sequenceCard(seq) {
+    const card = document.createElement('article');
+    card.className = `guide-card sequence${seq.panes.length > 1 ? ' compare' : ''}${seq.note ? ' explained' : ''}`;
+    const panes = seq.panes.map((part) =>
+      `<div class="pane">${part.mark ? `<b>${part.mark}</b>` : ''}<canvas></canvas><span class="effort"></span><p></p></div>`).join('');
+    card.innerHTML = `<h3>${seq.id} · ${seq.title}</h3><div class="panes">${panes}</div>` +
+      (seq.note ? `<p class="note">${seq.note}</p>` : '');
+    return card;
+  }
+
+  // A faint climber to copy, as a layout image (see level.js). `limbs` says where each hand and foot is;
+  // one with `free` set is in the air
+  function ghost(hips, limbs) {
+    const all = {};
+    for (const k of P.LIMB_KEYS) all[k] = { x: limbs[k].x, y: limbs[k].y, anchored: !limbs[k].free };
+    const { body, ik } = P.computeSkeleton(hips.x, hips.y, 0, all);
+    const head = P.CONFIG.headRadius;
+    const points = [[body.headX, body.headY + head]];
+    for (const k of P.LIMB_KEYS) points.push([body.anchors[k].x, body.anchors[k].y], [ik[k].jointX, ik[k].jointY], [all[k].x, all[k].y]);
+    const pad = 0.12;
+    const left = Math.min(...points.map((p) => p[0])) - pad;
+    const right = Math.max(...points.map((p) => p[0])) + pad;
+    const bottom = Math.min(...points.map((p) => p[1])) - pad;
+    const top = Math.max(...points.map((p) => p[1])) + pad;
+    const px = 200; // per metre
+    const at = (x, y) => `${((x - left) * px).toFixed(1)},${((top - y) * px).toFixed(1)}`;
+    const lines = P.LIMB_KEYS.map((k) => `<polyline points="${at(body.anchors[k].x, body.anchors[k].y)} ${at(ik[k].jointX, ik[k].jointY)} ${at(all[k].x, all[k].y)}"/>`);
+    const torso = ['LF', 'RF', 'RH', 'LH'].map((k) => at(body.anchors[k].x, body.anchors[k].y)).join(' ');
+    const [hx, hy] = at(body.headX, body.headY).split(',');
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${Math.round((right - left) * px)}" height="${Math.round((top - bottom) * px)}">` +
+      `<g opacity="0.4" fill="none" stroke="#0f172a" stroke-width="13" stroke-linecap="round" stroke-linejoin="round">${lines.join('')}` +
+      `<polygon points="${torso}" fill="#0f172a"/><circle cx="${hx}" cy="${hy}" r="${head * px - 6}" fill="#0f172a"/></g></svg>`;
+    return { x: (left + right) / 2, y: (top + bottom) / 2, w: right - left, src: `data:image/svg+xml,${encodeURIComponent(svg)}` };
+  }
+
   function renderGuide(container) {
     const items = P.BENCHMARK_POSES.filter((pose) => pose.id[0] === 'P')
       .sort(byId)
@@ -564,17 +667,13 @@
     };
     heading('How to climb');
     for (const seq of SEQUENCES) {
-      const card = document.createElement('article');
-      card.className = `guide-card sequence${seq.panes.length > 1 ? ' compare' : ''}${seq.note ? ' explained' : ''}`;
-      const panes = seq.panes.map((part) =>
-        `<div class="pane">${part.mark ? `<b>${part.mark}</b>` : ''}<canvas></canvas><span class="effort"></span><p></p></div>`).join('');
-      card.innerHTML = `<h3>${seq.id} · ${seq.title}</h3><div class="panes">${panes}</div>` +
-        (seq.note ? `<p class="note">${seq.note}</p>` : '');
+      const card = sequenceCard(seq);
       container.appendChild(card);
       playSequence(card, seq);
     }
     heading('Holds');
     for (const entry of HOLD_GUIDE) container.appendChild(holdCard(entry));
+    container.appendChild(edgeCard());
     heading('Positions (reference)');
     for (const { pose, ev, effort } of items) {
       const card = document.createElement('article');
@@ -589,7 +688,7 @@
     }
   }
 
-  global.ChalkGuide = { drawPose, renderGuide, byId, titleOf, SEQUENCES, frameAt };
+  global.ChalkGuide = { drawPose, renderGuide, byId, titleOf, SEQUENCES, frameAt, edgeCard, ghost };
 })(window);
 
 // Run from your own computer, the page is not stamped: read the commit from the repository itself

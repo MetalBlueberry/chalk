@@ -10,7 +10,7 @@ Effort is the score: it only goes up and never ends the climb. A fall happens on
 
 | # | Rule | Checked by (pose) | Tuning |
 |---|---|---|---|
-| E0 | **Rest is strict:** both hands on with long arms, both feet on, knees open to at least a right angle, hips between the feet. Wide legs are fine. Every other position on the wall is Easy at best. | P1, P2; P3–P7 | `restKneeDeg`, `restFootMargin`, `workDrain` |
+| E0 | **A true rest** needs both hands and both feet on, hips between the feet, and either long arms with knees open to at least a right angle, or straight legs (then the arms may be bent). Bending both arms and knees is what costs. Wide legs are fine. Every other position on the wall is Easy at best. Outside a true rest your hands show a little yellow, and no limb on a hold recovers (nor tires from this alone). A limb dangling free still recovers. | P1, P2; P3–P7 | `restKneeDeg`, `restFootMargin`, `workDrain`, `holdingTension`, `steadyMax` |
 | E1 | **A long arm is comfortable**, but only when a leg is taking weight. Bending it is harder. | P6, P7, P14 | `straightJointDeg`, `bentJointDeg`, `straightMaxTension`, `footSupportForRest` |
 | E2 | More points of contact is easier: four holds, then three, then one hand and one foot. | P1, P4, P6 | foot support in `evaluatePose` |
 | E3 | With no foot support, effort runs up: tiring on two arms, very quickly on one. **Climbing on your arms alone is expensive and tires them until they slip.** | P10, P12 | `twoArmHangDrain`, `oneArmHangDrain` |
@@ -42,7 +42,7 @@ The **?** guide animates these (`SEQUENCES` in `guide.js`): step one foot up and
 | C1 | Drag a limb to the center and it follows the finger immediately, with no dead zone. The first movement releases it. Limbs only, not body control. |
 | C2 | Releasing the body control grabs: a free foot very close to a reachable hold or the mat plants, and a limb left in the air (C6) takes the hold it is on, even a full one, which swaps it with the limb there (C5): you only pose a limb to grab something. A hand that is only dangling (slipped, snapped, out of the chalk bag) never grabs. Holds about to be grabbed light up while you drag. |
 | C3 | On the mat, dragging the body far sideways walks along the wall, faster the further you drag. |
-| C4 | Pulling the body up peels the first foot off easily. The last foot holds and stops you at the top of your reach; it only comes off with a much harder, deliberate pull (a pull-up). A foot pulled off is not replanted while you drag out of its reach. |
+| C4 | Pulling the body up peels the first foot off easily. The last foot holds and stops you at the top of your reach; it only comes off with a much harder, deliberate pull (a pull-up). A foot pulled off is not replanted while you drag out of its reach. The last hand is the same: it takes a harder pull, but it does come off, so you can let go of it for a posed hand to reach a far hold. A long body drag counts for more, so you can pull to any side. |
 | C5 | A hold takes one limb (a big one two, see G5). Grabbing one that is full, with a hand or a foot, releases whatever was there. One exception: a foot never takes the hold of your only hand, neither dragged there nor on a body drag. |
 | C6 | A limb let go in the air keeps its position from the shoulder or hip instead of dangling, and moves with the body, so a body drag can carry it further than it could reach. Holding it there is a light job: it costs a little effort and slowly tires the limb, more the further it is from where it would hang, until it drops. A posed limb shows **STOP POSE** on its button; a tap there lets it hang. Grabbing keeps the tiredness (`poiseTireRate`, `poiseEffortDrain`, `poiseMinStrain`). |
 
@@ -93,7 +93,7 @@ Turned on with the rope button in the top bar (or in the editor); it replaces th
 |---|---|---|
 | H1 | A hand holding on in the red gets sweaty. Resting does not dry it. | `sweatRate`, `yellowMax` |
 | H2 | A sweaty hand tires faster, up to twice as fast, so it slips sooner. Grabbing is no harder. Feet don't sweat. | `sweatPenalty` |
-| H0 | A hold behind your waist and the thing on your waist share the spot: lift the finger to grab the hold, or keep it still and after a moment the hand chalks up, takes a quickdraw or rope, or unhooks. Having done that, lifting there leaves the hand posed, not grabbing. | `overHoldWait` |
+| H0 | A hold behind your waist, or behind a hanging quickdraw, shares the spot with it: lift the finger to grab the hold, or keep it still and the hand chalks up, takes a quickdraw or rope, or unhooks. Having done that, lifting there leaves the hand posed, not grabbing. | |
 | H3 | On the wall, drag a free hand to the chalk bag, low at the back of the waist, and keep it there for about a second to dry it. There is no chalking on the mat (H4). | `chalkTime`, `chalkSnapRadius`, `chalkDrop` |
 | H4 | Standing on the mat dries both hands. | |
 
@@ -105,7 +105,7 @@ A harder hold pushes the limb towards red, which also costs effort, tires it and
 |---|---|---|
 | G1 | **Jug:** easy from any direction. | |
 | G2 | **Sloper:** a hand works harder from any angle. Feet stand on it like a jug. | `sloperGrip`, `sloperExtra` |
-| G3 | **Edge:** loads one way (or both opposite ways), turned to any angle. A hand pulls from the hold towards its shoulder, a foot pushes from the hip into it. Inside the good angle it is a jug; further off, redder. Feet get a wider angle. A foot carrying no weight doesn't care. | `edgeHandCone`, `edgeFootCone`, `edgeFalloff`, `edgePenalty` |
+| G3 | **Edge:** loads one way (or both opposite ways), turned to any angle. The force goes along the forearm or shin: a hand pulls from the hold towards its elbow, a foot pushes from its knee into it. Inside the good angle it is a jug; further off, redder. Feet get a wider angle. A foot carrying no weight doesn't care. | `edgeHandCone`, `edgeFootCone`, `edgeFalloff`, `edgePenalty` |
 | G4 | **Foot chip:** feet only, drawn tiny. | |
 | G5 | **Big** (jug, sloper or edge): takes two limbs. Every other hold takes one (C5). | |
 
@@ -152,3 +152,16 @@ Note moves that feel wrong here, with what you did and what you expected.
 |---|---|
 | D1 | With a block, bolt, anchor or belay selected, a drag anywhere moves it. Tap empty wall to let go, then a drag scrolls. Two fingers always zoom and scroll. |
 | D2 | A selected edge turns only when dragged by its handle. |
+
+## Grabbing
+
+| # | Rule | Tuning |
+|---|---|---|
+| G1 | Dragging a hand or foot, a nearby hold shows a dashed ring. It pulls the limb in, and lifting grabs it, only from close by. | `holdSnapRadius`, `holdGrabRadius` |
+
+## Lessons
+
+| # | Rule |
+|---|---|
+| T1 | Your partner teaches on a practice wall, one action at a time, and lights up what to use. Every control still works, so you can try things. Lesson 4 never moves you into place: each step waits for **Next**, so you can experiment as long as you like. Only a wrong knot starts the step again, and **Retry step** does it by hand. You cannot fall or tire out, except in lesson 4: there you slip and fall as usual, though a fall only hurts your legs. Nothing is saved or recorded. Lesson 1 (belay) is offered on the first visit, lesson 2 is the rope, lesson 3 swapping, posing and body moves, lesson 4 good and bad positions and the kinds of hold, ending in free practice on a crowded wall; after finishing one, the **?** button calls for attention until pressed; the **?** screen replays it or resets it. |
+|

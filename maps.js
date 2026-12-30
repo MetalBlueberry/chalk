@@ -16,7 +16,7 @@
   const GAP = 2.4;     // bare wall between two maps (m)
   const EMPTY = 4;     // width of a map with nothing on it yet (m)
   const C = global.ChalkClimbs;
-  const LISTS = ['holds', 'labels', 'belays', 'bolts', 'anchors'];
+  const LISTS = ['holds', 'labels', 'belays', 'bolts', 'anchors', 'images'];
 
   const read = (key) => {
     try { return JSON.parse(global.localStorage.getItem(key)); } catch (_) { return null; }
@@ -59,15 +59,15 @@
   }
 
   function compose() {
-    const wall = { version: 1, spawn: { x: 2 }, rope, holds: [], labels: [], belays: [], bolts: [], anchors: [] };
+    const wall = { version: 1, spawn: { x: 2 }, rope, holds: [], labels: [], belays: [], bolts: [], anchors: [], images: [] };
     let cursor = 0;
     spans = list.map((entry) => {
       const map = mapOf(entry);
-      const xs = LISTS.flatMap((k) => map[k].map((i) => i.x));
+      const xs = LISTS.flatMap((k) => (map[k] || []).map((i) => i.x));
       const min = xs.length ? Math.min(...xs) : 0;
       const width = xs.length ? Math.max(...xs) - min : EMPTY;
       const shift = (x) => Math.round((x + cursor - min) * 100) / 100;
-      for (const k of LISTS) wall[k].push(...map[k].map((i) => ({ ...i, x: shift(i.x) })));
+      for (const k of LISTS) wall[k].push(...(map[k] || []).map((i) => ({ ...i, x: shift(i.x) })));
       const span = { left: cursor, right: cursor + width, start: shift(map.spawn.x), shift: Math.round((cursor - min) * 100) / 100 };
       cursor += width + GAP;
       return span;
@@ -462,7 +462,7 @@
       $('mapNav').classList.toggle('hidden', editing !== null);
       if (editing !== null) return;
       // a replay's climber is not you
-      if (!document.body.classList.contains('watching')) rememberSpot();
+      if (!['watching', 'tutorial'].some((c) => document.body.classList.contains(c))) rememberSpot();
       const index = indexAt(game.x);
       const title = list[index] ? nameOf(list[index]) : 'Maps';
       if ($('mapNameBtn').textContent !== title) $('mapNameBtn').textContent = title;
@@ -471,15 +471,23 @@
     }, 200);
 
     global.addEventListener('hashchange', () => { if (editing === null) importLink(); });
-    updateBuiltins().then((changed) => {
+    ready = updateBuiltins().then((changed) => {
       if (changed && editing === null) {
         show(0);
         returnToSpot(); // the maps may only just have arrived
       }
       importLink(); // after the built-ins, so it is not walked away from
     });
+    // Put the wall back after a lesson
+    back = (x) => {
+      game.setLevel(wall());
+      game.travel(x);
+    };
     return { open };
   }
+
+  let ready = null;
+  let back = null;
 
   global.ChalkMaps = {
     wall,
@@ -488,6 +496,8 @@
     start,
     indexAt,
     share: (x, climb) => shareOne(x, climb),
+    get ready() { return ready; },
+    back: (x) => back(x),
     get editing() { return editing; },
     get rope() { return rope; },
     setRope(on) { rope = on; write('chalk.rope', on); },

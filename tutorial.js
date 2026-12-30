@@ -1,0 +1,738 @@
+/* Chalk — interactive lessons. Your partner stands by a practice wall and asks for one thing at a time,
+ * and lights up what to use. Everything else still works: try things. Nothing done here is saved or recorded.
+ */
+(function (global) {
+  'use strict';
+
+  const game = global.ChalkGame;
+  const practice = game.practice;
+  const $ = (id) => document.getElementById(id);
+  const KEY = 'chalk.tutorial';
+
+  const read = () => {
+    try { return JSON.parse(localStorage.getItem(KEY)); } catch (_) { return null; }
+  };
+  const write = (value) => {
+    try {
+      if (value) localStorage.setItem(KEY, JSON.stringify(value));
+      else localStorage.removeItem(KEY);
+    } catch (_) { /* private browsing: it will be offered again */ }
+  };
+
+  // ---------------------------------------------------------------------------
+  // Lesson 1: the basics, on an auto belay
+  // ---------------------------------------------------------------------------
+  const HOLD = {
+    LH: { x: -0.3, y: 1.45 },
+    RH: { x: 0.3, y: 1.55 },
+    LF: { x: -0.2, y: 0.32 },
+    RF: { x: 0.22, y: 0.42 },
+    LH2: { x: -0.2, y: 1.9 },
+    RH2: { x: 0.28, y: 1.95 },
+    LF2: { x: -0.32, y: 0.75 },
+    RF2: { x: 0.32, y: 0.8 },
+    top: { x: 0.1, y: 2.7 },
+  };
+  const WALL = {
+    version: 1,
+    spawn: { x: 0 },
+    holds: [
+      { ...HOLD.LH, color: 'yellow', shape: 0 },
+      { ...HOLD.RH, color: 'yellow', shape: 1 },
+      { ...HOLD.LF, color: 'yellow', shape: 2 },
+      { ...HOLD.RF, color: 'yellow', shape: 0 },
+      ...[HOLD.LH2, HOLD.RH2, HOLD.LF2, HOLD.RF2].map((at, i) => ({ ...at, color: 'yellow', shape: i % 3 })),
+      // The last stretch is yours: two more footholds and a hand hold on the way to the finish
+      { x: -0.3, y: 1.15, color: 'yellow', shape: 1 },
+      { x: 0.3, y: 1.2, color: 'yellow', shape: 2 },
+      { x: -0.2, y: 2.3, color: 'yellow', shape: 0 },
+      { ...HOLD.top, color: 'red', shape: 1, type: 'finish' },
+    ],
+    belays: [{ x: 0.45, y: 3.2 }],
+
+    labels: [],
+  };
+
+  const NAME = { LH: 'LEFT HAND', RH: 'RIGHT HAND', LF: 'LEFT FOOT', RF: 'RIGHT FOOT' };
+  const take = (limb) => `Drag ${NAME[limb]} to the + in the middle`;
+  const on = (s, limb, at) => s.limbs[limb].holdId !== null && s.limbs[limb].holdId === practice.holdAt(at.x, at.y);
+  const reaching = (s, limb) => s.input.mode === 'aiming' && s.input.limbKey === limb;
+
+  // A step that puts one limb on one hold
+  const place = (limb, at, first, then) => ({
+    use: limb,
+    say: (s) => (reaching(s, limb) ? then : `${first} ${take(limb)}.`),
+    goal: () => at,
+    done: (s) => on(s, limb, at),
+  });
+
+  const BASICS = [
+    {
+      use: 'RH',
+      say: (s) => {
+        if (s.hooked !== null) return 'Clipped in! Lift your finger.';
+        if (s.cord) return 'Got it. Now bring it to your waist.';
+        return reaching(s, 'RH') ? 'Slide your finger until your hand is on the yellow clip.'
+          : `Hi! I'm your partner. Safety first: we clip you to the belay. ${take('RH')}.`;
+      },
+      goal: (s) => (s.cord ? practice.harness() : practice.cordEnd(0)),
+      done: (s) => s.hooked !== null,
+    },
+    place('LH', HOLD.LH, 'Now climb.', 'Slide to the ringed hold and lift your finger to grab it.'),
+    place('RH', HOLD.RH, 'Other hand.', 'Onto the ringed hold, then lift.'),
+    place('LF', HOLD.LF, 'Feet matter most.', 'Step on the ringed hold.'),
+    place('RF', HOLD.RF, 'And the other foot.', 'Step on the ringed hold.'),
+    {
+      use: 'body',
+      say: (s) => (s.input.mode === 'body' ? 'Push up… higher… then lift your finger.'
+        : 'Your legs do the work. Drag the + itself upwards to stand up.'),
+      goal: () => null,
+      lift: 1.0, // where the hips should end up
+      done: (s) => s.pelvisY >= 0.96,
+    },
+    place('LH', HOLD.LH2, 'Keep going up: a hand first.', 'Onto the ringed hold.'),
+    place('RH', HOLD.RH2, 'Then the other.', 'Onto the ringed hold.'),
+    place('LF', HOLD.LF2, 'Now bring your feet up.', 'Step on the ringed hold.'),
+    place('RF', HOLD.RF2, 'Both of them.', 'Step on the ringed hold.'),
+    {
+      use: 'body',
+      say: (s) => (s.input.mode === 'body' ? 'Higher… then lift your finger.' : 'And stand up again: drag the + upwards.'),
+      goal: () => null,
+      lift: 1.4,
+      done: (s) => s.pelvisY >= 1.3,
+    },
+    {
+      use: 'RH',
+      enter: (s) => { s.limbs.RH.sweat = 0.6; },
+      say: (s) => (reaching(s, 'RH') ? 'Slide down to the white bag and keep your finger still.'
+        : `Sweaty hand! Chalk up before it slips. ${take('RH')}.`),
+      goal: () => practice.chalkBag(),
+      done: (s) => s.limbs.RH.sweat === 0,
+    },
+    {
+      use: '*',
+      say: (s) => (s.done ? 'You got it!' : 'Your turn: climb to the red hold your own way. Feet first, then stand up, then reach.'),
+      goal: () => HOLD.top,
+      done: (s) => Boolean(s.done),
+    },
+    {
+      use: 'JUMP!',
+      say: (s) => (s.mode === 'lowering' ? 'The belay lets you down gently.'
+        : 'You topped it! On a belay you just jump: tap the yellow JUMP! button.'),
+      done: (s) => s.mode === 'playing' && s.limbs.LF.onFloor && s.limbs.RF.onFloor,
+    },
+    {
+      use: 'RH',
+      say: (s) => {
+        if (s.cord) return 'Unclipped. Take the clip back to the yellow ring and lift.';
+        if (s.hooked === null) return 'Put away. Lift your finger.';
+        return reaching(s, 'RH') ? 'Hold your hand at your waist for a second.'
+          : `Last bit: unclip. ${take('RH')}.`;
+      },
+      goal: (s) => (s.cord ? practice.cordEnd(0) : practice.harness()),
+      done: (s) => s.hooked === null && !s.cord,
+    },
+    { say: () => 'That is the basics. Well done! More help is under the ? button.', last: true },
+  ];
+
+  // ---------------------------------------------------------------------------
+  // Lesson 2: on the rope. The right hand does the gear, the left one holds on.
+  // ---------------------------------------------------------------------------
+  // A wall tall enough to climb on your own, rest, and be lowered in stages
+  const ROPE_WALL = {
+    version: 1,
+    spawn: { x: 0 },
+    rope: true,
+    holds: [
+      [-0.2, 0.32], [0.22, 0.42], [-0.22, 0.85], [0.22, 1.1], [-0.3, 1.45], [0.3, 1.55], [-0.2, 1.9], [0.3, 2.15],
+      [-0.25, 2.45], [0.28, 2.75], [-0.2, 3.0],
+    ].map(([x, y], i) => ({ x, y, color: 'yellow', shape: i % 3 }))
+      .concat({ x: -0.15, y: 3.3, color: 'red', shape: 1, type: 'finish' }),
+    belays: [],
+    bolts: [{ x: 0.05, y: 1.68 }, { x: 0.05, y: 2.65 }],
+    anchors: [{ x: 0.15, y: 3.55 }],
+    labels: [{ x: 0.6, y: -0.14, text: 'Practice' }], // also leaves your partner room on the right
+  };
+
+  const TOP = 1000; // how the anchor is numbered among the things the rope is clipped into
+  const locked = (s) => s.rope.length !== null;
+  const onMat = (s) => s.limbs.LF.onFloor && s.limbs.RF.onFloor;
+  const shout = (call, say, done) => ({ use: call, say: () => say, done });
+
+  // Take a quickdraw back off bolt `i` and hang it on your harness, all in one move
+  const collect = (i, first) => ({
+    use: 'RH',
+    say: (s) => {
+      if (s.draws.RH) return 'Got it. Now down to your side and hold, to hang it on your harness.';
+      if (!s.placed.includes(i)) return 'Stowed. Lift your finger.';
+      return reaching(s, 'RH') ? 'Keep your finger still on the quickdraw until it comes off.' : `${first} ${take('RH')}.`;
+    },
+    goal: (s) => (s.draws.RH ? practice.holster('RH') : practice.draw(i)),
+    keep: (s) => s.draws.RH,
+    done: (s) => !s.placed.includes(i) && !s.draws.RH,
+  });
+
+  const ROPE = [
+    {
+      use: 'RH',
+      say: (s) => {
+        if (s.rope.carry) return 'You have the rope. Bring it to your waist to tie in.';
+        return reaching(s, 'RH') ? 'Slide your hand onto the rope end I am holding.'
+          : `On the rope I belay you. First you tie in. ${take('RH')}.`;
+      },
+      goal: (s) => (s.rope.carry ? practice.harness() : practice.ropeEnd()),
+      done: (s) => Boolean(s.knot) || s.rope.tied,
+    },
+    {
+      say: () => 'Draw a figure 8 in one stroke, big and upright. Follow the dotted line.',
+      failed: (s) => (s.rope.tied ? !s.rope.secure : !s.knot),
+      done: (s) => s.rope.tied && s.rope.secure,
+    },
+    {
+      use: 'RH',
+      say: (s) => {
+        if (s.clipped.length) return 'Clipped! Lift your finger.';
+        if (s.rope.carry) return 'Up to the quickdraw, and keep the rope there until it clips.';
+        if (s.placed.length) return 'Quickdraw on. Now down to your waist and hold, to take the rope.';
+        if (s.draws.RH) return 'Slide up to the bolt in the ring.';
+        return reaching(s, 'RH') ? 'Down to your side, and hold until you have a quickdraw.'
+          : `Good knot! Now protect the wall: a quickdraw on the first bolt. ${take('RH')}.`;
+      },
+      goal: (s) => {
+        if (s.rope.carry) return practice.clipSpot(0);
+        if (s.placed.length) return practice.harness();
+        return s.draws.RH ? practice.bolt(0) : practice.holster('RH');
+      },
+      keep: (s) => s.draws.RH || s.placed.length > 0,
+      done: (s) => s.clipped.includes(0),
+    },
+    {
+      use: '*',
+      say: (s) => {
+        if (s.clipped.includes(1)) return 'Clipped!';
+        if (s.placed.includes(1)) return 'Now take the rope at your waist and clip it into that quickdraw.';
+        if (s.draws.LH || s.draws.RH) return 'Hang it on the bolt in the ring.';
+        return 'Your turn: climb your own way. Move hands and feet, drag the + up, then hang a quickdraw on the next bolt.';
+      },
+      goal: (s) => (s.placed.includes(1) ? practice.clipSpot(1) : practice.bolt(1)),
+      done: (s) => s.clipped.includes(1),
+    },
+    shout('TAKE!', 'Well protected. Need a rest? Tap TAKE! and I hold you tight.', locked),
+    {
+      // Try it: every limb is free while the rope has you
+      use: ['SLACK!', 'LH', 'RH', 'LF', 'RF', 'body'],
+      loose: true,
+      say: (s) => (s.limbs.LH.holdId === null && s.limbs.RH.holdId === null
+        ? 'See? The rope has you. Shake out, then grab a hold again.'
+        : 'The rope holds you: let go and move your arms around. When you are ready, tap SLACK!'),
+      done: (s) => !locked(s),
+    },
+    {
+      use: '*',
+      say: (s) => (s.clipped.includes(TOP) ? 'Anchor clipped!'
+        : 'Climb to the top and clip your rope into the anchor. TAKE! and SLACK! whenever you like.'),
+      goal: () => practice.anchorSpot(0),
+      done: (s) => s.clipped.includes(TOP),
+    },
+    shout('TAKE!', 'Route done! To come down, tap TAKE! first.', locked),
+    {
+      use: ['LOWER ME!', 'STOP!'],
+      say: (s) => (s.rope.lowering ? 'Tap STOP! when you are next to the quickdraw in the ring.'
+        : 'Time to come down and collect the gear. Tap LOWER ME!, then STOP! at the quickdraw.'),
+      goal: () => practice.draw(1),
+      failed: (s) => s.wasLowered && s.pelvisY < 1.6,
+      done: (s) => s.wasLowered && !s.rope.lowering && s.pelvisY >= 1.6 && s.pelvisY <= 2.45,
+    },
+    collect(1, 'Collect this one.'),
+    shout('LOWER ME!', 'Now all the way down: LOWER ME!', (s) => !locked(s) && onMat(s)),
+    collect(0, 'The first one you can reach from the mat.'),
+    {
+      use: 'RH',
+      say: (s) => {
+        if (!s.rope.tied) return 'Untied. Lift your finger.';
+        return reaching(s, 'RH') ? 'Hold your hand at your waist until the knot is undone.'
+          : `Last thing: untie. ${take('RH')}.`;
+      },
+      goal: () => practice.harness(),
+      done: (s) => !s.rope.tied,
+    },
+    { say: () => 'That is rope climbing. Well done! CLEAN IT! asks me to take down anything left on the wall.', last: true },
+  ];
+
+  // ---------------------------------------------------------------------------
+  // Lesson 3: swapping, posing and moving the body, on a low boulder: no rope
+  // ---------------------------------------------------------------------------
+  const HANDS = [-2.4, -1.6, -0.8, 0].map((x) => ({ x, y: 1.5 }));
+  const FEET = [-2.5, -1.5, -0.5, -0.05].map((x) => ({ x, y: 0.35 }));
+  const MOVE_WALL = {
+    version: 1,
+    spawn: { x: -1.9 },
+    holds: [
+      ...HANDS.map((at, i) => ({ ...at, color: 'teal', shape: i % 3 })),
+      ...FEET.map((at, i) => ({ ...at, color: 'yellow', shape: i % 3 })),
+    ],
+    belays: [],
+    labels: [{ x: 0.6, y: -0.14, text: 'Practice' }],
+  };
+
+  // Stretch a hand towards a hold too far to take, and leave it there
+  const aim = (at, first) => ({
+    use: 'RH',
+    say: (s) => (reaching(s, 'RH') ? 'Stretch towards the ring and lift your finger. The arm stays aimed there.'
+      : `${first} ${take('RH')}.`),
+    goal: () => at,
+    done: (s) => Boolean(s.limbs.RH.poise) && s.limbs.RH.poise.x > 0.45,
+  });
+
+  // Move your body until the aimed hand catches its hold
+  const catchIt = (at, hips, say) => ({
+    ...move(say, 0.9, at, (s) => on(s, 'RH', at)),
+    loose: true,
+    hips: { x: hips, y: 0.9 },
+  });
+
+  // Drag the body until `done`
+  const move = (say, lift, goal, done) => ({
+    use: 'body',
+    say: (s) => (s.input.mode === 'body' ? 'Keep going… then lift your finger.' : say),
+    goal: () => goal,
+    lift,
+    done,
+  });
+
+  // Shift the hips along the traverse
+  const shift = (x, say) => ({
+    ...move(say, 0.9, null, (s) => Math.abs(s.pelvisX - x) <= 0.14),
+    loose: true,
+    hips: { x, y: 0.9 },
+  });
+  const swap = (limb, other, at, say) => ({
+    use: limb,
+    say: (s) => (reaching(s, limb) ? 'Right onto the same hold, then lift.' : `${say} ${take(limb)}.`),
+    goal: () => at,
+    done: (s) => on(s, limb, at) && s.limbs[other].holdId === null,
+  });
+
+  const MOVES = [
+    {
+      ...swap('LH', 'RH', HANDS[1], 'A traverse. Try reaching the next hold with your right hand: too far! So swap: left hand onto the right one.'),
+      goal: (s) => (reaching(s, 'RH') ? HANDS[2] : HANDS[1]),
+      // You start on the wall
+      enter: () => {
+        practice.pose({ x: -1.9, y: 0.9 }, { LH: HANDS[0], RH: HANDS[1], LF: FEET[0], RF: FEET[1] });
+      },
+    },
+    { ...aim(HANDS[2], 'Now your right hand is free. Aim it at the next hold, even though you cannot reach:'), ghost: { hips: { x: -1.9, y: 0.9 }, limbs: { LH: HANDS[1], RH: { x: -1.13, y: 1.45, free: true }, LF: FEET[0], RF: FEET[1] } } },
+    catchIt(HANDS[2], -1.5, 'Now drag the + to the right. Your foot lets go, and your aimed hand grabs when you lift your finger.'),
+    {
+      ...swap('LF', 'RF', FEET[1], 'Got it! Now your feet. Swap: left foot onto the right one.'),
+      goal: () => FEET[1],
+    },
+    shift(-1.1, 'Get your hips over: drag the + to the right.'),
+    place('RF', FEET[2], 'Right foot onto the next hold.', 'Step on the ringed hold.'),
+    swap('LH', 'RH', HANDS[2], 'Again, on your own. Swap hands:'),
+    aim(HANDS[3], 'Aim your right hand at the last hold.'),
+    catchIt(HANDS[3], -0.65, 'And move your body until it catches.'),
+    swap('LF', 'RF', FEET[2], 'Swap your feet.'),
+    place('RF', FEET[3], 'And bring your right foot in.', 'Step on the ringed hold.'),
+    move('Traverse done! Straight arms save strength: drag the + down and hang low.', 0.6, null, (s) => {
+      const shoulder = s.body.anchors.LH;
+      return Math.hypot(s.limbs.LH.x - shoulder.x, s.limbs.LH.y - shoulder.y) >= 0.42;
+    }),
+    {
+      use: 'RH',
+      say: (s) => (reaching(s, 'RH') ? 'Leave it in mid air and lift your finger.'
+        : `You can also pose a hand just to hold it somewhere. ${take('RH')}.`),
+      goal: () => ({ x: HANDS[3].x + 0.3, y: 1.7 }),
+      done: (s) => Boolean(s.limbs.RH.poise),
+    },
+    {
+      use: 'RH',
+      tap: true,
+      say: () => 'It stays posed, and slowly tires. To release it and let it hang, tap its card: STOP POSE.',
+      done: (s) => !s.limbs.RH.poise,
+    },
+    {
+      ...move('Pulling your body away lets limbs go. Drag the + far up, until a foot comes off.', 1.45, null,
+        (s) => s.limbs.LF.holdId === null || s.limbs.RF.holdId === null),
+      loose: true,
+    },
+    {
+      ...move('Your last foot holds on much harder, and so does your last hand. Pull further up to peel the foot.', 1.8, null,
+        (s) => s.limbs.LF.holdId === null && s.limbs.RF.holdId === null),
+      loose: true,
+    },
+    { say: () => 'That is it: swap, pose, and let your body do the reaching. Posing works with a quickdraw or the rope in your hand too.', last: true },
+  ];
+
+  // ---------------------------------------------------------------------------
+  // Lesson 4: good and bad positions, and what each kind of hold asks for, on a crowded wall
+  // ---------------------------------------------------------------------------
+  const GRIP = {
+    left: { x: -0.3, y: 2.0, color: 'yellow' },
+    right: { x: 0.3, y: 2.0, color: 'yellow' },
+    lfoot: { x: -0.22, y: 0.45, color: 'yellow' },
+    rfoot: { x: 0.22, y: 0.45, color: 'yellow' },
+    sidepull: { x: 0.4, y: 1.72, color: 'teal', kind: 'edge', dir: 270 },
+    sloper: { x: -0.6, y: 1.8, color: 'orange', kind: 'sloper' },
+    chip: { x: 0, y: 0.68, color: 'white', kind: 'chip' },
+    jughead: { x: 0, y: 1.98, color: 'green', big: true },
+  };
+
+  // Every kind all over the wall, as in a gym, but never crowding the holds the lesson names
+  const scatter = () => {
+    const kinds = [
+      { color: 'yellow' },
+      { color: 'orange', kind: 'sloper' },
+      { color: 'teal', kind: 'edge', dir: 0 },
+      { color: 'white', kind: 'chip' },
+      { color: 'teal', kind: 'edge', dir: 90 },
+      { color: 'green', big: true },
+      { color: 'teal', kind: 'edge', dir: 270 },
+    ];
+    const holds = [];
+    let n = 0;
+    for (let row = 0; row < 8; row++) {
+      for (let col = 0; col < 5; col++, n++) {
+        const x = -1.15 + col * 0.52 + (row % 2) * 0.22 + Math.sin(n * 7.3) * 0.05;
+        const y = 0.3 + row * 0.42 + Math.cos(n * 3.1) * 0.05;
+        if (Object.values(GRIP).some((g) => Math.hypot(g.x - x, g.y - y) < 0.3)) continue;
+        holds.push({ x: Math.round(x * 100) / 100, y: Math.round(y * 100) / 100, shape: n % 3, ...kinds[(n * 3 + row) % kinds.length] });
+      }
+    }
+    return holds;
+  };
+  const GYM_WALL = {
+    version: 1,
+    spawn: { x: 0 },
+    holds: [...Object.values(GRIP).map((g, i) => ({ shape: i % 3, ...g })), ...scatter()],
+    belays: [],
+    labels: [{ x: 0.6, y: -0.14, text: 'Practice' }],
+  };
+
+  // Hands on the two high holds, feet on the two low ones
+  // Nothing to get right and nobody moves you: hear it, try it for as long as you like, then Next
+  const tryIt = (text, ...rings) => ({ use: '*', manual: true, say: () => text, goal: () => rings, done: () => false });
+
+  // The position to copy, drawn on the wall
+  const like = (x, y, limbs = {}) => ({ hips: { x, y }, limbs: { LH: GRIP.left, RH: GRIP.right, LF: GRIP.lfoot, RF: GRIP.rfoot, ...limbs } });
+  const shown = (step, ghost) => ({ ...step, ghost });
+
+  const BALANCE = [
+    shown(tryIt('Climb on until you look like the drawing. Use any holds on the way. You can fall here: it only hurts your legs. Press Next when you are there.',
+      GRIP.left, GRIP.right), like(0, 0.98)),
+    shown(tryIt('Bent arms and bent knees together are what costs. Try it, then rest either way: straight arms like the drawing, or stand up on straight legs.'), like(0, 0.98)),
+    shown(tryIt('Hips: move far to one side and see which arm and leg pay. Then come back between your feet, as drawn.'), like(0, 1.0)),
+    tryIt('Feet: take one off and leave it in the air. Your arms make up for it. Put it back and compare.'),
+    {
+      ...shown(tryIt('The teal edge has its slot on the right. A hand hooks it with the elbow to the left; a foot pushes into it with the knee to the right. Try both.',
+        GRIP.sidepull), like(-0.18, 1.02, { RH: GRIP.sidepull })),
+      picture: true,
+    },
+    shown(tryIt('The orange sloper has nothing to hook: it works your hand from any angle. Compare it with a yellow jug.',
+      GRIP.sloper), like(-0.15, 1.05, { LH: GRIP.sloper })),
+    shown(tryIt('The tiny white chip is for feet only. Try a foot on it, then a hand.', GRIP.chip), like(0, 1.05, { RF: GRIP.chip })),
+    shown(tryIt('The big green hold takes both hands. Try it.', GRIP.jughead), like(0, 1.0, { LH: GRIP.jughead, RH: GRIP.jughead })),
+    {
+      use: '*',
+      last: true,
+      say: () => 'Your wall now: try every hold. Yellow jugs are easy, teal edges want the right side, orange slopers never rest. Finish when you like.',
+    },
+  ];
+
+  const LESSONS = {
+    basics: { steps: BASICS, wall: WALL, partner: 1.0, button: 'lessonBasicsBtn', title: '1 · Basics on a belay' },
+    rope: { steps: ROPE, wall: ROPE_WALL, partner: 1.0, button: 'lessonRopeBtn', title: '2 · Rope climbing' },
+    moves: { steps: MOVES, wall: MOVE_WALL, partner: -0.9, follow: true, button: 'lessonMovesBtn', title: '3 · Advanced moves' },
+    balance: { steps: BALANCE, wall: GYM_WALL, partner: 1.0, button: 'lessonBalanceBtn', title: '4 · Balance and holds', risky: true },
+  };
+
+  // The ? button calls for attention after a lesson, until you press it
+  const nudge = () => $('guideBtn').classList.toggle('nudge', Boolean(read()?.nudge));
+
+  // ---------------------------------------------------------------------------
+  // Running a lesson
+  // ---------------------------------------------------------------------------
+  let run = null; // { steps, index, checkpoint, released, wrong, from }
+
+  function speak(text) {
+    const s = practice.state;
+    if (s.say?.text !== text) s.say = { text, life: Infinity, urgent: false };
+  }
+
+  function enter(index) {
+    const s = practice.state;
+    run.index = index;
+    run.released = false;
+    run.wrong = 0;
+    const step = run.steps[index];
+    s.wasLowered = false;
+    s.dragged = false;
+    step.enter?.(s);
+    show(step.picture);
+    practice.images(step.ghost ? [global.ChalkGuide.ghost(step.ghost.hips, step.ghost.limbs)] : []);
+    $('coachRetryBtn').classList.toggle('hidden', Boolean(step.last && !step.use));
+    run.checkpoint = practice.snapshot();
+    $('coachExitBtn').textContent = step.last ? 'Finish ✓' : `Exit lesson · ${index + 1}/${run.steps.length - 1}`;
+    $('coachExitBtn').classList.toggle('done', Boolean(step.last));
+    $('coachNextBtn').classList.toggle('hidden', !step.manual);
+    if (step.last) {
+      write({ ...read(), [run.id]: true, nudge: true });
+      nudge();
+    }
+  }
+
+  const coach = {
+    // Nothing is blocked: the lesson only shows the way
+    allows: () => true,
+    get risky() { return Boolean(run?.risky); }, // real falls and slips: see LESSONS
+    released() { run.released = true; },
+    tick(dt) {
+      let s = practice.state;
+      // Lowered after topping: you are on the mat and can carry on
+      if (s.mode === 'down') s.mode = 'playing';
+      if (!run.risky) for (const limb of Object.values(s.limbs)) limb.fatigue = Math.min(limb.fatigue, 0.3);
+      if (s.rope.lowering) s.wasLowered = true;
+      if (s.input.mode === 'body') s.dragged = true;
+      if (run.follow) {
+        // Your partner walks along with you
+        const step = (s.pelvisX + 1 - s.belayer.x) * Math.min(1, dt * 2);
+        s.belayer.x += step;
+        if (Math.abs(step) > 0.002) s.belayer.walk += dt * 9;
+      }
+      const step = run.steps[run.index];
+      const free = s.input.mode === 'idle';
+      if (!step.last && free && step.done(s)) {
+        global.navigator.vibrate?.(30);
+        enter(run.index + 1);
+      } else if (free && step.failed?.(s)) {
+        // Something there is no going on from, like a wrong knot: back to where this step began
+        practice.restore(run.checkpoint);
+        s = practice.state;
+        run.wrong = 2.5;
+      }
+      run.wrong = Math.max(0, run.wrong - dt);
+      speak(run.wrong && free ? 'Not quite. Try again.' : run.steps[run.index].say(s));
+    },
+
+    // Over the wall: a ring on the place to go to
+    drawWall(ctx) {
+      const s = practice.state;
+      if (run.id === 'rope') drawInReach(ctx, s);
+      const r = practice.view.scale * 0.13 * (1 + 0.12 * Math.sin(s.time * 6));
+      ctx.save();
+      for (const goal of [run.steps[run.index].goal?.(s) || []].flat()) {
+        const at = practice.toScreen(goal.x, goal.y);
+        for (const [color, width] of [['#0f172a', 6], ['#2dd4bf', 3]]) {
+          ctx.strokeStyle = color;
+          ctx.lineWidth = width;
+          ctx.beginPath();
+          ctx.arc(at.x, at.y, r, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+      }
+      ctx.restore();
+    },
+
+    // Over the control pad: dim what is blocked, light what to use, and show the finger moving
+    drawPad(ctx) {
+      const s = practice.state;
+      const step = run.steps[run.index];
+      const { view } = practice;
+      const { width, padTop, padHeight, centerX, centerY, centerRadius } = view;
+      const keys = ['LH', 'RH', 'LF', 'RF'];
+      const i = keys.indexOf(step.use);
+      const card = i < 0 ? null : { x: (i % 2) * width / 2, y: padTop + Math.floor(i / 2) * padHeight / 2 };
+      const inp = s.input;
+      ctx.save();
+      if (s.knot) {
+        // The figure 8 to follow, with a finger going round it
+        const height = padHeight * 0.27;
+        const point = (t) => [centerX + Math.sin(2 * t) * height * 0.5, padTop + padHeight * 0.63 - Math.sin(t) * height];
+        if (!s.knot.points.length || s.knot.pointerId === null) {
+          ctx.strokeStyle = 'rgba(45, 212, 191, 0.7)';
+          ctx.lineWidth = 3;
+          ctx.setLineDash([6, 6]);
+          ctx.beginPath();
+          for (let i = 0; i <= 60; i++) ctx[i ? 'lineTo' : 'moveTo'](...point((i / 60) * Math.PI * 2));
+          ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
+          ctx.strokeStyle = '#0f172a';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(...point((s.time % 2.5) / 2.5 * Math.PI * 2), 15, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        }
+        ctx.restore();
+        return;
+      }
+      // A ring round what to use
+      if (inp.mode === 'idle' && card) {
+        ctx.strokeStyle = '#2dd4bf';
+        ctx.lineWidth = 3 + Math.sin(s.time * 6);
+        ctx.beginPath();
+        ctx.roundRect(card.x + 5, card.y + 5, width / 2 - 10, padHeight / 2 - 10, 14);
+        ctx.stroke();
+      } else if (inp.mode === 'idle' && step.use === 'body') {
+        ctx.strokeStyle = '#2dd4bf';
+        ctx.lineWidth = 4 + Math.sin(s.time * 6) * 1.5;
+        ctx.beginPath();
+        ctx.arc(centerX, centerY, centerRadius + 4, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      // The gesture: where the finger starts and where it should end
+      let from = null;
+      let to = null;
+      if (card && (inp.mode === 'idle' || inp.mode === 'arming')) {
+        from = { x: card.x + width / 4, y: card.y + padHeight / 4 };
+        to = { x: centerX, y: centerY };
+      } else if (inp.mode === 'aiming' && inp.limbKey === step.use) {
+        const goal = step.use !== '*' && step.goal?.(s);
+        if (goal) {
+          const perMetre = view.joystickRadius / practice.travel(inp.limbKey);
+          from = { x: inp.originPx, y: inp.originPy };
+          to = {
+            x: from.x + (goal.x - inp.aimStartX) * perMetre,
+            y: from.y - (goal.y - inp.aimStartY) * perMetre,
+          };
+        }
+      } else if (step.use === 'body' && (inp.mode === 'idle' || inp.mode === 'body')) {
+        const start = inp.mode === 'body' ? { x: inp.startPx, y: inp.startPy, hips: inp.startPelvisY } : { x: centerX, y: centerY, hips: s.pelvisY };
+        from = start;
+        const aside = step.hips ? step.hips.x - (inp.mode === 'body' ? inp.startPelvisX : s.pelvisX) : 0;
+        const travel = practice.bodyPixels(aside, start.hips - step.lift);
+        to = { x: start.x + travel.x, y: start.y + travel.y };
+      }
+      if (from && !step.tap) {
+        const t = Math.min(1, ((s.time % 1.6) / 1.1));
+        const eased = t * t * (3 - 2 * t);
+        ctx.strokeStyle = 'rgba(45, 212, 191, 0.8)';
+        ctx.lineWidth = 3;
+        ctx.setLineDash([6, 6]);
+        ctx.beginPath();
+        ctx.moveTo(from.x, from.y);
+        ctx.lineTo(to.x, to.y);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.beginPath();
+        ctx.arc(to.x, to.y, 12, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(from.x + (to.x - from.x) * eased, from.y + (to.y - from.y) * eased, 16, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+      ctx.restore();
+    },
+  };
+
+  // The next thing to protect lights up once it is comfortably in reach: a bolt wanting a
+  // quickdraw, or a quickdraw or anchor wanting the rope
+  function drawInReach(ctx, s) {
+    if (!s.rope.tied || s.rope.length !== null) return; // not on the way down
+    const open = (at, i) => ({ i, at });
+    const next = [0, 1].map((i) => (s.clipped.includes(i) ? null : open(s.placed.includes(i) ? practice.clipSpot(i) : practice.bolt(i), i)))
+      .find(Boolean) || (s.clipped.includes(TOP) ? null : open(practice.anchorSpot(0), TOP));
+    if (!next) return;
+    const easy = practice.travel('LH') / 2.2 * 0.9; // the arm a little short of straight
+    if (!['LH', 'RH'].some((k) => Math.hypot(s.body.anchors[k].x - next.at.x, s.body.anchors[k].y - next.at.y) <= easy)) return;
+    const at = practice.toScreen(next.at.x, next.at.y);
+    const r = practice.view.scale * 0.17 * (1 + 0.1 * Math.sin(s.time * 7));
+    ctx.save();
+    ctx.fillStyle = 'rgba(74, 222, 128, 0.3)';
+    ctx.beginPath();
+    ctx.arc(at.x, at.y, r, 0, Math.PI * 2);
+    ctx.fill();
+    for (const [color, width] of [['#0f172a', 7], ['#4ade80', 4]]) {
+      ctx.strokeStyle = color;
+      ctx.lineWidth = width;
+      ctx.stroke();
+    }
+    ctx.font = '900 11px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = '#0f172a';
+    const label = next.i !== TOP && !s.placed.includes(next.i) ? 'IN REACH: HANG IT' : 'IN REACH: CLIP IT';
+    ctx.strokeText(label, at.x, at.y - r - 8);
+    ctx.fillStyle = '#4ade80';
+    ctx.fillText(label, at.x, at.y - r - 8);
+    ctx.restore();
+  }
+
+  // The small drawing of how to load an edge. Tapping it puts it away
+  function show(on) {
+    const box = $('coachPicture');
+    box.textContent = '';
+    box.classList.toggle('hidden', !on);
+    if (on) box.appendChild(global.ChalkGuide.edgeCard());
+  }
+
+  function begin(id) {
+    if (run) return;
+    const lesson = LESSONS[id];
+    run = { id, steps: lesson.steps, follow: lesson.follow, risky: lesson.risky, index: 0, from: game.x };
+    document.body.classList.add('tutorial');
+    $('lessonOffer').classList.add('hidden');
+    $('guideOverlay').classList.add('hidden');
+    $('coachExitBtn').classList.remove('hidden');
+    practice.begin(global.ChalkLevel.parse(JSON.stringify(lesson.wall)), coach, lesson.partner);
+    enter(0);
+  }
+
+  // Back to your wall, where you were
+  function end() {
+    const { from } = run;
+    run = null;
+    document.body.classList.remove('tutorial');
+    $('coachExitBtn').classList.add('hidden');
+    $('coachRetryBtn').classList.add('hidden');
+    $('coachNextBtn').classList.add('hidden');
+    show(null);
+    practice.end();
+    global.ChalkMaps.back(from);
+  }
+
+  // The lessons listed in the ? screen
+  function list() {
+    for (const [id, lesson] of Object.entries(LESSONS)) {
+      $(lesson.button).textContent = `${read()?.[id] === true ? '✓ ' : ''}${lesson.title}`;
+    }
+  }
+
+  $('coachExitBtn').addEventListener('click', end);
+  $('coachPicture').addEventListener('click', () => show(null));
+  $('coachNextBtn').addEventListener('click', () => enter(run.index + 1));
+  $('coachRetryBtn').addEventListener('click', () => {
+    practice.restore(run.checkpoint);
+    run.released = false;
+  });
+  for (const [id, lesson] of Object.entries(LESSONS)) $(lesson.button).addEventListener('click', () => begin(id));
+  $('lessonResetBtn').addEventListener('click', () => {
+    write(null);
+    list();
+    nudge();
+  });
+  $('guideBtn').addEventListener('click', () => {
+    if (read()?.nudge) write({ ...read(), nudge: false });
+    nudge();
+    list();
+  });
+  nudge();
+  $('lessonStartBtn').addEventListener('click', () => begin('basics'));
+  $('lessonSkipBtn').addEventListener('click', () => {
+    write({ skipped: true });
+    $('lessonOffer').classList.add('hidden');
+  });
+
+  // Offered on the first visit, once the maps are there. Not over a shared map you came to see.
+  const shared = /[#?&]map=/.test(global.location.hash + global.location.search);
+  global.ChalkMaps.ready?.then(() => {
+    if (!read() && !shared) $('lessonOffer').classList.remove('hidden');
+  });
+})(window);
