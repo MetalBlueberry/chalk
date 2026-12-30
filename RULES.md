@@ -24,7 +24,7 @@ Effort is the score: it only goes up and never ends the climb. A fall happens on
 
 ## Technique taught in the tips
 
-The **?** guide animates these (`SEQUENCES` in `guide.js`): step one foot up and push on it, keep the holding arm long (S1, S2); move your hips towards a foot before letting go (S3); don't pull up with your arms (S4); pose a limb in the air and move the body to reach further (S6, C6); clip into the auto belay (S7, F1-F6).
+The **?** guide animates these (`SEQUENCES` in `guide.js`): step one foot up and push on it, keep the holding arm long (S1, S2); move your hips towards a foot before letting go (S3); don't pull up with your arms (S4); pose a limb in the air and move the body to reach further (S6, C6); clip into the auto belay (S7, F1-F6); tie into the rope and hang quickdraws (S8, S9, RP1-RP7).
 
 ## Body limits
 
@@ -54,6 +54,27 @@ The **?** guide animates these (`SEQUENCES` in `guide.js`): step one foot up and
 | F4 | Hooked, nothing lets go by itself. When no hand holds and no foot is on the mat (you let go, or slip), the belay lowers you. Before the finish you land still hooked and carry on. Not hooked, you fall, and the screen says YOU DIED. | `lowerSpeed` |
 | F5 | Auto belays are placed in the editor (**✎ → Belay**). A saved wall that never had any gets one above each finish. | |
 | F6 | Unhooking only works standing on the mat: bring a hand to the waist and it takes the cord, which you then put back (F2). While a hand holds the cord, a ring marks where it goes back. The belay ties on above the chalk bag, and we see the climber from behind, so the cord is drawn behind the body. | `harnessRise` |
+
+## Falls
+
+| # | Rule | Setting |
+|---|---|---|
+| D1 | A fall without protection kills only from more than 4 m (your highest hand or foot). | `deadlyHeight` |
+| D2 | From lower you land on the mat: nothing is lost, but your legs are sore and recover slowly while you stand. | `soreRecoveryRate` |
+
+## Rope climbing
+
+Turned on with the rope button in the top bar (or in the editor); it replaces the auto belays with bolts and anchors. Clipping the rope, catching falls, "Take!", lowering and cleaning are not built yet, so the rope does not hold you.
+
+| # | Rule | Setting |
+|---|---|---|
+| RP1 | The belayer keeps up with you along the mat, three quarters of the way across the screen (one quarter at the right edge of the wall). | `belayerSpeed` |
+| RP2 | A free hand takes the rope end from the belayer and keeps it; taking it back and letting go there returns it. Bringing it to your waist asks you to draw a figure 8 in one stroke. | `ropeReach` |
+| RP3 | A bad 8 says **Not secure**: draw again, or climb anyway. The rope then looks normal, but will not hold. | |
+| RP4 | Untying only works standing on the mat: hold a free hand at your waist. | |
+| RP5 | Each hand takes a quickdraw from its own side of the waist by holding there. Come back to hang it up again. | `drawTakeTime`, `drawReturnTime` |
+| RP6 | A hand with a quickdraw or the rope cannot grab holds. | |
+| RP7 | A quickdraw hangs on a free bolt when released on it, by dragging the hand or the body. | `boltSnapRadius` |
 
 ## Sweat and chalk
 

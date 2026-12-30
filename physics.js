@@ -54,7 +54,16 @@
     sweatPenalty: 1,          // extra fatigue at full sweat: 1 = tires twice as fast
     chalkTime: 0.9,           // seconds a hand stays in the bag to get dry
     chalkSnapRadius: 0.16,    // how close a dragged hand has to get to the bag (m)
-    chalkDrop: 0.04,          // the chalk bag sits this far below the hips...
+    deadlyHeight: 4,          // a fall from higher than this (m, your highest hand or foot) kills
+    soreRecoveryRate: 0.15,   // legs hurt by a survived fall recover this fast (per sec)
+    holsterOffset: 0.21,      // quickdraws hang this far to each side of the hips (m)
+    holsterRadius: 0.12,
+    drawTakeTime: 0.5,        // hold a hand on the holster this long to take a quickdraw
+    drawReturnTime: 0.25,     // and this long, coming back, to hang it up again
+    boltSnapRadius: 0.14,     // how close a quickdraw must be to a bolt to hang on it
+    ropeReach: 0.2,           // how close a hand must pass to take the rope end
+    belayerSpeed: 2.0,        // m/s along the mat
+    chalkDrop: 0.04,         // the chalk bag sits this far below the hips...
     harnessRise: 0.13,        // ...and the belay clips on this far above them (m)
     sloperGrip: 1.45,         // a hand on a sloper works this much harder...
     sloperExtra: 0.08,        // ...plus this, so it never feels like a jug

@@ -75,6 +75,8 @@
       ctx.stroke();
     }
 
+    if (view?.rope) drawRopeScene(ctx, ev, view.rope, marks, toX, toY);
+
     // Draw legs behind torso
     for (const k of ['LF', 'RF']) drawLimb(ctx, ev, k, toX, toY, scale);
 
@@ -110,6 +112,14 @@
     ctx.arc(toX(b.headX), toY(b.headY), P.CONFIG.headRadius * scale, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
+
+    const scene = view?.rope;
+    if (scene?.draws) {
+      for (const side of [-1, 1]) drawQuickdraw(ctx, toX(b.pelvisX + side * P.CONFIG.holsterOffset), toY(b.pelvisY + 0.02));
+      if (marks.draw) drawQuickdraw(ctx, toX(ev.ik[marks.draw].endX), toY(ev.ik[marks.draw].endY));
+      if (marks.placed) drawQuickdraw(ctx, toX(scene.bolt[0]), toY(scene.bolt[1]));
+    }
+    if (marks.knot) drawKnotHint(ctx, 44, 52);
 
     // Dashed ring on a posed hand, solid ring on a hold that is about to be grabbed
     const ring = (x, y, r, color, dash) => {
@@ -158,6 +168,85 @@
     ctx.stroke();
   }
 
+  // Rope lessons: the belayer and the rope behind the climber, a bolt on the wall
+  function drawRopeScene(ctx, ev, scene, marks, toX, toY) {
+    const line = (points, color, width) => {
+      ctx.beginPath();
+      points.forEach((p, i) => (i ? ctx.lineTo(toX(p[0]), toY(p[1])) : ctx.moveTo(toX(p[0]), toY(p[1]))));
+      ctx.strokeStyle = color;
+      ctx.lineWidth = width;
+      ctx.stroke();
+    };
+    const dot = (x, y, r, color) => {
+      ctx.beginPath();
+      ctx.arc(toX(x), toY(y), r, 0, Math.PI * 2);
+      ctx.fillStyle = color;
+      ctx.fill();
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+    };
+    ctx.save();
+    ctx.lineCap = 'round';
+    if (scene.bolt) dot(scene.bolt[0], scene.bolt[1], 5, '#94a3b8');
+    if (scene.belayer) {
+      const x = scene.belayer;
+      line([[x - 0.1, 0.02], [x, 0.82], [x + 0.1, 0.02]], '#334155', 7);
+      line([[x, 0.82], [x, 1.28]], '#a855f7', 15);
+      dot(x, 1.47, 8, '#f1c29b');
+      dot(x, 1.53, 6, '#facc15');
+      const offered = [x - 0.35, 1.05];
+      line([[x, 1.28], [x - 0.2, 1.05], marks.rope === 'offer' ? offered : [x - 0.14, 0.86]], '#f1c29b', 4);
+      const end = marks.rope === 'offer' ? offered
+        : marks.rope === 'tied' ? [ev.body.pelvisX, ev.body.pelvisY + P.CONFIG.harnessRise]
+          : [ev.ik[marks.rope].endX, ev.ik[marks.rope].endY];
+      line([[x, 0.05], [x - 0.14, 0.86]], '#0284c7', 2.5);
+      line([[x - 0.14, 0.86], end], '#0284c7', 2.5);
+      dot(end[0], end[1], 3.5, '#38bdf8');
+    }
+    ctx.restore();
+  }
+
+  function drawQuickdraw(ctx, x, y) {
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = '#7c3aed';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(x, y + 3);
+    ctx.lineTo(x, y + 11);
+    ctx.stroke();
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 2;
+    for (const dy of [0, 14]) {
+      ctx.beginPath();
+      ctx.ellipse(x, y + dy, 2.5, 4, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  // The figure 8 you draw to tie in, traced over and over
+  function drawKnotHint(ctx, x, y) {
+    const t = (performance.now() / 2200) % 1;
+    ctx.save();
+    ctx.fillStyle = 'rgba(21, 27, 34, 0.9)';
+    ctx.fillRect(x - 30, y - 42, 60, 84);
+    ctx.strokeStyle = '#38bdf8';
+    ctx.lineWidth = 4;
+    ctx.lineCap = ctx.lineJoin = 'round';
+    ctx.beginPath();
+    for (let i = 0; i <= 80; i++) {
+      const a = (i / 80) * Math.min(1, t * 1.3) * Math.PI * 2;
+      const px = x - Math.sin(2 * a) * 18;
+      const py = y - Math.cos(a) * 32;
+      if (i) ctx.lineTo(px, py);
+      else ctx.moveTo(px, py);
+    }
+    ctx.stroke();
+    ctx.restore();
+  }
+
   function drawLimb(ctx, ev, k, toX, toY, scale) {
     const ik = ev.ik[k];
     const meta = P.LIMB_META[k];
@@ -202,12 +291,12 @@
   };
   // Extra drawing for a frame: a posed limb, a hold about to be grabbed, where the belay cord ends
   const mark = (frame, extra) => Object.assign(frame, extra);
-  const pane = (label, minY, frames, belay) => {
+  const pane = (label, minY, frames, belay, rope) => {
     const holds = new Map();
     for (const f of frames) {
       for (const k of ['LH', 'RH', 'LF', 'RF']) if (f[k].anchored && f[k].y > 0) holds.set(`${f[k].x},${f[k].y}`, [f[k].x, f[k].y]);
     }
-    return { mark: label, view: { minY, belay, holds: [...holds.values()] }, frames };
+    return { mark: label, view: { minY, belay, rope, holds: [...holds.values()] }, frames };
   };
 
   // S3 starting position: four holds, feet wide
@@ -244,6 +333,28 @@
         mark(step('Take it back to its place and let go', 1.0, 0.4, [1.30, 0.80], [0, 0.96, 0.75], [0, 1.75, 0.90], [1.15, 0], [1.45, 0]), { cord: 'RH' }),
         mark(step('Unhooked, the cord waits for next time', 0.8, 1.6, [1.30, 0.80], [0, 0.96, 0.75], [0, 1.64, 0.75], [1.15, 0], [1.45, 0]), { cord: 'rest' }),
       ], [1.75, 2.25])] },
+    { id: 'S8', title: 'Rope: tie in',
+      note: 'In a rope wall your belayer follows you. Rest a free hand on the rope end they hold out, then bring it to your waist ' +
+        'and draw a figure 8 in one stroke. The hand keeps the rope when you lift your finger; take it back to the belayer and let go to return it. A bad knot says Not secure: you can try again, ' +
+        'or climb anyway, but it will not hold. To untie, stand on the mat and hold a free hand at your waist.',
+      panes: [pane('', 0, [
+        mark(step('Your belayer holds out the rope', 0, 1.4, [1.30, 0.80], [0, 0.96, 0.75], [0, 1.64, 0.75], [1.15, 0], [1.45, 0]), { rope: 'offer' }),
+        mark(step('Rest a free hand on the end', 1.0, 0.8, [1.30, 0.80], [0, 0.96, 0.75], [0, 2.00, 1.05], [1.15, 0], [1.45, 0]), { rope: 'RH' }),
+        mark(step('Bring it to your waist', 1.2, 0.6, [1.30, 0.80], [0, 0.96, 0.75], [0, 1.30, 0.93], [1.15, 0], [1.45, 0]), { rope: 'RH' }),
+        mark(step('Draw a figure 8', 0.3, 3.0, [1.30, 0.80], [0, 0.96, 0.75], [0, 1.64, 0.75], [1.15, 0], [1.45, 0]), { rope: 'tied', knot: true }),
+        mark(step('Tied in', 0.3, 1.8, [1.30, 0.80], [0, 0.96, 0.75], [0, 1.64, 0.75], [1.15, 0], [1.45, 0]), { rope: 'tied' }),
+      ], undefined, { belayer: 2.35 })] },
+    { id: 'S9', title: 'Quickdraws: take one, hang it on a bolt',
+      note: 'Each hand takes a quickdraw from its own side: hold it there for a moment. Took one by mistake? Move away and come back. ' +
+        'With a quickdraw in hand you cannot grab holds. Let go on a bolt, or carry your body there with the hand posed. ' +
+        'Clipping the rope into it comes next, so for now the rope does not catch you.',
+      panes: [pane('', 0, [
+        step('Quickdraws hang at your sides', 0, 1.4, [1.30, 0.80], [0, 0.96, 0.75], [0, 1.64, 0.75], [1.15, 0], [1.45, 0]),
+        mark(step('Hold a hand there to take one', 0.8, 1.0, [1.30, 0.80], [0, 0.96, 0.75], [0, 1.51, 0.82], [1.15, 0], [1.45, 0]), { draw: 'RH' }),
+        mark(step('Reach to a bolt', 1.4, 0.6, [1.30, 0.80], [0, 0.96, 0.75], [0, 1.62, 1.70], [1.15, 0], [1.45, 0]), { draw: 'RH' }),
+        mark(step('Let go: it hangs there', 0.1, 1.2, [1.30, 0.80], [0, 0.96, 0.75], [0, 1.62, 1.70], [1.15, 0], [1.45, 0]), { placed: true }),
+        mark(step('Your hand is free again', 0.9, 1.6, [1.30, 0.80], [0, 0.96, 0.75], [0, 1.64, 0.75], [1.15, 0], [1.45, 0]), { placed: true }),
+      ], undefined, { bolt: [1.62, 1.70], draws: true })] },
     { id: 'S2', title: 'How to climb up', panes: [pane('', 0.30, [
       step('Hang low on long arms', 0, 1.4, [1.486, 0.969], [0.824, 1.766], [1.78, 2.00], [1.00, 0.36], [1.50, 0.48]),
       step('Step one foot up: the left one', 0.8, 0.5, [1.486, 0.969], [0.824, 1.766], [1.78, 2.00], [1.08, 0.62], [1.50, 0.48]),
@@ -338,7 +449,7 @@
           : from[key].anchored && from[key].x === to[key].x && from[key].y === to[key].y && to[key].anchored,
       };
     }
-    return { say: to.say, marks: { posed: to.posed, ready: to.ready, cord: to.cord }, pose: { onWall: true, pelvisX: hips[0], pelvisY: hips[1], tilt: 0, limbs } };
+    return { say: to.say, marks: to, pose: { onWall: true, pelvisX: hips[0], pelvisY: hips[1], tilt: 0, limbs } };
   }
 
   function playSequence(card, seq) {
@@ -358,7 +469,7 @@
           const effort = P.effortOf(ev);
           drawPose(canvas, pose, ev, part.view, marks);
           badge.textContent = effort;
-          badge.hidden = part.view.belay !== undefined; // the belay lesson is not about effort
+          badge.hidden = Boolean(part.view.belay || part.view.rope); // equipment lessons are not about effort
           badge.className = `effort effort-${effort.toLowerCase().replace(' ', '-')}`;
           caption.textContent = say;
         }
