@@ -64,7 +64,7 @@ The lessons (`tutorial.js`, T1) teach it by doing. The **?** screen keeps the ho
 
 | # | Rule | Tuning |
 |---|---|---|
-| F1 | A hand on a finish block shows the time and effort so far. The climb goes on: the route is not done yet. Back on the mat without having clipped, the message goes away and the next go starts fresh. | |
+| F1 | On auto belay (on rope, see RP14; on a boulder, BL1), a hand on a finish block shows the time and effort so far. The climb goes on: the route is not done yet. Back on the mat without having clipped, the message goes away and the next go starts fresh. | |
 | F2 | Each auto belay cord waits with its clip near the mat. A free hand takes it by resting on the clip for a moment; bringing it to the waist hooks you in, and you climb with it. Until you hook in, that hand keeps the cord and cannot grab a hold. To put it back, take it to where it waited and let go there. | `cordReach`, `cordDwell`, `belayClipY` |
 | F3 | The route is done, and time and effort stop, once you touch the finish clipped in. Clipping in after touching it does not count: it starts a new climb. The score shows once you are back on the mat, lowered or climbing down. | |
 | F4 | Hooked, nothing lets go by itself. When no hand holds and no foot is on the mat (you let go, or slip), the belay lowers you at once. Before the finish you land still hooked and carry on. Not hooked, your feet hold you as in E12, then you fall, and the screen says YOU DIED. | `lowerSpeed` |
@@ -75,7 +75,7 @@ The lessons (`tutorial.js`, T1) teach it by doing. The **?** screen keeps the ho
 
 | # | Rule | Setting |
 |---|---|---|
-| D1 | A fall without protection kills only from more than 4 m (your highest hand or foot). | `deadlyHeight` |
+| D1 | Without protection, a jump kills only from more than 4 m (your highest hand or foot). Slipping, or any other fall you did not choose, already kills from more than 2.4 m: you are not ready to land. | `deadlyHeight`, `deadlySlip` |
 | D2 | From lower you land on the mat: nothing is lost, but your legs are sore and recover slowly while you stand. | `soreRecoveryRate` |
 
 ## Rope climbing
@@ -98,7 +98,7 @@ Turned on with the rope button in the top bar (or in the editor); it replaces th
 | RP12 | Climbing normally the rope does nothing, and the only shout is **TAKE!**. It holds you if a clip is above your waist, and drops you if not. | |
 | RP12a | Held (after **TAKE!** or a catch), the rope stands in for your hands: feet stay on, and with nothing you hang. The belayer takes in what you gain and gives none back, so there is no rope to clip with. Only **SLACK!** takes you back to normal. | |
 | RP13 | Hanging, the button is **LOWER ME!**; held but still on the wall, it shows above **SLACK!**; on the way down it is **STOP!**. | `lowerSpeed` |
-| RP14 | Clipping the rope into an anchor finishes the route. Being lowered to the floor after that shows your score. You stay tied in and the quickdraws stay up until you remove them yourself (RP4, RP15). | |
+| RP14 | Clipping the rope into an anchor finishes the route: that is where time and effort stop. On rope the finish hold is a hold like any other, and a route needs none. Only if the rope is still through the anchor from your last go, touching the finish hold ends the climb. Being lowered to the floor after that shows your score. You stay tied in and the quickdraws stay up until you remove them yourself (RP4, RP15). | |
 | RP15 | A free hand held still on a quickdraw for a while takes it off and frees the rope from it; hang it back on your waist (RP5). The one you are hanging on stays. | `cleanTime` |
 
 ## Sweat and chalk
@@ -127,7 +127,7 @@ A harder hold pushes the limb towards red, which also costs effort, tires it and
 
 | # | Rule |
 |---|---|
-| R1 | The wall is data (`level.js`), edited in the game with **✎**: blocks of any colour, finish blocks, free-placed text labels and the start spot. The board is sized to what is on it, plus a margin. A climb is scored from leaving the floor until you have touched a finish block and clipped into the auto belay (F3). A block moves only once selected; editing has zoom and undo. |
+| R1 | The wall is data (`level.js`), edited in the game with **✎**: blocks of any colour, finish blocks, free-placed text labels and the start spot. The board is sized to what is on it, plus a margin. A climb is scored from leaving the floor until its end: the finish block on auto belay (F3), the anchor on rope (RP14), both hands on the finish on a boulder (BL1). A block moves only once selected; editing has zoom and undo. |
 | R2 | Every built-in route can be climbed without jumping, with at least one foot on for every hand move. Red is hard because it needs extended arms and legs, never because it leaves you hanging from your hands. |
 
 ## Ideas and open questions
@@ -154,12 +154,12 @@ Note moves that feel wrong here, with what you did and what you expected.
 | # | Rule |
 |---|---|
 | M1 | The wall is every loaded map side by side, in list order. The first one gives the start; the arrows travel between them, and restart goes to the start of the map you are on. |
-| M2 | Built-in maps (`maps/*.json`, one route each) are read-only and update with the game. To edit one you are asked to make your own copy; the built-in stays. They can be hidden from the wall and put in any order, but not deleted. In the list they are blue, yours are not. The list says which maps you have climbed: only climbs recorded on this device count, not the ones that came with the game or with a shared map. Icons say how a map is climbed: rope if it has bolts, auto belay if it has belays, both if both, boulder if neither. A map needs no finish; it just cannot be completed. |
+| M2 | Built-in maps (`maps/*.json`, one route each) are read-only and update with the game. To edit one you are asked to make your own copy; the built-in stays. They can be hidden from the wall and put in any order, but not deleted. In the list they are blue, yours are not. The list says which maps you have climbed: only climbs recorded on this device count, not the ones that came with the game or with a shared map. Icons say how a map is climbed: rope if it has bolts or an anchor, auto belay if it has belays, both if both, boulder if neither. A map needs no finish; it just cannot be completed. |
 | M3 | Your maps are saved in the browser. Add one blank, as a copy, from text, from a link to its JSON, or from a share link. While editing one, tap its name to rename it; recordings are kept. |
 | M4 | Every map carries both its auto belays and its bolts and anchors; rope or belay is your setting for what you see. |
 | M9 | On the mat with quickdraws up or the rope clipped, a CLEAN IT! button has your partner take them all down. |
 | M8 | The game opens where you last stood. |
-| M5 | A climb is recorded from grabbing the cord, rope or first hold until you are back on the mat; if it reached a finish it can be saved, unless you died on the way down. It must start with no quickdraws or clipped rope on the wall (restart, or remove them first). It counts only for the exact map it was made on: any change to a hold, bolt, anchor or auto belay ends it, even one it never touched. Names, labels, pictures and the start spot do not count. Before you edit a map, the game warns if that can end climbs of yours that no other map has. They are deleted when you finish editing a changed map; undoing the change first saves them. The game's own climbs are never deleted, only hidden. Sharing or loading a map with unclimbed routes warns but does not forbid. A shared map carries the climb of each route that took least effort on rope, and the one without; sharing from "Show me how" carries only the chosen one. Built-in maps come with those climbs; any others are yours and stay on your device. |
+| M5 | A climb is recorded from grabbing the cord, rope or first hold until you are back on the mat; if it reached the end it can be saved, unless you died on the way down. It must start with no quickdraws or clipped rope on the wall (restart, or remove them first). It counts only for the exact map it was made on: any change to a hold, bolt, anchor or auto belay ends it, even one it never touched. Names, labels, pictures and the start spot do not count. Before you edit a map, the game warns if that can end climbs of yours that no other map has. They are deleted when you finish editing a changed map; undoing the change first saves them. The game's own climbs are never deleted, only hidden. Sharing or loading a map with unclimbed routes warns but does not forbid. A shared map carries the climb of each route that took least effort on rope, and the one without; sharing from "Show me how" carries only the chosen one. Built-in maps come with those climbs; any others are yours and stay on your device. |
 | M7 | Topped and clipped to the auto belay, a JUMP! button lets go, and the belay lowers you. |
 | M6 | "Show me how" plays a saved climb of the map you stand on: your partner climbs, and on rope you hold it. Test mode records nothing. |
 

@@ -16,13 +16,12 @@
   // What a climb is checked against
   // ---------------------------------------------------------------------------
   const sign = (h) => [h.x, h.y, h.kind || '', h.big ? 1 : 0, h.dir || 0, h.both ? 1 : 0];
-  const { mapHash } = global.ChalkLevel;
+  const { mapHash, ends: finishes } = global.ChalkLevel;
   const near = (a, b) => Math.abs(a - b) < 0.015;
   const fits = (s, h) => {
     const t = sign(h);
     return near(s[0], t[0]) && near(s[1], t[1]) && s.every((v, i) => i < 2 || v === t[i]);
   };
-  const finishes = (map) => map.holds.filter((h) => h.type === 'finish');
   const proves = (climb, map) => climb.map === mapHash(map);
   // Least effort first, then quickest. Older climbs did not note their effort, so they come last
   const effortOf = (c) => (Number.isFinite(c.effort) ? c.effort : Infinity);
@@ -392,7 +391,7 @@
     const label = map.labels
       .filter((l) => Math.abs(l.x - finish.x) < 1.2)
       .sort((a, b) => Math.abs(a.x - finish.x) - Math.abs(b.x - finish.x) || a.y - b.y)[0];
-    return label ? label.text : `The ${finish.color} route`;
+    return label ? label.text : finish.color ? `The ${finish.color} route` : 'The rope route';
   }
 
   // The climbs of the map you are standing on

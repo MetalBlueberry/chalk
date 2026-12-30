@@ -74,6 +74,17 @@
     };
   }
 
+  // What there is to finish: every finish hold, and every anchor that has none beside it (it needs none on rope)
+  const beside = (finish, anchor) => Math.abs(finish.x - anchor.x) < 0.8;
+  const ends = (level) => {
+    const finishes = level.holds.filter((h) => h.type === 'finish');
+    return [...finishes, ...level.anchors.filter((a) => !finishes.some((f) => beside(f, a)))
+      .map((a) => ({ id: `anchor ${a.x} ${a.y}`, x: a.x, y: a.y, kind: 'anchor' }))];
+  };
+  // The one an anchor belongs to
+  const endAt = (level, anchor) => ends(level).filter((e) => beside(e, anchor))
+    .sort((a, b) => Math.abs(a.x - anchor.x) - Math.abs(b.x - anchor.x))[0];
+
   // Tells one map from another by everything you can climb on or clip. Names, labels, pictures, the start and
   // the order of things do not count. (FNV-1a)
   function mapHash(level) {
@@ -94,5 +105,5 @@
       (level.images?.length ? `,\n  "images": [\n${list(level.images)}\n  ]` : '') + '\n}';
   };
 
-  global.ChalkLevel = { parse, stringify, bounds, mapHash };
+  global.ChalkLevel = { parse, stringify, bounds, mapHash, beside, ends, endAt };
 })(window);

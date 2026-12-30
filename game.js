@@ -450,12 +450,9 @@
     return view.wallHeightPx - (wy - state.camBottom) * view.scale;
   }
 
-  // Horizontal camera: keep the climber centred without showing past the wall edges
+  // Horizontal camera: the climber stays in the middle, also at the edges of the board (the wall is drawn on past them)
   function cameraTargetX() {
-    const visibleW = view.width / view.scale;
-    const width = bounds.right - bounds.left;
-    if (visibleW >= width) return bounds.left + (width - visibleW) / 2;
-    return clamp(state.pelvisX - visibleW / 2, bounds.left, bounds.right - visibleW);
+    return state.pelvisX - view.width / view.scale / 2;
   }
 
   // On the mat, holding the body control far to one side walks along the wall
@@ -996,9 +993,10 @@
     updateCamera(dt);
   }
 
-  // Falling. From no higher than deadlyHeight you only hurt your legs (RULES.md D1, D2).
-  function triggerFall(reason) {
-    state.deadly = !coach && Math.max(...LIMB_KEYS.map((k) => state.limbs[k].y)) > CONFIG.deadlyHeight;
+  // Falling. From no higher than deadlyHeight, or deadlySlip if you did not jump, you only hurt your legs (RULES.md D1, D2).
+  function triggerFall(reason, jumped = false) {
+    const limit = jumped ? CONFIG.deadlyHeight : CONFIG.deadlySlip;
+    state.deadly = !coach && Math.max(...LIMB_KEYS.map((k) => state.limbs[k].y)) > limit;
     state.mode = 'fallen';
     window.ChalkAudio?.stopLowering();
     state.cord = null;
@@ -1058,7 +1056,10 @@
   const snapshot = () => ({ time: state.elapsedTime, effort: state.effort });
 
   // A finish with no anchor or auto belay over it is the top of a boulder
-  const isBoulder = (finish) => ![...level.anchors, ...level.belays].some((p) => Math.abs(p.x - finish.x) < 0.8);
+  const isBoulder = (finish) => ![...level.anchors, ...level.belays].some((p) => window.ChalkLevel.beside(finish, p));
+  // On rope the anchor over it is the end instead, and the finish is a hold like any other. Only once the rope
+  // is already through the anchor is there nothing left to clip, and touching it counts
+  const isEnd = (finish) => !level.rope || isBoulder(finish) || state.clipped.some((i) => i >= ANCHOR);
 
   // Unroped, on the wall, and low enough that letting go only means landing
   const canJump = () => state.hooked === null && !state.cord && !(level.rope && state.rope.tied) &&
@@ -1103,7 +1104,7 @@
 
   // A hand on a finish block: the time is shown, but the route is only done once you are clipped in
   function reachTop(hold) {
-    if (state.top) return;
+    if (state.top || !isEnd(hold)) return;
     if (!topHeld(hold)) return spawnFloater(hold.x, hold.y + 0.18, 'BOTH HANDS!', '#f43f5e');
     state.top = snapshot();
     spawnFloater(hold.x, hold.y + 0.18, 'FINISH!', '#f43f5e');
@@ -1118,10 +1119,9 @@
       showBanner(`BOULDER TOPPED in ${timeAndEffort(state.top)}\nClimb down until JUMP! shows`);
       triggerHaptic(45);
     }
-    else if (level.rope && state.clipped.some((i) => i >= ANCHOR)) finishRope(); // a top rope: already through it
+    else if (level.rope) finishRope(); // a top rope
     else {
-      showBanner(`TOP in ${timeAndEffort(state.top)}\n` + (level.rope ? 'Now clip the rope into the anchor' :
-        (level.belays.length ? 'Not clipped in: clip in at the bottom and climb it again' : 'No auto belay here: add one with ✎')));
+      showBanner(`TOP in ${timeAndEffort(state.top)}\n${level.belays.length ? 'Not clipped in: clip in at the bottom and climb it again' : 'No auto belay here: add one with ✎'}`);
     }
   }
 
@@ -1662,7 +1662,7 @@
     if (call === 'JUMP!') {
       if (state.hooked !== null) return loseGrip(); // the auto belay takes you down
       const low = state.pelvisY < 2; // a short drop is landed properly
-      triggerFall('Jumped');
+      triggerFall('Jumped', true);
       state.softLanding = low;
       return;
     }
@@ -1911,7 +1911,7 @@
       ctx.fillStyle = '#0f172a';
       ctx.font = '800 9px system-ui, sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText('ANCHOR', x, y - 9 * u);
+      ctx.fillText(editing ? 'ANCHOR' : 'FINISH', x, y - 9 * u); // on rope this is the end
     }
     const inp = state.input;
     const coming = !editing && inp.cleanT > 0 ? drawUnder(inp.limbKey) : undefined;
@@ -2072,7 +2072,7 @@
     endTitleEl.textContent = 'Route Sent!';
     playAgainBtn.textContent = level.rope && !state.boulderTop ? 'Keep the rope on' : 'Climb Again';
     endStatsEl.textContent =
-      `Top: ${timeAndEffort(state.top)}\n${state.boulderTop ? '' : `Clipped in: ${timeAndEffort(state.done)}\n`}Slips: ${state.slipCount} · Snaps: ${state.snapCount}`;
+      `Top: ${timeAndEffort(state.top)}\n${state.boulderTop || level.rope ? '' : `Clipped in: ${timeAndEffort(state.done)}\n`}Slips: ${state.slipCount} · Snaps: ${state.snapCount}`;
     endOverlayEl.classList.remove('hidden');
   }
 
@@ -2896,7 +2896,7 @@
       }
 
       // TOP tape V marker behind hold
-      if (h.type === 'finish') {
+      if (h.type === 'finish' && (editing || !level.rope || isBoulder(h))) {
         ctx.save();
         ctx.strokeStyle = '#f43f5e';
         ctx.lineWidth = 4;
@@ -4046,8 +4046,12 @@
         rope: level.rope,
         grounded: state.mode !== 'lowering' && state.limbs.LF.onFloor && state.limbs.RF.onFloor,
         hands,
-        // Finishes a hand is on, once they count: a boulder has its own rules
-        tops: hands.filter((h) => h.type === 'finish' && (!isBoulder(h) || state.boulderTop === h.id)),
+        // What was finished: on rope by clipping the anchor, else by a hand on the finish. A boulder has its own rules
+        tops: [
+          ...hands.filter((h) => h.type === 'finish' && (isBoulder(h) ? state.boulderTop === h.id : !level.rope)),
+          ...(level.rope && state.done && !state.boulderTop ? state.clipped.filter((i) => i >= ANCHOR).slice(-1)
+            .map((i) => window.ChalkLevel.endAt(level, level.anchors[i - ANCHOR])) : []),
+        ],
         frame: [
           state.pelvisX, state.pelvisY, state.tilt,
           ...LIMB_KEYS.flatMap((k) => spot(state.limbs[k])),

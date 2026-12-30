@@ -249,7 +249,7 @@
     belay: ['Auto belay', '<path d="M8 3h8v6H8zM12 9v6"/><circle cx="12" cy="18" r="3"/>'],
   };
   function styleIcons(map) {
-    const styles = [...(map.bolts.length ? ['rope'] : []), ...(map.belays.length ? ['belay'] : [])];
+    const styles = [...(map.bolts.length || map.anchors.length ? ['rope'] : []), ...(map.belays.length ? ['belay'] : [])];
     const icons = document.createElement('i');
     icons.innerHTML = (styles.length ? styles : ['boulder'])
       .map((s) => `<svg viewBox="0 0 24 24" role="img" aria-label="${STYLES[s][0]}"><title>${STYLES[s][0]}</title>${STYLES[s][1]}</svg>`).join('');
