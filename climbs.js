@@ -328,6 +328,8 @@
     if (!show.paused) show.t = Math.min(last, show.t + dt * show.fps * show.speed);
     let again = false;
     if (show.t >= last && (show.rest += dt) > 2) { show.t = 0; show.rest = 0; again = true; } // and once more
+    const seconds = (show.t - (show.was || 0)) / show.fps; // of the climb; negative on starting over
+    show.was = show.t;
     const i = Math.floor(show.t);
     const a = show.frames[i];
     const b = show.frames[Math.min(last, i + 1)];
@@ -337,7 +339,7 @@
     const xs = show.frames.slice(i, i + show.fps * 3).flatMap((f) => [0, 3, 5, 7, 9].map((j) => f[j] / 100));
     const ahead = { lo: Math.min(...xs), hi: Math.max(...xs) };
     // No sound while paused, or for the jump back to the start
-    global.ChalkGame.pose(frame, gear && gear[1], dt, dt > 0 && !show.paused && !again, ahead);
+    global.ChalkGame.pose(frame, gear && gear[1], dt, dt > 0 && !show.paused && !again, ahead, seconds);
   }
 
   function stop() {

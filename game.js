@@ -143,6 +143,7 @@
       effortRate: 0,
       effortLevel: { LH: 0, RH: 0, LF: 0, RF: 0 }, // last effort level sounded, per limb
       effortCooldown: 0,  // seconds until the next effort sound may play
+      atBag: {},          // playback: which hands are in the chalk bag
       isOnFloor: true,
 
       // Camera (world Y at bottom of top viewport)
@@ -487,11 +488,7 @@
   // ---------------------------------------------------------------------------
   // 3. Physics, Per-Limb Tension, Recovery, Pull-Off Snap & Effort
   // ---------------------------------------------------------------------------
-  function updatePhysicsAndEnergy(dt) {
-    state.time += dt;
-    state.effortCooldown = Math.max(0, state.effortCooldown - dt);
-
-    // Update particles & floating labels regardless of mode
+  function ageEffects(dt) {
     for (let i = state.particles.length - 1; i >= 0; i--) {
       const p = state.particles[i];
       p.life -= dt;
@@ -506,6 +503,13 @@
       f.y += 0.48 * dt;
       if (f.life <= 0) state.floaters.splice(i, 1);
     }
+  }
+
+  function updatePhysicsAndEnergy(dt) {
+    state.time += dt;
+    state.effortCooldown = Math.max(0, state.effortCooldown - dt);
+
+    ageEffects(dt); // particles & floating labels, regardless of mode
     if (state.input.centerPop > 0) {
       state.input.centerPop = Math.max(0, state.input.centerPop - dt * 3.8);
     }
@@ -552,8 +556,10 @@
     const bothFeetOnFloor = state.limbs.LF.onFloor && state.limbs.RF.onFloor;
     const anyOnHold = LIMB_KEYS.some((k) => state.limbs[k].holdId !== null);
     state.isOnFloor = bothFeetOnFloor && !anyOnHold;
-    // A climb starts when neither foot is on the floor, and ends if you settle back onto it
-    if (state.isOnFloor) {
+    // A climb starts when neither foot is on the floor, and ends when both are back on it
+    if (bothFeetOnFloor) {
+      // Down without having finished: the next go starts from nothing (a finished climb keeps its score)
+      if (state.started && !state.done) Object.assign(state, { effort: 0, elapsedTime: 0 });
       state.started = false;
     } else if (!state.started && !state.limbs.LF.onFloor && !state.limbs.RF.onFloor) {
       state.started = true;
@@ -1442,11 +1448,14 @@
     if (canJump()) return 'JUMP!';
     // Topped and on the auto belay: let go without having to drag both hands off
     if (state.hooked !== null && state.done && !state.isOnFloor) return 'JUMP!';
-    if (!level.rope || !state.rope.tied) return '';
+    if (!level.rope) return '';
+    // Back on the mat with gear still up: your partner can take it down
+    const gearUp = state.isOnFloor && state.placed.length + state.clipped.length > 0;
+    if (!state.rope.tied) return gearUp ? 'CLEAN IT!' : '';
     if (state.rope.lowering) return 'STOP!';
     if (ropeLocked() && !supported()) return 'LOWER ME!';
     if (ropeLocked()) return 'SLACK!';
-    if (state.isOnFloor) return '';
+    if (state.isOnFloor) return gearUp ? 'CLEAN IT!' : '';
     return 'TAKE!';
   }
 
@@ -1463,7 +1472,11 @@
     spawnFloater(state.belayer.x, 1.75, 'OK!', '#c4b5fd');
     triggerHaptic(20);
     const rope = state.rope;
-    if (call === 'STOP!') {
+    if (call === 'CLEAN IT!') {
+      state.placed = [];
+      state.clipped = [];
+      state.boltLock = { LH: -1, RH: -1 };
+    } else if (call === 'STOP!') {
       rope.lowering = false;
     } else if (call === 'LOWER ME!') {
       letGoAll();
@@ -3287,6 +3300,29 @@
     }
   }
 
+  // Sweat and chalk are not recorded: they follow from where the hands were and how hard they worked
+  function showSweat(seconds, audible) {
+    if (seconds < 0) state.atBag = {}; // back to the start
+    const bag = chalkBag();
+    for (const k of ['LH', 'RH']) {
+      const limb = state.limbs[k];
+      const holding = HOLDS.some((h) => Math.abs(h.y - limb.y) < 0.045 &&
+        (Math.abs(h.x - limb.x) < 0.045 || (h.big && Math.abs(Math.abs(h.x - limb.x) - 0.07) < 0.045)));
+      if (seconds < 0 || state.isOnFloor) limb.sweat = 0;
+      else if (holding && limb.tension > CONFIG.yellowMax) limb.sweat = Math.min(1, limb.sweat + CONFIG.sweatRate * seconds);
+      const atBag = !state.isOnFloor && !holding && state.cord?.key !== k && state.rope.carry !== k &&
+        dist(limb.x, limb.y, bag.x, bag.y) < 0.1;
+      if (atBag && !state.atBag[k]) {
+        limb.sweat = 0;
+        if (audible) {
+          spawnChalk(bag.x, bag.y, 26);
+          spawnFloater(bag.x, bag.y + 0.16, 'CHALK!', '#f8fafc');
+        }
+      }
+      state.atBag[k] = atBag;
+    }
+  }
+
   function frame(ts) {
     if (!lastTime) lastTime = ts;
     const dt = Math.min(0.05, Math.max(0.001, (ts - lastTime) / 1000));
@@ -3411,7 +3447,7 @@
       if (!state.hasInteracted) hintBannerEl.classList.remove('hidden');
     },
     // One frame of a recorded climb, in wall metres
-    pose(frame, gear, dt, audible, ahead) {
+    pose(frame, gear, dt, audible, ahead, seconds) {
       const [px, py, tilt] = frame;
       const before = { hooked: state.hooked, placed: state.placed.length, clipped: state.clipped.length, draws: { ...state.draws } };
       Object.assign(state, { pelvisX: px, pelvisY: py, desiredPelvisX: px, desiredPelvisY: py, tilt, isOnFloor: py < 0.75 });
@@ -3446,7 +3482,9 @@
       state.effortCooldown = Math.max(0, state.effortCooldown - dt);
       if (audible) showSounds(before, gear?.low);
       else window.ChalkAudio?.stopLowering();
+      showSweat(seconds, audible);
       state.time += dt;
+      ageEffects(dt);
       updateIK(dt);
       updateCamera(dt);
     },

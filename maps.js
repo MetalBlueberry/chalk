@@ -433,6 +433,22 @@
       }
     });
 
+    // Where you were standing, to come back to after closing the game: which map, and how far into it
+    const last = read('chalk.spot');
+    let kept = '';
+    function rememberSpot() {
+      const map = indexAt(game.x);
+      if (!spans[map]) return;
+      const spot = { map, x: Math.round((game.x - spans[map].shift) * 10) / 10 };
+      if (JSON.stringify(spot) === kept) return;
+      kept = JSON.stringify(spot);
+      write('chalk.spot', spot);
+    }
+    function returnToSpot() {
+      if (last && spans[last.map] && Number.isFinite(last.x)) game.travel(last.x + spans[last.map].shift);
+    }
+    returnToSpot();
+
     // Travel
     const step = (by) => () => {
       const index = indexAt(game.x) + by;
@@ -445,6 +461,8 @@
     global.setInterval(() => {
       $('mapNav').classList.toggle('hidden', editing !== null);
       if (editing !== null) return;
+      // a replay's climber is not you
+      if (!document.body.classList.contains('watching')) rememberSpot();
       const index = indexAt(game.x);
       const title = list[index] ? nameOf(list[index]) : 'Maps';
       if ($('mapNameBtn').textContent !== title) $('mapNameBtn').textContent = title;
@@ -454,7 +472,10 @@
 
     global.addEventListener('hashchange', () => { if (editing === null) importLink(); });
     updateBuiltins().then((changed) => {
-      if (changed && editing === null) show(0);
+      if (changed && editing === null) {
+        show(0);
+        returnToSpot(); // the maps may only just have arrived
+      }
       importLink(); // after the built-ins, so it is not walked away from
     });
     return { open };
