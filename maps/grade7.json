@@ -41,7 +41,7 @@
     {"x":6.98,"y":6.2,"color":"white","shape":0,"kind":"edge","big":true,"type":"finish"}
   ],
   "labels": [
-    {"x":1.89,"y":-0.14,"text":"Long Reach · 7a","color":"red"},
+    {"x":1.89,"y":-0.14,"text":"Long Reach · 6a","color":"red"},
     {"x":4.45,"y":-0.14,"text":"Slippery Slope · 7a+","color":"orange"},
     {"x":6.7,"y":-0.14,"text":"Tilted · 7b","color":"white"}
   ],
