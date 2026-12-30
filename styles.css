@@ -411,6 +411,11 @@ body {
 .sound-menu label { display: flex; align-items: center; justify-content: space-between; gap: 18px; padding: 6px 0; }
 .sound-menu input { width: 20px; height: 20px; }
 
+.edit-name { position: absolute; top: 56px; left: 10px; z-index: 4; display: flex; align-items: center; gap: 8px; max-width: 60%; height: 32px; padding: 0 12px; border: 0; border-radius: 999px; background: rgba(15, 23, 42, 0.82); color: #fff; font: 800 12px system-ui, sans-serif; }
+.edit-name.hidden { display: none; }
+.edit-name span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.edit-name svg { flex: none; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
 /* Quick travel, and the list of maps */
 .map-nav { position: absolute; top: 56px; left: 10px; z-index: 4; display: flex; align-items: center; gap: 2px; padding: 2px; border-radius: 999px; background: rgba(15, 23, 42, 0.82); }
 .map-nav.hidden { display: none; }
@@ -432,10 +437,27 @@ body {
 .maps-panel textarea { min-height: 64px; resize: vertical; }
 .maps-panel input { flex: 1; min-width: 0; }
 .maps-panel .primary-btn { background: #14b8a6; border: 0; }
-.map-row { display: flex; gap: 4px; margin-bottom: 4px; }
-.map-row button { padding: 8px 9px; }
-.map-row .map-name { flex: 1; min-width: 0; text-align: left; overflow: hidden; }
-.map-name small { display: block; font-weight: 400; opacity: 0.65; }
+/* One surface per map, with its buttons inside. Built-in maps are blue, yours are not */
+.map-row { position: relative; display: flex; align-items: center; gap: 4px; margin-bottom: 6px; padding: 4px 6px; border-radius: 14px; border: 1px solid rgba(255, 255, 255, 0.22); background: #2b3542; }
+.map-row.builtin { background: #17445e; border-color: #2f7ea8; }
+.map-row.off { border-style: dashed; }
+.map-row.off :is(.map-name, .round:not(:last-child)) { opacity: 0.45; }
+.map-row.dragged { z-index: 2; box-shadow: 0 8px 20px rgba(0, 0, 0, 0.5); }
+.map-row button { border: 0; background: none; }
+.map-row .map-name { flex: 1; min-width: 0; padding: 6px 4px; text-align: left; overflow: hidden; text-overflow: ellipsis; }
+.map-name small { display: block; font-weight: 400; color: rgba(255, 255, 255, 0.7); }
+#mapsList .map-name :is(span, small) { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.map-name b { font-weight: 800; }
+.map-name b.done { color: #4ade80; }
+.map-name b.part { color: #facc15; }
+.map-name b.todo { color: #fdba74; }
+.map-name b.bad { color: #fca5a5; }
+.map-row .round { flex: none; display: grid; place-items: center; width: 34px; height: 34px; padding: 0; border-radius: 50%; background: rgba(255, 255, 255, 0.14); }
+.map-row .grip { flex: none; display: grid; place-items: center; width: 28px; height: 40px; padding: 0; opacity: 0.6; cursor: grab; touch-action: none; }
+.map-row .grip svg { stroke-width: 3; }
+.map-row svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
+.builtin-key { color: #7dd3fc; font-weight: 700; }
+.map-nav #mapNameBtn.builtin { color: #7dd3fc; }
 .maps-add { display: flex; flex-wrap: wrap; gap: 6px; }
 
 /* Recorded climbs */

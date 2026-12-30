@@ -1,18 +1,34 @@
 /* Chalk — the maps that make up your wall.
  * Each map is a small layout of its own (see level.js). The wall is every loaded map side by side, in list order.
- * Built-in maps live in maps/*.json and are read-only: editing one makes your own copy.
+ * Built-in maps live in maps/*.json and are read-only: editing one makes your own copy. They are always in the list,
+ * in any order you like, and can be hidden from the wall but not deleted.
  */
 (function (global) {
   'use strict';
   const L = global.ChalkLevel;
 
   const BUILTIN = [
-    { id: 'grade5', name: 'Grade 5 and easier' },
-    { id: 'grade6', name: 'Grade 6' },
-    { id: 'grade7', name: 'Grade 7' },
-    { id: 'grade8', name: 'Grade 8 and up' },
-    { id: 'boulders', name: 'Boulders' },
+    { id: 'first-steps', name: 'First Steps · 3' },
+    { id: 'blue-sky', name: 'Blue Sky · 4+' },
+    { id: 'sampler', name: 'Sampler · 6a' },
+    { id: 'zigzag', name: 'Zigzag · 6a+' },
+    { id: 'razors-edge', name: "Razor's Edge · 6c" },
+    { id: 'long-reach', name: 'Long Reach · 6a' },
+    { id: 'slippery-slope', name: 'Slippery Slope · 7a+' },
+    { id: 'tilted', name: 'Tilted · 7b' },
+    { id: 'the-ceiling', name: 'The Ceiling · 8a' },
+    { id: 'the-cave', name: 'The Cave · 6b' },
+    { id: 'high-rock', name: 'High Rock · 6c+' },
+    { id: 'pebbles', name: 'Pebbles · 3' },
   ];
+  // Built-in maps once held several routes each. Old walls and links still name them
+  const SPLIT = {
+    grade5: ['first-steps', 'blue-sky'],
+    grade6: ['sampler', 'zigzag', 'razors-edge'],
+    grade7: ['long-reach', 'slippery-slope', 'tilted'],
+    grade8: ['the-ceiling'],
+    boulders: ['the-cave', 'high-rock', 'pebbles'],
+  };
   const GAP = 2.4;     // bare wall between two maps (m)
   const EMPTY = 4;     // width of a map with nothing on it yet (m)
   const C = global.ChalkClimbs;
@@ -46,6 +62,15 @@
       } catch (_) { /* unreadable: leave it where it is */ }
     }
   }
+  if (list.some((e) => SPLIT[e.builtin] && e.kind === 'builtin')) {
+    list = list.flatMap((e) => (e.kind === 'builtin' && SPLIT[e.builtin] ? SPLIT[e.builtin].map(builtinEntry) : [e]));
+    write('chalk.maps', list);
+    write('chalk.spot', null); // it counted the old maps
+  }
+  // Built-in maps you once took off the wall, or that are new, wait hidden at the end of the list
+  for (const b of BUILTIN) {
+    if (!list.some((e) => e.kind === 'builtin' && e.builtin === b.id)) list.push({ ...builtinEntry(b.id), hidden: true });
+  }
   let warned = false; // said once, until saving works again
   function persist() {
     const saved = write('chalk.maps', list);
@@ -57,7 +82,7 @@
 
   let editing = null; // index of the map in the editor, which then is the whole wall
   let staked = [];    // your climbs that this edit can end
-  let spans = [];     // where each map landed on the wall: { left, right, start }
+  let spans = [];     // where each map landed on the wall: { left, right, start }, or null while hidden
 
   const nameOf = (e) => (e.kind === 'builtin' ? BUILTIN.find((b) => b.id === e.builtin)?.name || e.builtin : e.name);
   const dataOf = (e) => (e.kind === 'builtin' ? cache[e.builtin] : e.data);
@@ -73,6 +98,7 @@
     const wall = { version: 1, spawn: { x: 2 }, rope, holds: [], labels: [], belays: [], bolts: [], anchors: [], images: [] };
     let cursor = 0;
     spans = list.map((entry) => {
+      if (entry.hidden) return null;
       const map = mapOf(entry);
       const xs = LISTS.flatMap((k) => (map[k] || []).map((i) => i.x));
       const min = xs.length ? Math.min(...xs) : 0;
@@ -83,15 +109,23 @@
       cursor += width + GAP;
       return span;
     });
-    if (spans.length) wall.spawn.x = spans[0].start;
+    const first = spans.find(Boolean);
+    if (first) wall.spawn.x = first.start;
     return wall;
   }
 
   const wall = () => (editing === null ? compose() : { ...mapOf(list[editing]), rope });
 
+  // -1 when every map is hidden
   function indexAt(x) {
     const away = (s) => Math.max(0, s.left - x, x - s.right);
-    return spans.reduce((best, s, i) => (away(s) < away(spans[best]) ? i : best), 0);
+    return spans.reduce((best, s, i) => (s && (best < 0 || away(s) < away(spans[best])) ? i : best), -1);
+  }
+  // The next map on the wall from `index`, going left (-1) or right (1), if there is one
+  function nextTo(index, by) {
+    let i = index + by;
+    while (list[i]?.hidden) i += by;
+    return list[i] ? i : -1;
   }
 
   // A map as text or in a link: its layout and the climbs that prove it
@@ -112,15 +146,24 @@
     persist();
   }
 
+  const builtins = () => BUILTIN.map((b) => mapOf(builtinEntry(b.id)));
+
+  // The climbs that came with a map. One from before climbs carried their map's hash is taken to be of that map
+  function climbsOf(data, level) {
+    const climbs = C.clean(data.climbs);
+    for (const climb of climbs) climb.map ??= L.mapHash(level);
+    return climbs.map(C.slim);
+  }
+
   // Your climbs that count for map `index` and for no other map there is: changing it can end them
   function atStake(index) {
-    const others = [...list.filter((_, i) => i !== index), ...BUILTIN.map((b) => builtinEntry(b.id))].map(mapOf);
+    const others = [...list.filter((_, i) => i !== index).map(mapOf), ...builtins()];
     return C.yours(mapOf(list[index])).filter((c) => !others.some((map) => C.proves(c, map)));
   }
   const countOf = (climbs) => (climbs.length === 1 ? '1 recorded climb' : `${climbs.length} recorded climbs`);
   // What to add when climbs that came in no longer count for any map here
   const outdated = (climbs) => {
-    const maps = [...list, ...BUILTIN.map((b) => builtinEntry(b.id))].map(mapOf);
+    const maps = [...list.map(mapOf), ...builtins()];
     const old = climbs.filter((c) => !maps.some((map) => C.proves(c, map)));
     return old.length ? `${countOf(old)} will not show: made on another version of the map.` : '';
   };
@@ -136,7 +179,7 @@
     if (!res.ok) throw new Error(`The address answered ${res.status}.`);
     const data = JSON.parse(await res.text());
     const level = clean(data);
-    return { ...plain(level), name: typeof data.name === 'string' ? data.name.slice(0, 40) : '', climbs: C.clean(data.climbs).map(C.slim) };
+    return { ...plain(level), name: typeof data.name === 'string' ? data.name.slice(0, 40) : '', climbs: climbsOf(data, level) };
   }
 
   async function loadClimbs() {
@@ -158,6 +201,7 @@
       } catch (_) { /* offline or opened as a file: keep what we had */ }
     })]);
     if (changed) write('chalk.builtins', cache);
+    if (BUILTIN.every((b) => cache[b.id])) C.adopt([...builtins(), ...list.map(mapOf)]);
     return changed;
   }
 
@@ -178,14 +222,36 @@
     const bytes = Uint8Array.from(binary, (c) => c.charCodeAt(0));
     const data = JSON.parse(new TextDecoder().decode(await through(bytes, new DecompressionStream('deflate-raw'))));
     // Just climbs of a built-in map: everyone has the map already
-    if (BUILTIN.some((b) => b.id === data.map)) return { builtin: data.map, climbs: C.clean(data.climbs) };
-    return { name: typeof data.name === 'string' ? data.name.slice(0, 40) : 'Shared map', data: { ...plain(clean(data)), climbs: C.clean(data.climbs).map(C.slim) } };
+    if (BUILTIN.some((b) => b.id === data.map) || SPLIT[data.map]) return { builtin: data.map, climbs: C.clean(data.climbs) };
+    const level = clean(data);
+    return { name: typeof data.name === 'string' ? data.name.slice(0, 40) : 'Shared map', data: { ...plain(level), climbs: climbsOf(data, level) } };
   }
 
   // ---------------------------------------------------------------------------
   // The screen: the arrows to travel between maps, and the list of maps
   // ---------------------------------------------------------------------------
   let shareOne = () => {}; // set up with the screen
+
+  const ICONS = {
+    grip: '<path d="M9 5v.01M15 5v.01M9 12v.01M15 12v.01M9 19v.01M15 19v.01"/>',
+    edit: '<path d="M4 20l1-4L16 5l3 3L8 19zM14 7l3 3"/>',
+    share: '<circle cx="6" cy="12" r="2.5"/><circle cx="17" cy="6" r="2.5"/><circle cx="17" cy="18" r="2.5"/><path d="M8.2 10.8l6.6-3.6M8.2 13.2l6.6 3.6"/>',
+    copy: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4V6a2 2 0 0 1 2-2h9v1"/>',
+    again: '<path d="M20 12a8 8 0 1 1-2.6-5.9M20 3v5h-5"/>',
+    show: '<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+    hide: '<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM4 20L20 4"/>',
+    remove: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/>',
+  };
+  function iconButton(icon, label, action) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'round';
+    b.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[icon]}</svg>`;
+    b.title = label;
+    b.setAttribute('aria-label', label);
+    if (action) b.addEventListener('click', action);
+    return b;
+  }
 
   function start({ edit }) {
     const game = global.ChalkGame;
@@ -199,11 +265,39 @@
       game.travel(spans[index] ? spans[index].start : game.level.spawn.x);
     }
 
+    // Puts the list in its new state on the wall, without taking you off the map you stand on if it is still there
+    function rearrange(change) {
+      const was = indexAt(game.x);
+      const here = list[was];
+      change();
+      persist();
+      const now = list.indexOf(here);
+      const at = now < 0 ? was : now; // deleted: its neighbour has its place
+      const right = nextTo(at - 1, 1);
+      show(right >= 0 ? right : nextTo(at, -1));
+      render();
+    }
+
+    // Goes to a map, bringing it back to the wall if it was hidden
+    function goTo(index) {
+      delete list[index].hidden;
+      persist();
+      overlay.classList.add('hidden');
+      show(index);
+    }
+    const goToBuiltin = (id) => goTo(list.findIndex((e) => e.kind === 'builtin' && e.builtin === id));
+
     // What to tell someone loading a map that nobody is known to have climbed
     const caution = (data) => {
       const warning = C.warning(clean(data), data.climbs);
       return warning ? `\n\nWARNING: ${warning}` : '';
     };
+
+    // Climbs that came without a map
+    function takeIn(climbs) {
+      C.adopt([...builtins(), ...list.map(mapOf)], climbs);
+      C.absorb(climbs);
+    }
 
     function add(entry) {
       C.absorb(dataOf(entry)?.climbs);
@@ -213,75 +307,117 @@
       show(list.length - 1);
     }
 
-    const button = (text, label, action, disabled) => {
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.textContent = text;
-      b.title = label;
-      b.setAttribute('aria-label', label);
-      b.disabled = Boolean(disabled);
-      b.addEventListener('click', action);
-      return b;
-    };
-
     const ownName = (fallback) => (global.prompt('Name of the map', fallback) || '').trim().slice(0, 40);
+
+    const moveTo = (from, to) => rearrange(() => list.splice(to, 0, ...list.splice(from, 1)));
+
+    // Drags a row by its grip. The others make way as it passes them; the new order counts on letting go
+    function dragRow(e, row, from) {
+      e.preventDefault();
+      const rows = $('mapsList');
+      const grip = e.currentTarget;
+      grip.setPointerCapture(e.pointerId);
+      row.classList.add('dragged');
+      let y = e.clientY;
+      const home = () => rows.getBoundingClientRect().top + row.offsetTop - rows.offsetTop; // where it sits undragged
+      const grab = y - home();
+      const middle = (r) => { const box = r.getBoundingClientRect(); return box.top + box.height / 2; };
+      let frame = 0;
+      function follow() {
+        // Near the edge of the screen the list scrolls along
+        const box = overlay.getBoundingClientRect();
+        const edge = 60;
+        const over = y < box.top + edge ? y - box.top - edge : y > box.bottom - edge ? y - box.bottom + edge : 0;
+        if (over) overlay.scrollTop += Math.max(-10, Math.min(10, over / 5));
+        const top = y - grab; // a row makes way once half of it is covered
+        // The others are moved past it: taking the dragged row itself out of the page would end the drag
+        while (row.nextElementSibling && top + row.offsetHeight > middle(row.nextElementSibling)) row.before(row.nextElementSibling);
+        while (row.previousElementSibling && top < middle(row.previousElementSibling)) row.after(row.previousElementSibling);
+        row.style.transform = `translateY(${top - home()}px)`;
+        frame = global.requestAnimationFrame(follow);
+      }
+      const track = (ev) => { if (ev.pointerId === e.pointerId) y = ev.clientY; };
+      const drop = (ev) => {
+        if (ev.pointerId !== e.pointerId) return;
+        global.cancelAnimationFrame(frame);
+        grip.removeEventListener('pointermove', track);
+        for (const type of ['pointerup', 'pointercancel']) grip.removeEventListener(type, drop);
+        const to = [...rows.children].indexOf(row);
+        if (ev.type === 'pointerup' && to !== from) moveTo(from, to);
+        else render();
+      };
+      grip.addEventListener('pointermove', track);
+      for (const type of ['pointerup', 'pointercancel']) grip.addEventListener(type, drop);
+      follow();
+    }
 
     function render() {
       $('mapsList').replaceChildren(...list.map((entry, i) => {
         const row = document.createElement('div');
-        row.className = 'map-row';
-        const name = button(nameOf(entry), `Go to ${nameOf(entry)}`, () => {
-          overlay.classList.add('hidden');
-          show(i);
+        const builtin = entry.kind === 'builtin';
+        row.className = `map-row${builtin ? ' builtin' : ''}${entry.hidden ? ' off' : ''}`;
+        const grip = iconButton('grip', `Drag to move ${nameOf(entry)}, or use the up and down keys`);
+        grip.className = 'grip';
+        grip.addEventListener('pointerdown', (e) => { if (e.isPrimary && !e.button) dragRow(e, row, i); });
+        grip.addEventListener('keydown', (e) => {
+          const to = i + ({ ArrowUp: -1, ArrowDown: 1 }[e.key] || 0);
+          if (to === i || !list[to]) return;
+          e.preventDefault();
+          moveTo(i, to);
+          $('mapsList').children[to].firstElementChild.focus();
         });
+        const name = document.createElement('button');
+        name.type = 'button';
         name.className = 'map-name';
+        name.addEventListener('click', () => goTo(i));
+        const title = Object.assign(document.createElement('span'), { textContent: nameOf(entry) });
         const tag = document.createElement('small');
-        tag.textContent = { builtin: 'built-in', url: 'from a link', own: 'yours' }[entry.kind];
-        const { total, done } = C.status(mapOf(entry));
-        if (!total) tag.textContent += ' · ⚠ no finish';
-        else tag.textContent += done === total ? ' · ✓ climbed' : ` · ⚠ ${done}/${total} climbed`;
-        name.append(tag);
-        const move = (to) => () => {
-          list.splice(to, 0, ...list.splice(i, 1));
-          persist();
-          show(to);
-          render();
-        };
+        // Only what you climbed yourself counts here, not the recordings that came with the map
+        const { total, done } = C.progress(mapOf(entry));
+        const [state, text] = !total ? ['bad', '⚠ no finish'] : done === total ? ['done', '✓ climbed']
+          : done ? ['part', `${done}/${total} climbed`] : ['todo', 'not climbed yet'];
+        const source = builtin ? 'built-in' : entry.kind === 'url' ? 'from a link' : entry.shared ? 'shared with you' : 'yours';
+        tag.append(
+          Object.assign(document.createElement('b'), { className: state, textContent: text }),
+          ` · ${source}${entry.hidden ? ' · hidden' : ''}`,
+        );
+        name.append(title, tag);
         row.append(
+          grip,
           name,
-          button('▲', 'Move left', move(i - 1), i === 0),
-          button('▼', 'Move right', move(i + 1), i === list.length - 1),
-          button('✎', 'Edit', () => { overlay.classList.add('hidden'); edit(i); }),
-          button('🔗', 'Share a link', () => share(entry)),
-          button('⧉', 'Make your own copy', () => {
-            const title = ownName(`${nameOf(entry)} copy`);
-            if (title) add({ kind: 'own', name: title, from: entry.builtin || entry.from, data: plain(mapOf(entry)) });
+          ...(builtin ? [] : [iconButton('edit', 'Edit', () => { overlay.classList.add('hidden'); edit(i); })]),
+          iconButton('share', 'Share a link', () => share(entry)),
+          iconButton('copy', 'Make your own copy', () => {
+            const called = ownName(`${nameOf(entry)} copy`);
+            if (called) add({ kind: 'own', name: called, from: entry.builtin || entry.from, data: plain(mapOf(entry)) });
           }),
         );
         if (entry.kind === 'url') {
-          row.append(button('↻', 'Download again', async () => {
+          row.append(iconButton('again', 'Download again', async () => {
             try {
               entry.data = await fetchMap(entry.url);
               C.absorb(entry.data.climbs);
               persist();
               show(i);
+              render();
             } catch (e) {
               global.alert(`Could not download the map: ${e.message}`);
             }
           }));
         }
-        row.append(button('✕', 'Remove from the wall', () => {
-          if (entry.kind === 'own' && !global.confirm(`Delete "${entry.name}"? Copy its text first if you want to keep it.`)) return;
-          list.splice(i, 1);
-          persist();
-          show(Math.max(0, i - 1));
-          render();
-        }));
+        if (builtin) {
+          row.append(iconButton(entry.hidden ? 'hide' : 'show', entry.hidden ? 'Show on the wall' : 'Hide from the wall', () => rearrange(() => {
+            if (entry.hidden) delete entry.hidden;
+            else entry.hidden = true;
+          })));
+        } else {
+          row.append(iconButton('remove', 'Remove from the wall', () => {
+            if (entry.kind === 'own' && !global.confirm(`Delete "${entry.name}"? Copy its text first if you want to keep it.`)) return;
+            rearrange(() => list.splice(i, 1));
+          }));
+        }
         return row;
       }));
-      $('mapsBuiltin').replaceChildren(...BUILTIN
-        .filter((b) => !list.some((e) => e.builtin === b.id && e.kind === 'builtin'))
-        .map((b) => button(`+ ${b.name}`, `Add ${b.name}`, () => add(builtinEntry(b.id)))));
     }
 
     let outgoing = null; // what the share screen would put in a file: { name, data }
@@ -356,22 +492,21 @@
       global.history.replaceState(null, '', global.location.pathname); // so a reload does not ask again
       try {
         let entry;
-        const open = (id) => {
-          const have = list.findIndex((e) => e.kind === 'builtin' && e.builtin === id);
-          if (have >= 0) return show(have);
-          if (global.confirm(`Add the map "${BUILTIN.find((b) => b.id === id).name}" to your wall?`)) add(builtinEntry(id));
-        };
-        if (BUILTIN.some((b) => b.id === code)) return open(code);
+        if (BUILTIN.some((b) => b.id === code)) return goToBuiltin(code);
+        if (SPLIT[code]) return goToBuiltin(SPLIT[code][0]);
         if (code) {
           const shared = await readLink(code);
           if (shared.builtin) {
-            C.absorb(shared.climbs);
-            open(shared.builtin);
+            takeIn(shared.climbs);
+            const id = SPLIT[shared.builtin]
+              ? BUILTIN.find((b) => shared.climbs.some((c) => C.proves(c, mapOf(builtinEntry(b.id)))))?.id || SPLIT[shared.builtin][0]
+              : shared.builtin;
+            goToBuiltin(id);
             const old = outdated(shared.climbs);
             if (old) global.alert(old);
             return;
           }
-          entry = { kind: 'own', ...shared };
+          entry = { kind: 'own', shared: true, ...shared };
         } else {
           const data = await fetchMap(url);
           entry = { kind: 'url', url, name: data.name || 'Shared map', data };
@@ -380,7 +515,7 @@
         const same = list.findIndex((e) => JSON.stringify(plain(mapOf(e))) === what(entry.data));
         if (same >= 0) {
           C.absorb(entry.data.climbs); // you have the map already: keep the proof that came with it
-          return show(same);
+          return goTo(same);
         }
         if (global.confirm(`Add the map "${entry.name}" to your wall?${caution(entry.data)}`)) add(entry);
       } catch (e) {
@@ -399,7 +534,7 @@
 
     // Your best climbs of the built-in maps, as the file the game ships them in
     $('mapClimbsBtn').addEventListener('click', () => {
-      const climbs = [...new Set(BUILTIN.flatMap((b) => C.proof(mapOf(builtinEntry(b.id)))))].map(C.slim);
+      const climbs = [...new Set(builtins().flatMap((map) => C.proof(map)))].map(C.slim);
       if (!climbs.length) return global.alert('No saved climbs on the built-in maps yet.');
       sendFile('chalk-climbs', { climbs });
     });
@@ -425,13 +560,12 @@
         const data = JSON.parse(text);
         if (data.climbs && !data.holds) {
           const climbs = C.clean(data.climbs);
-          C.absorb(climbs);
-          const known = BUILTIN.find((b) => b.id === data.map);
-          if (known && !list.some((e) => e.kind === 'builtin' && e.builtin === known.id)) return add(builtinEntry(known.id));
+          takeIn(climbs);
           global.alert(`${climbs.length} climbs loaded. ${outdated(climbs)}`.trim());
           return render();
         }
-        const map = { ...plain(clean(data)), climbs: C.clean(data.climbs).map(C.slim) };
+        const level = clean(data);
+        const map = { ...plain(level), climbs: climbsOf(data, level) };
         const warning = caution(map);
         if (warning && !global.confirm(`Load this map?${warning}`)) return;
         const title = ownName(typeof data.name === 'string' ? data.name : 'Pasted map');
@@ -478,7 +612,7 @@
 
     // Travel
     const step = (by) => () => {
-      const index = indexAt(game.x) + by;
+      const index = nextTo(indexAt(game.x), by);
       if (spans[index]) game.travel(spans[index].start);
     };
     $('mapPrevBtn').addEventListener('click', step(-1));
@@ -493,8 +627,9 @@
       const index = indexAt(game.x);
       const title = list[index] ? nameOf(list[index]) : 'Maps';
       if ($('mapNameBtn').textContent !== title) $('mapNameBtn').textContent = title;
-      $('mapPrevBtn').disabled = index <= 0;
-      $('mapNextBtn').disabled = index >= list.length - 1;
+      $('mapNameBtn').classList.toggle('builtin', list[index]?.kind === 'builtin');
+      $('mapPrevBtn').disabled = nextTo(index, -1) < 0;
+      $('mapNextBtn').disabled = nextTo(index, 1) < 0;
     }, 200);
 
     // A lesson has the wall to itself: what would change it waits until the lesson is over
@@ -503,7 +638,7 @@
     global.addEventListener('hashchange', () => whenFree(() => { if (editing === null) importLink(); }));
     ready = updateBuiltins().then((changed) => whenFree(() => {
       if (changed && editing === null) {
-        show(0);
+        show(indexAt(0));
         returnToSpot(); // the maps may only just have arrived
       }
       importLink(); // after the built-ins, so it is not walked away from
@@ -530,6 +665,14 @@
     get ready() { return ready; },
     back: (x) => back(x),
     get editing() { return editing; },
+    // The name of the map in the editor. It is not part of what a recording is checked against
+    get name() { return editing === null ? '' : nameOf(list[editing]); },
+    rename(name) {
+      const title = (name || '').trim().slice(0, 40);
+      if (editing === null || !title) return;
+      list[editing].name = title;
+      persist();
+    },
     get rope() { return rope; },
     setRope(on) { rope = on; write('chalk.rope', on); },
     // Opens map `index` in the editor. A built-in one is never edited: you are offered a copy of it.
@@ -544,8 +687,7 @@
         persist();
       }
       staked = atStake(index);
-      if (staked.length && !global.confirm(`${countOf(staked)} of yours only exist${staked.length === 1 ? 's' : ''} for this map. ` +
-        'Moving or changing a hold, bolt, anchor or belay that a climb uses will delete that climb. Edit anyway?')) return null;
+      if (staked.length && !global.confirm(`Any change to the holds, bolts, anchors or belays will delete the ${countOf(staked)} of this map. Edit anyway?`)) return null;
       editing = index;
       return true;
     },
@@ -570,5 +712,7 @@
     mapAt: (x) => mapOf(list[indexAt(x)] || {}),
     shiftAt: (x) => (editing === null ? spans[indexAt(x)]?.shift || 0 : 0),
     packed: (level) => packed('', level),
+    climbsOf,
+    iconButton,
   };
 })(window);

@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "name": "Razor's Edge · 6c",
+  "spawn": {"x":5.77},
+  "holds": [
+    {"x":5.47,"y":0.35,"color":"coral","shape":0,"kind":"edge","dir":0},
+    {"x":6.07,"y":0.7,"color":"coral","shape":1,"kind":"edge","dir":90},
+    {"x":5.52,"y":1.05,"color":"coral","shape":2,"kind":"edge","dir":180,"both":true},
+    {"x":6.02,"y":1.42,"color":"coral","shape":0,"kind":"edge","dir":270},
+    {"x":5.47,"y":1.78,"color":"coral","shape":1,"kind":"edge","dir":90,"both":true},
+    {"x":6.07,"y":2.12,"color":"coral","shape":2,"kind":"sloper","big":true},
+    {"x":5.52,"y":2.48,"color":"coral","shape":0,"kind":"edge","dir":0},
+    {"x":6.02,"y":2.85,"color":"coral","shape":1,"kind":"edge","dir":180},
+    {"x":5.47,"y":3.2,"color":"coral","shape":2,"kind":"edge","dir":270},
+    {"x":6.07,"y":3.55,"color":"coral","shape":0,"kind":"edge","dir":90},
+    {"x":5.52,"y":3.9,"color":"coral","shape":1,"kind":"edge","dir":180},
+    {"x":6.02,"y":4.28,"color":"coral","shape":1,"kind":"edge","dir":270},
+    {"x":5.52,"y":4.64,"color":"coral","shape":1,"kind":"edge","dir":180},
+    {"x":6.02,"y":5.02,"color":"coral","shape":1,"kind":"edge","dir":270},
+    {"x":5.77,"y":5.4,"color":"coral","shape":2,"kind":"edge","dir":0,"type":"finish"}
+  ],
+  "labels": [
+    {"x":5.77,"y":-0.14,"text":"Razor's Edge · 6c","color":"coral"}
+  ],
+  "belays": [
+    {"x":6.02,"y":5.95}
+  ],
+  "bolts": [
+    {"x":5.77,"y":1.96},
+    {"x":5.77,"y":2.86},
+    {"x":5.77,"y":3.76},
+    {"x":5.77,"y":4.66}
+  ],
+  "anchors": [
+    {"x":5.97,"y":5.7}
+  ]
+}

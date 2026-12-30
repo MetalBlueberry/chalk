@@ -74,6 +74,7 @@
 
   function refresh() {
     $('resetLevelBtn').classList.toggle('hidden', !M.original());
+    $('editNameBtn').querySelector('span').textContent = M.name;
     for (const b of panel.querySelectorAll('[data-tool]')) b.classList.toggle('on', b.dataset.tool === pick.tool);
     $('finishToggle').classList.toggle('on', pick.finish);
     const rope = game.level.rope;
@@ -432,6 +433,7 @@
     touches.clear();
     pinching = false;
     $('editTools').classList.toggle('hidden', !on);
+    $('editNameBtn').classList.toggle('hidden', !on);
     panel.classList.toggle('hidden', !on);
     $('editBtn').classList.toggle('on', on);
     $('layoutBox').classList.add('hidden');
@@ -455,6 +457,7 @@
     touches.clear();
     pinching = false;
     $('editTools').classList.add('hidden');
+    $('editNameBtn').classList.add('hidden');
     select(-1);
     panel.classList.add('hidden');
     $('editBtn').classList.remove('on');
@@ -487,8 +490,9 @@
   $('layoutLoadBtn').addEventListener('click', () => {
     try {
       const text = $('layoutText').value;
-      commit(L.parse(text));
-      global.ChalkClimbs.absorb(JSON.parse(text).climbs);
+      const level = L.parse(text);
+      commit(level);
+      global.ChalkClimbs.absorb(M.climbsOf(JSON.parse(text), level));
       select(-1);
       $('layoutBox').classList.add('hidden');
     } catch (e) {
@@ -501,6 +505,10 @@
     commit(L.parse(JSON.stringify(M.original())));
   });
 
+  $('editNameBtn').addEventListener('click', () => {
+    M.rename(global.prompt('Name of the map', M.name));
+    refresh();
+  });
   $('undoBtn').addEventListener('click', undo);
   $('zoomInBtn').addEventListener('click', () => game.zoomBy(1.3));
   $('zoomOutBtn').addEventListener('click', () => game.zoomBy(1 / 1.3));

@@ -91,6 +91,7 @@
       <div class="top-banner hidden" id="topBanner" role="status"></div>
 
       <!-- Wall editor: covers the control pad while editing -->
+      <button type="button" class="edit-name hidden" id="editNameBtn" title="Rename this map"><span></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-4L16 5l3 3L8 19zM14 7l3 3"/></svg></button>
       <div class="edit-tools hidden" id="editTools">
         <button type="button" class="icon-btn" id="undoBtn" aria-label="Undo" disabled>↶</button>
         <button type="button" class="icon-btn" id="zoomOutBtn" aria-label="Zoom out">−</button>
@@ -142,10 +143,9 @@
       <div class="overlay maps hidden" id="mapsOverlay" role="dialog" aria-modal="true" aria-label="Maps">
         <div class="maps-panel">
           <h2>Maps</h2>
-          <p>Your wall, from left to right.</p>
+          <p>Your wall, from left to right. Drag a map by its dots to move it. <span class="builtin-key">Built-in maps</span> can be hidden, not deleted.</p>
           <div id="mapsList"></div>
           <h3>Add a map</h3>
-          <div class="maps-add" id="mapsBuiltin"></div>
           <div class="maps-add"><button type="button" id="mapBlankBtn">+ Blank map</button></div>
           <div class="maps-add">
             <input type="url" id="mapUrl" placeholder="https://…/map.json" aria-label="Map address" />

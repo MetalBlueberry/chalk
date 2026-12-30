@@ -1,7 +1,6 @@
 /* Chalk — recorded climbs: the proof that a route can be done, and "show me how".
- * A climb is where the climber was, twenty times a second, in its own map's coordinates, plus the holds it used.
- * It counts for any map that still has those holds, that finish, and the bolts, anchor and belay it used, so
- * changing one route keeps the others.
+ * A climb is where the climber was, twenty times a second, in its own map's coordinates.
+ * It carries the hash of the map it was made on, and counts for that map only: change the map and it is over.
  */
 (function (global) {
   'use strict';
@@ -17,37 +16,33 @@
   // What a climb is checked against
   // ---------------------------------------------------------------------------
   const sign = (h) => [h.x, h.y, h.kind || '', h.big ? 1 : 0, h.dir || 0, h.both ? 1 : 0];
+  const { mapHash } = global.ChalkLevel;
   const near = (a, b) => Math.abs(a - b) < 0.015;
   const fits = (s, h) => {
     const t = sign(h);
     return near(s[0], t[0]) && near(s[1], t[1]) && s.every((v, i) => i < 2 || v === t[i]);
   };
   const finishes = (map) => map.holds.filter((h) => h.type === 'finish');
-  // The bolts, anchors and auto belays a climb used, each once: { bolts: [[x, y], ...], anchors, belays }
-  const gearOf = new WeakMap();
-  function usedGear(climb) {
-    if (!gearOf.has(climb)) {
-      const once = (points) => [...new Map(points.filter(Array.isArray).map((p) => [`${p[0]},${p[1]}`, p])).values()];
-      const all = climb.gear.map((g) => g[1]);
-      const clipped = all.flatMap((g) => g.clipped || []);
-      gearOf.set(climb, {
-        bolts: once([...all.flatMap((g) => g.placed || []), ...clipped.filter((p) => !p[2])]),
-        anchors: once(clipped.filter((p) => p[2])),
-        belays: once(all.map((g) => g.hooked)),
-      });
-    }
-    return gearOf.get(climb);
-  }
-  const proves = (climb, map) =>
-    finishes(map).some((h) => fits(climb.finish, h)) && climb.holds.every((s) => map.holds.some((h) => fits(s, h))) &&
-    Object.entries(usedGear(climb)).every(([kind, points]) =>
-      points.every((p) => map[kind].some((o) => near(p[0], o.x) && near(p[1], o.y))));
+  const proves = (climb, map) => climb.map === mapHash(map);
   // Least effort first, then quickest. Older climbs did not note their effort, so they come last
   const effortOf = (c) => (Number.isFinite(c.effort) ? c.effort : Infinity);
   const better = (a, b) => effortOf(a) - effortOf(b) || a.time - b.time;
   const proofOf = (map, finish, climbs) => climbs
     .filter((c) => fits(c.finish, finish) && proves(c, map))
     .sort(better)[0];
+
+  // Climbs from before maps had a hash: each goes to the first of these maps that has all it touched
+  function adopt(maps, climbs = saved) {
+    const old = climbs.filter((c) => !c.map && c.holds);
+    for (const climb of old) {
+      const at = (p) => (o) => near(p[0], o.x) && near(p[1], o.y);
+      const gear = climb.gear.flatMap(([, g]) => [g.hooked, ...(g.placed || []), ...(g.clipped || [])]).filter(Boolean);
+      const home = maps.find((m) => [climb.finish, ...climb.holds].every((s) => m.holds.some((h) => fits(s, h))) &&
+        gear.every((p) => [...m.belays, ...m.bolts, ...m.anchors].some(at(p))));
+      if (home) climb.map = mapHash(home);
+    }
+    if (old.some((c) => c.map)) persist();
+  }
 
   // How far playback may stray from what happened, per number: tilt, belayer, positions, stresses
   const slack = (j) => (j === 2 ? 3 : j === 11 ? 10 : j < MOVES ? 2 : 15);
@@ -126,8 +121,8 @@
   function clean(list, most = 200) {
     const numbers = (a) => Array.isArray(a) && a.every(Number.isFinite);
     return (Array.isArray(list) ? list : []).slice(0, most).map(unslim).filter((c) => c && typeof c.id === 'string' &&
-      c.id.length <= 40 && Number.isFinite(c.time) && Array.isArray(c.finish) && Array.isArray(c.holds) &&
-      c.holds.every(Array.isArray) && numbers(c.frames) && c.frames.length && c.frames.length % WIDTH === 0 &&
+      c.id.length <= 40 && Number.isFinite(c.time) && Array.isArray(c.finish) &&
+      (!c.holds || (Array.isArray(c.holds) && c.holds.every(Array.isArray))) && numbers(c.frames) && c.frames.length && c.frames.length % WIDTH === 0 &&
       c.frames.length <= MAX * WIDTH && Array.isArray(c.gear) &&
       c.gear.every((g) => Array.isArray(g) && Number.isInteger(g[0]) && g[1]));
   }
@@ -148,28 +143,29 @@
   const isShipped = (climb) => shipped.some((s) => s.id === climb.id);
   function ship(list) {
     shipped = clean(list);
-    // Your own copy of one of these may be from before effort was noted: take the estimate shipped with it
-    for (const climb of saved) {
-      const same = shipped.find((s) => s.id === climb.id);
-      if (same && !Number.isFinite(climb.effort) && Number.isFinite(same.effort)) {
-        Object.assign(climb, { effort: same.effort, guess: true });
-        persist();
-      }
-    }
     try { global.localStorage.setItem(SHIPPED, JSON.stringify(list)); } catch (_) { /* keep them in memory */ }
   }
   // Every climb there is on this device, each once
-  const known = () => [...saved, ...shipped.filter((s) => !saved.some((c) => c.id === s.id))];
+  const known = () => [...shipped, ...saved.filter((c) => !isShipped(c))];
 
-  // Adds the climbs that came with a map
+  // Adds the climbs that came with a map. Somebody else's proof: it does not mean you have climbed it
   function absorb(list) {
     const fresh = clean(list).filter((c) => !known().some((s) => s.id === c.id));
     if (!fresh.length) return;
+    for (const climb of fresh) climb.theirs = true;
     saved.push(...fresh);
     persist();
   }
 
-  // Your own climbs that count for a map, and throwing some away
+  const isMine = (climb) => saved.some((c) => c.id === climb.id && !c.theirs);
+  // How many of a map's routes you have climbed yourself, with the recording to show for it
+  function progress(map) {
+    const mine = saved.filter((c) => !c.theirs && proves(c, map));
+    const tops = finishes(map);
+    return { total: tops.length, done: tops.filter((h) => mine.some((c) => fits(c.finish, h))).length };
+  }
+
+  // The climbs only this device keeps that count for a map, and throwing some away
   const yours = (map) => saved.filter((c) => !isShipped(c) && proves(c, map));
   function forget(climbs) {
     saved = saved.filter((c) => !climbs.includes(c));
@@ -214,7 +210,7 @@
   const hasDraws = ({ gear }) => gear.placed.length + gear.clipped.length > 0;
 
   // Only an attempt seen from the mat proves anything
-  const fresh = (now) => ({ state: now.state, rope: now.rope, frames: [], holds: new Set(), reached: new Map(), up: false, void: !now.grounded, dirty: hasDraws(now) });
+  const fresh = (now) => ({ state: now.state, rope: now.rope, frames: [], reached: new Map(), up: false, void: !now.grounded, dirty: hasDraws(now) });
 
   // The attempt is over: offer each finish it reached
   function close() {
@@ -251,10 +247,9 @@
     if (!grounded) take.up = true;
     const landed = take.up && grounded;
 
-    for (const h of now.holds) take.holds.add(h);
     const topped = now.hands.filter((h) => h.type === 'finish' && !take.reached.has(h.id));
     for (const hold of topped) {
-      take.reached.set(hold.id, { hold, time: now.time, effort: now.effort, shift: global.ChalkMaps.shiftAt(hold.x) });
+      take.reached.set(hold.id, { hold, time: now.time, effort: now.effort, map: mapHash(global.ChalkMaps.mapAt(hold.x)), shift: global.ChalkMaps.shiftAt(hold.x) });
     }
 
     elapsed += dt;
@@ -272,9 +267,8 @@
   }
 
   // Turns the attempt so far into a climb of the map the finish is on
-  function keep(attempt, { hold, time, effort, shift }) {
+  function keep(attempt, { hold, time, effort, map, shift }) {
     const local = (x) => Math.round((x - shift) * 100) / 100;
-    const holdSign = (h) => sign({ ...h, x: local(h.x) });
     const move = (p) => p && [local(p[0]), ...p.slice(1)];
     const frames = [];
     const gear = [];
@@ -302,8 +296,8 @@
       fps: FPS,
       time: Math.round(time * 10) / 10,
       effort: Math.round(effort),
-      finish: holdSign(hold),
-      holds: [...attempt.holds].map(holdSign),
+      finish: sign({ ...hold, x: local(hold.x) }),
+      map,
       gear,
       frames,
     });
@@ -434,22 +428,15 @@
         go.textContent = `▶ effort ${effort} · ${climb.time}s · ${style(climb)}`;
         go.append(Object.assign(document.createElement('small'), { textContent: [
           when(climb),
-          isShipped(climb) ? 'comes with the game' : 'yours',
+          isMine(climb) ? 'yours' : isShipped(climb) ? 'comes with the game' : 'shared with you',
         ].join(' · ') }));
         go.addEventListener('click', () => {
           $('howOverlay').classList.add('hidden');
           watch(climb);
         });
-        const share = document.createElement('button');
-        share.type = 'button';
-        share.textContent = '🔗';
-        share.setAttribute('aria-label', 'Share the map with this climb');
-        share.addEventListener('click', () => global.ChalkMaps.share(global.ChalkGame.x, climb));
-        const remove = document.createElement('button');
-        remove.type = 'button';
-        remove.textContent = '✕';
-        remove.setAttribute('aria-label', 'Delete this climb');
-        remove.addEventListener('click', () => {
+        const { iconButton } = global.ChalkMaps;
+        const share = iconButton('share', 'Share the map with this climb', () => global.ChalkMaps.share(global.ChalkGame.x, climb));
+        const remove = iconButton('remove', 'Delete this climb', () => {
           if (!global.confirm('Delete this climb?')) return;
           saved = saved.filter((c) => c !== climb);
           persist();
@@ -490,5 +477,5 @@
     $('showStopBtn').addEventListener('click', stop);
   }
 
-  global.ChalkClimbs = { start, record, play, stop, absorb, yours, forget, proves, ship, isShipped, proof, status, warning, clean, slim };
+  global.ChalkClimbs = { start, record, play, stop, absorb, adopt, yours, forget, proves, ship, isShipped, proof, progress, warning, clean, slim };
 })(window);

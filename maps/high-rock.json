@@ -1,0 +1,31 @@
+{
+  "version": 1,
+  "name": "High Rock · 6c+",
+  "spawn": {"x":5.77},
+  "holds": [
+    {"x":4.92,"y":0.35,"color":"black","shape":0},
+    {"x":5.47,"y":0.5,"color":"black","shape":1,"kind":"chip"},
+    {"x":4.82,"y":0.85,"color":"black","shape":2},
+    {"x":5.32,"y":1.18,"color":"black","shape":0,"kind":"edge","dir":0},
+    {"x":5.87,"y":1.35,"color":"black","shape":1,"kind":"sloper"},
+    {"x":6.37,"y":1.68,"color":"black","shape":2,"kind":"edge","dir":90},
+    {"x":6.72,"y":2.15,"color":"black","shape":0,"kind":"sloper","big":true},
+    {"x":6.22,"y":2.45,"color":"black","shape":1},
+    {"x":5.72,"y":2.6,"color":"black","shape":2,"kind":"edge","dir":0},
+    {"x":5.22,"y":2.9,"color":"black","shape":0,"kind":"sloper","big":true},
+    {"x":4.97,"y":3.45,"color":"black","shape":1,"kind":"edge","dir":270},
+    {"x":5.47,"y":3.75,"color":"black","shape":2},
+    {"x":5.97,"y":4.05,"color":"black","shape":0,"kind":"sloper"},
+    {"x":6.32,"y":4.3,"color":"black","shape":1,"big":true},
+    {"x":6.72,"y":4.55,"color":"black","shape":2,"big":true,"type":"finish"},
+    {"x":7.22,"y":3.9,"color":"white","shape":0,"big":true},
+    {"x":7.47,"y":3.15,"color":"white","shape":1,"big":true},
+    {"x":7.22,"y":2.4,"color":"white","shape":2,"big":true}
+  ],
+  "labels": [
+    {"x":5.77,"y":-0.14,"text":"Boulder: High Rock · 6c+","color":"black"}
+  ],
+  "belays": [],
+  "bolts": [],
+  "anchors": []
+}

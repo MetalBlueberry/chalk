@@ -1,0 +1,31 @@
+{
+  "version": 1,
+  "name": "Long Reach · 6a",
+  "spawn": {"x":1.89},
+  "holds": [
+    {"x":2.07,"y":0.46,"color":"red","shape":1},
+    {"x":1.54,"y":0.97,"color":"red","shape":2},
+    {"x":1.98,"y":1.38,"color":"red","shape":0},
+    {"x":1,"y":1.95,"color":"red","shape":1},
+    {"x":2.06,"y":2.69,"color":"red","shape":2},
+    {"x":2.65,"y":1.9,"color":"red","shape":0},
+    {"x":2.78,"y":3.11,"color":"red","shape":1},
+    {"x":1.95,"y":4.04,"color":"red","shape":0},
+    {"x":1.83,"y":4.66,"color":"red","shape":1,"type":"finish"},
+    {"x":1.64,"y":3.48,"color":"red","shape":0,"kind":"chip"}
+  ],
+  "labels": [
+    {"x":1.89,"y":-0.14,"text":"Long Reach · 6a","color":"red"}
+  ],
+  "belays": [
+    {"x":2.08,"y":5.21}
+  ],
+  "bolts": [
+    {"x":1.98,"y":1.96},
+    {"x":1.86,"y":2.86},
+    {"x":1.98,"y":3.76}
+  ],
+  "anchors": [
+    {"x":2.03,"y":4.96}
+  ]
+}

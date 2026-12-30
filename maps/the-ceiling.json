@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "name": "Grade 8 and up",
+  "name": "The Ceiling · 8a",
   "spawn": {"x":1.65},
   "holds": [
     {"x":1.35,"y":0.35,"color":"red","shape":1},

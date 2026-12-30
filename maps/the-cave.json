@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "name": "The Cave · 6b",
+  "spawn": {"x":2.41},
+  "holds": [
+    {"x":1,"y":0.96,"color":"purple","shape":1},
+    {"x":1.41,"y":0.34,"color":"purple","shape":1},
+    {"x":1.72,"y":1.09,"color":"purple","shape":2},
+    {"x":2.24,"y":0.5,"color":"purple","shape":1},
+    {"x":2.35,"y":1.83,"color":"purple","shape":2},
+    {"x":2.79,"y":1.89,"color":"purple","shape":1},
+    {"x":3.17,"y":0.92,"color":"purple","shape":1},
+    {"x":3.75,"y":1.86,"color":"purple","shape":0},
+    {"x":3.81,"y":1.35,"color":"purple","shape":2},
+    {"x":2.82,"y":2.85,"color":"purple","shape":2},
+    {"x":1.99,"y":2.46,"color":"purple","shape":2},
+    {"x":1.22,"y":2.71,"color":"purple","shape":2},
+    {"x":1.36,"y":3.86,"color":"purple","shape":0,"type":"finish"},
+    {"x":2.1,"y":3.28,"color":"purple","shape":1}
+  ],
+  "labels": [
+    {"x":2.41,"y":-0.14,"text":"Boulder: The Cave · 6b","color":"purple"}
+  ],
+  "belays": [],
+  "bolts": [],
+  "anchors": []
+}

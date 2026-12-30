@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "name": "Pebbles · 3",
+  "spawn": {"x":8.27},
+  "holds": [
+    {"x":8.02,"y":0.35,"color":"blue","shape":1},
+    {"x":8.52,"y":0.68,"color":"blue","shape":2},
+    {"x":8.02,"y":1.02,"color":"blue","shape":0},
+    {"x":8.52,"y":1.35,"color":"blue","shape":1},
+    {"x":8.02,"y":1.68,"color":"blue","shape":2},
+    {"x":8.52,"y":2.02,"color":"blue","shape":0},
+    {"x":8.02,"y":2.35,"color":"blue","shape":1},
+    {"x":8.52,"y":2.7,"color":"blue","shape":2},
+    {"x":8.27,"y":3.05,"color":"blue","shape":2,"big":true,"type":"finish"}
+  ],
+  "labels": [
+    {"x":8.27,"y":-0.14,"text":"Boulder: Pebbles · 3","color":"blue"}
+  ],
+  "belays": [],
+  "bolts": [],
+  "anchors": []
+}

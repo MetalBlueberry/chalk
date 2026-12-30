@@ -3930,7 +3930,6 @@
     // What a recording keeps of this instant; null when it would prove nothing
     sample() {
       if (editing || test || (state.mode === 'fallen' && state.deadly)) return null;
-      const held = (keys) => keys.map((k) => HOLDS.find((h) => h.id === state.limbs[k].holdId)).filter(Boolean);
       const spot = (p) => [p.x, p.y];
       const clip = (i) => (i >= ANCHOR ? [...spot(level.anchors[i - ANCHOR]), 1] : [...spot(level.bolts[i]), 0]);
       return {
@@ -3939,8 +3938,7 @@
         effort: state.effort,
         rope: level.rope,
         grounded: state.mode !== 'lowering' && state.limbs.LF.onFloor && state.limbs.RF.onFloor,
-        holds: held(LIMB_KEYS),
-        hands: held(['LH', 'RH']),
+        hands: ['LH', 'RH'].map((k) => HOLDS.find((h) => h.id === state.limbs[k].holdId)).filter(Boolean),
         frame: [
           state.pelvisX, state.pelvisY, state.tilt,
           ...LIMB_KEYS.flatMap((k) => spot(state.limbs[k])),

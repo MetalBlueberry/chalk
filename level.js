@@ -72,6 +72,19 @@
     };
   }
 
+  // Tells one map from another by everything you can climb on or clip. Names, labels, pictures, the start and
+  // the order of things do not count. (FNV-1a)
+  function mapHash(level) {
+    const list = (items, keys) => items.map((i) => JSON.stringify(keys.map((k) => i[k] ?? 0))).sort().join();
+    const text = [
+      list(level.holds, ['x', 'y', 'color', 'shape', 'kind', 'big', 'dir', 'both', 'type']),
+      ...[level.belays, level.bolts, level.anchors].map((points) => list(points, ['x', 'y'])),
+    ].join('|');
+    let hash = 0x811c9dc5;
+    for (let i = 0; i < text.length; i++) hash = Math.imul(hash ^ text.charCodeAt(i), 0x01000193);
+    return (hash >>> 0).toString(16).padStart(8, '0');
+  }
+
   const stringify = (level) => {
     const list = (items) => items.map((i) => `    ${JSON.stringify(i)}`).join(',\n');
     return `{\n  "version": 1,\n  "spawn": ${JSON.stringify(level.spawn)},\n  "rope": ${level.rope},\n` +
@@ -79,5 +92,5 @@
       (level.images?.length ? `,\n  "images": [\n${list(level.images)}\n  ]` : '') + '\n}';
   };
 
-  global.ChalkLevel = { parse, stringify, bounds };
+  global.ChalkLevel = { parse, stringify, bounds, mapHash };
 })(window);
