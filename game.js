@@ -994,7 +994,17 @@
 
   // No hand on and no foot on the mat: the belay catches you, or you fall
   function loseGrip() {
-    if (level.rope && state.rope.tied) return !ropeLocked() && !sandbox() && catchFall();
+    if (level.rope && state.rope.tied) {
+      if (sandbox()) return false;
+      if (!ropeLocked()) return catchFall();
+      // Legs alone only keep you on while the rope is tight: with slack you drop onto it
+      if (!ropeTaut() && LIMB_KEYS.some((k) => state.limbs[k].holdId !== null)) {
+        letGoAll();
+        state.pelvisVelY = 0;
+        triggerHaptic(30);
+      }
+      return false;
+    }
     if (state.hooked === null) {
       if (sandbox()) return false;
       triggerFall('Lost Both Hands!');

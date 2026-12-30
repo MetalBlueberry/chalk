@@ -78,7 +78,7 @@ Turned on with the rope button in the top bar (or in the editor); it replaces th
 | RP8 | Tied, with a quickdraw or anchor nearby, a free hand takes the rope at the waist. Holding it there clips it; lifting the finger lets go. | `clipTime` |
 | RP9 | With no hand on and no foot on the floor, the highest clip catches you. You drop at least a little, plus twice your height above the clip. With nothing clipped, or too much rope out, you hit the floor (D1). | `catchSlack` |
 | RP10 | A badly tied knot gives way as soon as it takes your weight; the fall follows D1. | |
-| RP11 | Sitting on the rope you rest fully: no effort, no slips. With nothing held you cannot pull yourself up: your weight stays at the end of the rope and you can only swing. Two holds, one of them a hand, take you back on the wall. | |
+| RP11 | Sitting on the rope you rest fully: no effort, no slips. With nothing held you cannot pull yourself up: your weight stays at the end of the rope and you can only swing. Two holds, one of them a hand, take you back on the wall. With no hand on, your feet stay on their holds only while the rope is tight; with any slack you drop onto it. | |
 | RP12 | **TAKE!** locks the rope if a clip is above your waist, and drops you if not. **SLACK!**, or climbing past the clip, releases it. | |
 | RP13 | Hanging, the button is **LOWER ME!**; on the way down it is **STOP!**. | `lowerSpeed` |
 | RP14 | Clipping the rope into an anchor finishes the route. Being lowered to the floor after that shows your score. You stay tied in and the quickdraws stay up until you remove them yourself (RP4, RP15). | |
