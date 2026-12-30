@@ -189,6 +189,12 @@
       step('Reach up with the right hand', 0.8, 0.8, [1.486, 1.437], [0.824, 2.234], [1.78, 2.468], [0, 1.12, 0.70], [1.45, 0.84]),
       step('Put the other foot back on', 0.7, 1.6, [1.486, 1.437], [0.824, 2.234], [1.78, 2.468], [1.20, 0.75], [1.45, 0.84]),
     ])] },
+    { id: 'S6', title: 'Reach further with your body', panes: [pane('', 0.40, [
+      step('The top hold is out of reach', 0, 1.4, [1.30, 1.05], [0.80, 2.02], [1.52, 2.00], [1.15, 0.60], [1.45, 0.60]),
+      step('Drag the right hand up and let go in the air', 0.8, 1.2, [1.30, 1.05], [0.80, 2.02], [0, 1.545, 2.07], [1.15, 0.60], [1.45, 0.60]),
+      step('The arm stays up. Now drag your body up', 1.8, 0.8, [1.30, 1.36], [0.80, 2.02], [0, 1.545, 2.38], [1.15, 0.60], [1.45, 0.60]),
+      step('Let go of the body: the hand grabs', 0.3, 2.0, [1.30, 1.36], [0.80, 2.02], [1.56, 2.38], [1.15, 0.60], [1.45, 0.60]),
+    ])] },
     { id: 'S1', title: 'Stand up on a straight arm', panes: [pane('', 0.40, [
       step('High step with the right foot, left foot below', 0, 1.2, [1.57, 1.40], [1.10, 2.25], [1.75, 2.40], [1.28, 0.62], [1.48, 0.90]),
       step('Move the body until the right arm is straight', 0.8, 0.8, [1.555, 1.355], [1.10, 2.25], [1.75, 2.40], [1.28, 0.62], [1.48, 0.90]),

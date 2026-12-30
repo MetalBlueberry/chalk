@@ -96,6 +96,7 @@
       slipFlash: 0,    // brief visual flash timer
       vx: 0,
       vy: 0,
+      poise: null,     // {x, y} from the shoulder/hip: a limb let go in the air keeps this shape
     };
   }
 
@@ -302,6 +303,7 @@
     limb.holdId = hold.id;
     limb.onFloor = false;
     limb.pullStrain = 0;
+    limb.poise = null;
   }
 
   // The physics needs to know what each limb is on
@@ -631,7 +633,7 @@
       return;
     }
 
-    // Animate free / dangling limbs naturally
+    // Free limbs: dragged, held where they were let go (carried with the body), or dangling
     const body = getBodyAnchors(state.pelvisX, state.pelvisY, state.tilt);
     for (const k of LIMB_KEYS) {
       const limb = state.limbs[k];
@@ -642,16 +644,20 @@
       } else {
         const meta = LIMB_META[k];
         const anchor = body.anchors[k];
-        const hangX = anchor.x + meta.side * (meta.isArm ? 0.15 : 0.06);
-        const hangY = Math.max(
-          0.02,
-          anchor.y - (meta.isArm ? 0.50 : 0.68)
-        );
-        limb.x = lerp(limb.x, hangX, Math.min(1, dt * 6));
-        limb.y = lerp(limb.y, hangY, Math.min(1, dt * 6));
+        const pose = limb.poise;
+        const toX = pose
+          ? clamp(anchor.x + pose.x, bounds.left + 0.08, bounds.right - 0.08)
+          : anchor.x + meta.side * (meta.isArm ? 0.15 : 0.06);
+        const toY = pose
+          ? Math.max(0, anchor.y + pose.y)
+          : Math.max(0.02, anchor.y - (meta.isArm ? 0.50 : 0.68));
+        const rate = Math.min(1, dt * (pose ? 24 : 6));
+        limb.x = lerp(limb.x, toX, rate);
+        limb.y = lerp(limb.y, toY, rate);
         if (!meta.isArm && limb.y <= 0.05 && state.pelvisY < 0.88) {
           limb.y = 0;
           limb.onFloor = true;
+          limb.poise = null;
         }
       }
     }
@@ -997,6 +1003,7 @@
     limb.holdId = null;
     limb.onFloor = false;
     limb.pullStrain = 0;
+    limb.poise = null;
     inp.aimMoved = true;
   }
 
@@ -1007,26 +1014,34 @@
     return others.length >= room ? state.limbs[others[0]] : null;
   }
 
-  // Letting go of the body control plants any dangling foot that is right by a hold (or the mat)
-  function grabNearbyFootholds() {
-    for (const k of ['LF', 'RF']) {
-      const limb = state.limbs[k];
-      if (limb.holdId !== null || limb.onFloor) continue;
-      const anchor = state.body.anchors[k];
-      const hold = findNearestHold(limb.x, limb.y, CONFIG.holdSnapRadius, k);
+  // The hold a free limb would take if the body control were let go now. Any foot plants;
+  // a hand only if you left it in the air on purpose.
+  function grabTarget(key) {
+    const limb = state.limbs[key];
+    const meta = LIMB_META[key];
+    if (limb.holdId !== null || limb.onFloor || (meta.isArm && !limb.poise)) return null;
+    const anchor = state.body.anchors[key];
+    const hold = findNearestHold(limb.x, limb.y, CONFIG.holdSnapRadius, key);
+    if (!hold || occupantOf(hold.id, key)) return null;
+    if (!meta.isArm && hold.y > anchor.y + CONFIG.footMaxAboveHip) return null;
+    return dist(anchor.x, anchor.y, hold.x, hold.y) <= meta.fullReach ? hold : null;
+  }
 
-      if (
-        hold &&
-        !occupantOf(hold.id, k) &&
-        hold.y <= anchor.y + CONFIG.footMaxAboveHip &&
-        dist(anchor.x, anchor.y, hold.x, hold.y) <= LIMB_META[k].fullReach
-      ) {
+  // Letting go of the body control grabs what the free limbs are on (or plants a foot on the mat)
+  function grabOnBodyRelease() {
+    for (const k of LIMB_KEYS) {
+      const limb = state.limbs[k];
+      const isArm = LIMB_META[k].isArm;
+      const hold = grabTarget(k);
+      if (hold) {
         take(k, hold);
         spawnChalk(limb.x, limb.y, 11);
         triggerHaptic(16);
-      } else if (limb.y <= CONFIG.floorSnapHeight) {
+        if (isArm && hold.type === 'finish' && state.mode === 'playing') triggerWin(hold);
+      } else if (!isArm && limb.holdId === null && !limb.onFloor && limb.y <= CONFIG.floorSnapHeight) {
         limb.onFloor = true;
         limb.y = 0;
+        limb.poise = null;
       }
     }
   }
@@ -1098,7 +1113,7 @@
     if (inp.pointerId !== e.pointerId) return;
 
     if (inp.mode === 'body') {
-      grabNearbyFootholds();
+      grabOnBodyRelease();
     }
 
     if (inp.mode === 'aiming' && inp.limbKey && inp.aimMoved) {
@@ -1123,11 +1138,14 @@
         limb.holdId = null;
         limb.onFloor = true;
         limb.y = 0;
+        limb.poise = null;
         spawnChalk(limb.x, 0.02, 6, 'rgba(200,225,255,0.65)');
       } else {
-        // Released not over a hold: stays dangling free
+        // Released in the air: the limb keeps its shape. A hand leaving the chalk bag just hangs.
         limb.holdId = null;
         limb.onFloor = false;
+        const anchor = state.body.anchors[inp.limbKey];
+        limb.poise = inp.hoveredBag ? null : { x: inp.aimTargetX - anchor.x, y: inp.aimTargetY - anchor.y };
       }
     }
 
@@ -1278,7 +1296,12 @@
 
 
   function drawHolds() {
-    const hovered = state.input.mode === 'aiming' ? state.input.hoveredHold : null;
+    // Holds that will be grabbed on release: the one being aimed at, or those under free limbs
+    const ready = new Set(
+      state.input.mode === 'aiming' ? [state.input.hoveredHold?.id]
+        : state.input.mode === 'body' ? LIMB_KEYS.map((k) => grabTarget(k)?.id)
+          : []
+    );
 
     for (const h of HOLDS) {
       const sx = worldToScreenX(h.x);
@@ -1287,7 +1310,7 @@
       if (sy < -rPx * 3 || sy > view.wallHeightPx + rPx * 3) continue;
 
       const pal = paletteFor(h.color);
-      const isHovered = hovered && hovered.id === h.id;
+      const isHovered = ready.has(h.id);
       const isHeld = LIMB_KEYS.some((k) => state.limbs[k].holdId === h.id);
 
       // TOP tape V marker behind hold
@@ -1768,6 +1791,7 @@
       else if (limb.sweat > 0.45) status = 'SWEATY';
       else if (limb.onFloor) status = 'FLOOR';
       else if (limb.holdId) status = 'HELD';
+      else if (limb.poise) status = 'POISED';
 
       ctx.font = '700 10px system-ui, sans-serif';
       ctx.fillStyle =

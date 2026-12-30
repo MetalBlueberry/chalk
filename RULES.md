@@ -24,7 +24,7 @@ Effort is the score: it only goes up and never ends the climb. A fall happens on
 
 ## Technique taught in the tips
 
-The **?** guide animates these (`SEQUENCES` in `guide.js`): step one foot up and push on it, keep the holding arm long (S1, S2); move your hips towards a foot before letting go (S3); don't pull up with your arms (S4).
+The **?** guide animates these (`SEQUENCES` in `guide.js`): step one foot up and push on it, keep the holding arm long (S1, S2); move your hips towards a foot before letting go (S3); don't pull up with your arms (S4); leave a limb in the air and move the body to reach further (S6, C6).
 
 ## Body limits
 
@@ -38,10 +38,11 @@ The **?** guide animates these (`SEQUENCES` in `guide.js`): step one foot up and
 | # | Rule |
 |---|---|
 | C1 | Drag a limb to the center and it follows the finger immediately, with no dead zone. The first movement releases it. Limbs only, not body control. |
-| C2 | Releasing the body control plants a dangling foot that is very close to a reachable hold or the mat. |
+| C2 | Releasing the body control grabs: a free foot very close to a reachable hold or the mat plants, and a hand left in the air (C6) takes the hold it is on. A hand that is only dangling (slipped, snapped, out of the chalk bag) never grabs. Holds about to be grabbed light up while you drag. |
 | C3 | On the mat, dragging the body far sideways walks along the wall, faster the further you drag. |
 | C4 | Pulling the body up peels the first foot off easily. The last foot holds and stops you at the top of your reach; it only comes off with a much harder, deliberate pull (a pull-up). |
 | C5 | A hold takes one limb (a big one two, see G5). Grabbing one that is full, with a hand or a foot, releases whatever was there. |
+| C6 | A limb let go in the air keeps its position from the shoulder or hip instead of dangling, and moves with the body, so a body drag can carry it further than it could reach. It costs no effort. |
 
 ## Sweat and chalk
 
