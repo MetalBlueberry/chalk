@@ -151,6 +151,7 @@
           </div>
           <textarea id="mapsText" spellcheck="false" placeholder="Paste a map as text" aria-label="Map as text"></textarea>
           <div class="maps-add"><button type="button" id="mapTextBtn">+ From text</button></div>
+          <label class="maps-file">+ From file<input type="file" id="mapFile" accept=".txt,.json,text/plain,application/json" hidden /></label>
           <div class="maps-add"><button type="button" id="mapClimbsBtn">⬇ Download my built-in climbs</button></div>
           <button type="button" class="primary-btn" id="mapsCloseBtn">Back to the wall</button>
         </div>
@@ -162,6 +163,20 @@
           <h2>“How did you do this?”</h2>
           <div id="howList"></div>
           <button type="button" class="primary-btn" id="howCloseBtn">Back to the wall</button>
+        </div>
+      </div>
+
+      <!-- A link to share -->
+      <div class="overlay maps hidden" id="shareOverlay" role="dialog" aria-modal="true" aria-label="Share">
+        <div class="maps-panel">
+          <h2 id="shareTitle">Share</h2>
+          <p class="share-warning hidden" id="shareWarning"></p>
+          <textarea id="shareText" readonly spellcheck="false" aria-label="Link"></textarea>
+          <p id="shareNote"></p>
+          <button type="button" class="primary-btn" id="shareCopyBtn">Copy link</button>
+          <button type="button" id="shareFileBtn">Share file</button>
+          <button type="button" id="shareSendBtn">Send link to an app…</button>
+          <button type="button" id="shareCloseBtn">Close</button>
         </div>
       </div>
 

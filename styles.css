@@ -440,3 +440,7 @@ body {
 .save-prompt.hidden, .save-prompt button.hidden, .show-bar.hidden { display: none; }
 body.watching .map-nav, body.watching .hud-right .icon-btn, body.watching .shout, body.watching .hint-banner { display: none; }
 .maps-panel h4 { margin: 4px 0; font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; opacity: 0.7; }
+#shareText { min-height: 96px; word-break: break-all; font-weight: 400; font-size: 11px; opacity: 0.8; }
+.share-warning { padding: 8px 10px; border-radius: 10px; border: 1px solid #facc15; color: #facc15; }
+.share-warning.hidden, #shareSendBtn.hidden { display: none; }
+.maps-file { justify-self: start; padding: 8px 10px; border-radius: 10px; border: 1px solid rgba(255, 255, 255, 0.25); background: rgba(255, 255, 255, 0.08); font-weight: 700; }

@@ -142,8 +142,8 @@
   // ---------------------------------------------------------------------------
   const through = (bytes, transform) => new Response(new Blob([bytes]).stream().pipeThrough(transform)).arrayBuffer();
 
-  async function shareLink(name, level, climbs) {
-    const text = JSON.stringify(packed(name, level, climbs));
+  async function shareLink(payload) {
+    const text = JSON.stringify(payload);
     const bytes = new Uint8Array(await through(new TextEncoder().encode(text), new CompressionStream('deflate-raw')));
     const code = btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
     return `${global.location.origin}${global.location.pathname}#map=${code}`;
@@ -153,6 +153,8 @@
     const binary = atob(code.replace(/-/g, '+').replace(/_/g, '/'));
     const bytes = Uint8Array.from(binary, (c) => c.charCodeAt(0));
     const data = JSON.parse(new TextDecoder().decode(await through(bytes, new DecompressionStream('deflate-raw'))));
+    // Just climbs of a built-in map: everyone has the map already
+    if (BUILTIN.some((b) => b.id === data.map)) return { builtin: data.map, climbs: C.clean(data.climbs) };
     return { name: typeof data.name === 'string' ? data.name.slice(0, 40) : 'Shared map', data: { ...plain(clean(data)), climbs: C.clean(data.climbs) } };
   }
 
@@ -258,25 +260,67 @@
         .map((b) => button(`+ ${b.name}`, `Add ${b.name}`, () => add(builtinEntry(b.id)))));
     }
 
-    // The phone's share sheet if there is one, otherwise the clipboard, otherwise a box to copy from
-    async function share(entry, climbs) {
-      let link = '';
-      const warning = C.warning(mapOf(entry));
-      if (warning && !global.confirm(`${warning}\n\nShare it anyway?`)) return;
-      try {
+    let outgoing = null; // what the share screen would put in a file: { name, data }
 
+    // Hands a file to the phone's share sheet, or saves it where there is none (a plain http address).
+    // The sheet takes .txt but not .json.
+    async function sendFile(name, data) {
+      const text = JSON.stringify(data);
+      const base = name.replace(/[^\w-]+/g, '-').toLowerCase() || 'chalk-map';
+      const file = new File([text], `${base}.txt`, { type: 'text/plain' });
+      if (navigator.canShare?.({ files: [file] })) {
+        try {
+          await navigator.share({ files: [file] });
+          return false;
+        } catch (e) {
+          if (e.name === 'AbortError') return false; // the share sheet was closed
+        }
+      }
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+      a.download = `${base}.json`;
+      a.click();
+      global.setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+      return true;
+    }
+
+    // Our own screen for a link: the browser's prompt box cuts long ones short
+    async function share(entry, climbs) {
+      try {
         // Everyone has the built-in maps: naming one is enough, unless you have a climb to send along
         const brief = entry.kind === 'builtin' && (climbs || C.proof(mapOf(entry))).every(C.isShipped);
-        link = brief ? `${global.location.origin}${global.location.pathname}#map=${entry.builtin}`
-          : await shareLink(nameOf(entry), mapOf(entry), climbs);
-        if (navigator.share) return await navigator.share({ title: nameOf(entry), url: link });
-        await navigator.clipboard.writeText(link);
-        global.alert('Link copied.');
-      } catch (e) {
-        if (e.name === 'AbortError') return; // the share sheet was closed
-        if (link) global.prompt('Copy this link', link);
-        else global.alert('This browser cannot make share links. Use the map as text instead.');
+        const data = entry.kind === 'builtin'
+          ? { map: entry.builtin, climbs: (climbs || C.proof(mapOf(entry))).map(C.slim) }
+          : packed(nameOf(entry), mapOf(entry), climbs);
+        outgoing = { name: nameOf(entry), data };
+        const link = brief ? `${global.location.origin}${global.location.pathname}#map=${entry.builtin}`
+          : await shareLink(data);
+        const warning = C.warning(mapOf(entry));
+        const local = /^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(global.location.hostname);
+        $('shareTitle').textContent = `Share “${nameOf(entry)}”`;
+        $('shareWarning').textContent = warning;
+        $('shareWarning').classList.toggle('hidden', !warning);
+        $('shareText').value = link;
+        $('shareNote').textContent = `${link.length} characters.${link.length > 4096 ? ' Too long for one Telegram message.' : ''}${local ? ' It only opens on your own network.' : ''}`;
+        $('shareCopyBtn').textContent = 'Copy link';
+        $('shareFileBtn').textContent = 'Share file';
+        $('shareSendBtn').classList.toggle('hidden', !navigator.share);
+        $('shareOverlay').classList.remove('hidden');
+      } catch (_) {
+        global.alert('This browser cannot make share links. Use the map as text instead.');
       }
+    }
+
+    async function copyLink() {
+      const box = $('shareText');
+      try {
+        await navigator.clipboard.writeText(box.value);
+      } catch (_) { // no clipboard on a plain http address: copy the selection instead
+        box.select();
+        box.setSelectionRange(0, box.value.length);
+        if (!document.execCommand('copy')) return;
+      }
+      $('shareCopyBtn').textContent = 'Copied ✓';
     }
 
     // A link that brought you here: #map=<the map> or ?map=<address of its JSON>. You are asked first.
@@ -288,15 +332,19 @@
       global.history.replaceState(null, '', global.location.pathname); // so a reload does not ask again
       try {
         let entry;
-        const known = BUILTIN.find((b) => b.id === code);
-        if (known) {
-          const have = list.findIndex((e) => e.kind === 'builtin' && e.builtin === code);
+        const open = (id) => {
+          const have = list.findIndex((e) => e.kind === 'builtin' && e.builtin === id);
           if (have >= 0) return show(have);
-          if (global.confirm(`Add the map "${known.name}" to your wall?`)) add(builtinEntry(code));
-          return;
-        }
+          if (global.confirm(`Add the map "${BUILTIN.find((b) => b.id === id).name}" to your wall?`)) add(builtinEntry(id));
+        };
+        if (BUILTIN.some((b) => b.id === code)) return open(code);
         if (code) {
-          entry = { kind: 'own', ...await readLink(code) };
+          const shared = await readLink(code);
+          if (shared.builtin) {
+            C.absorb(shared.climbs);
+            return open(shared.builtin);
+          }
+          entry = { kind: 'own', ...shared };
         } else {
           const data = await fetchMap(url);
           entry = { kind: 'url', url, name: data.name || 'Shared map', data };
@@ -326,13 +374,17 @@
     $('mapClimbsBtn').addEventListener('click', () => {
       const climbs = [...new Set(BUILTIN.flatMap((b) => C.proof(mapOf(builtinEntry(b.id)))))].map(C.slim);
       if (!climbs.length) return global.alert('No saved climbs on the built-in maps yet.');
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(new Blob([JSON.stringify({ climbs })], { type: 'application/json' }));
-      a.download = 'chalk-climbs.json';
-      a.click();
-      global.setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+      sendFile('chalk-climbs', { climbs });
     });
 
+    $('shareCopyBtn').addEventListener('click', copyLink);
+    $('shareSendBtn').addEventListener('click', () => {
+      navigator.share({ url: $('shareText').value }).catch(() => {}); // closing the sheet is fine
+    });
+    $('shareFileBtn').addEventListener('click', async () => {
+      if (await sendFile(outgoing.name, outgoing.data)) $('shareFileBtn').textContent = 'Saved to Downloads ✓';
+    });
+    $('shareCloseBtn').addEventListener('click', () => $('shareOverlay').classList.add('hidden'));
     $('mapsCloseBtn').addEventListener('click', () => overlay.classList.add('hidden'));
     $('mapBlankBtn').addEventListener('click', () => {
       const title = ownName('New map');
@@ -340,11 +392,19 @@
       add({ kind: 'own', name: title, data: plain(mapOf({ kind: 'own' })) });
       edit(list.length - 1);
     });
-    $('mapTextBtn').addEventListener('click', () => {
+    // A pasted or opened map, climbs of a built-in map, or a bundle of climbs
+    function loadText(text) {
       try {
-        const data = JSON.parse($('mapsText').value);
-        const level = clean(data);
-        const map = { ...plain(level), climbs: C.clean(data.climbs) };
+        const data = JSON.parse(text);
+        if (data.climbs && !data.holds) {
+          const climbs = C.clean(data.climbs);
+          C.absorb(climbs);
+          const known = BUILTIN.find((b) => b.id === data.map);
+          if (known && !list.some((e) => e.kind === 'builtin' && e.builtin === known.id)) return add(builtinEntry(known.id));
+          global.alert(`${climbs.length} climbs loaded.`);
+          return render();
+        }
+        const map = { ...plain(clean(data)), climbs: C.clean(data.climbs) };
         const warning = caution(map);
         if (warning && !global.confirm(`Load this map?${warning}`)) return;
         const title = ownName(typeof data.name === 'string' ? data.name : 'Pasted map');
@@ -352,6 +412,12 @@
       } catch (e) {
         global.alert(`Could not load that map: ${e.message}`);
       }
+    }
+    $('mapTextBtn').addEventListener('click', () => loadText($('mapsText').value));
+    $('mapFile').addEventListener('change', async () => {
+      const file = $('mapFile').files[0];
+      $('mapFile').value = ''; // so the same file can be picked again
+      if (file) loadText(await file.text());
     });
     $('mapUrlBtn').addEventListener('click', async () => {
       const url = $('mapUrl').value.trim();
