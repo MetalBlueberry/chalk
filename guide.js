@@ -369,7 +369,7 @@
     { id: 'S10', title: 'Rope: clip, fall, take',
       note: 'With a quickdraw on the wall, bring a free hand to your waist to take the rope, and hold it on the quickdraw to clip. ' +
         'Lift your finger to let go of a rope you did not want. If you come off, the highest clip catches you: ' +
-        'the further you are above it, the longer the fall. TAKE! locks the rope so you can sit and rest, but only if a clip ' +
+        'the further you are above it, the longer the fall. Hanging free you can only swing, not pull yourself up. TAKE! locks the rope so you can sit and rest, but only if a clip ' +
         'is above your waist, or you drop. Grab holds again to climb on. A bad knot gives way.',
       panes: [pane('', 0, [
         mark(step('A quickdraw waits for the rope', 0, 1.2, [1.30, 0.80], [0, 0.96, 0.75], [0, 1.64, 0.75], [1.15, 0], [1.45, 0]), { rope: 'tied', placed: true }),

@@ -1237,16 +1237,21 @@
     const c = clipPoint(rope.clip);
     const rise = CONFIG.harnessRise;
     if (rope.lowering) rope.length += CONFIG.lowerSpeed * dt;
-    const low = c.y - rope.length - rise;
-    if (rope.lowering || (!supported() && state.input.mode !== 'body')) {
-      // Nothing holds you: drop to the end of the rope and swing in under the quickdraw
+    let low = c.y - rope.length - rise;
+    if (rope.lowering || !supported()) {
+      // Nothing to push or pull on: your weight stays at the end of the rope, and you can only swing
+      const side = rope.length * Math.sin(CONFIG.swingAngle);
+      const dragged = state.input.mode === 'body' && !rope.lowering;
+      const aim = dragged ? clamp(tx, c.x - side, c.x + side) : c.x;
+      tx = lerp(state.pelvisX, aim, Math.min(1, dt * (dragged ? 5 : 3)));
+      const out = clamp(tx - c.x, -rope.length, rope.length);
+      low = c.y - Math.sqrt(rope.length * rope.length - out * out) - rise;
       state.pelvisVelY -= 9.2 * dt;
       ty = state.pelvisY + state.pelvisVelY * dt;
       if (ty <= low || rope.lowering) {
         ty = low;
         state.pelvisVelY = state.pelvisVelY < -1 && !rope.lowering ? -state.pelvisVelY * 0.18 : 0;
       }
-      tx = lerp(state.pelvisX, c.x, Math.min(1, dt * 3));
     }
     const dx = tx - c.x;
     const dy = ty + rise - c.y;
@@ -2751,6 +2756,12 @@
         const on = state.placed.find((i) => dist(state.limbs[inp.limbKey].x, state.limbs[inp.limbKey].y,
           drawMiddle(i).x, drawMiddle(i).y) <= CONFIG.boltSnapRadius);
         if (on !== undefined) ring(drawMiddle(on), 0.14, '#fb923c', true, inp.cleanT);
+      }
+      // Clipping: a ring fills around the quickdraw or anchor while the rope goes in
+      if (state.rope.carry === inp.limbKey && inp.clipT > 0) {
+        const limb = state.limbs[inp.limbKey];
+        const on = clippable().map(clipPoint).find((c) => dist(limb.x, limb.y, c.x, c.y) <= CONFIG.clipReach);
+        if (on) ring(on, 0.14, '#22c55e', true, Math.min(1, inp.clipT));
       }
       // Free bolts light up for a hand with a quickdraw
       if (state.draws[inp.limbKey]) {
