@@ -46,6 +46,21 @@
         <button type="button" id="mapPrevBtn" aria-label="Previous map">‹</button>
         <button type="button" id="mapNameBtn">Maps</button>
         <button type="button" id="mapNextBtn" aria-label="Next map">›</button>
+        <button type="button" id="howBtn" title="Ask your partner">Show me how</button>
+      </div>
+
+      <!-- Keep the climb you just topped -->
+      <div class="save-prompt hidden" id="savePrompt" role="status">
+        <span id="saveText"></span>
+        <button type="button" id="saveYesBtn">Save</button>
+        <button type="button" id="saveNoBtn" aria-label="Do not save">✕</button>
+      </div>
+
+      <!-- Watching a recorded climb -->
+      <div class="show-bar hidden" id="showBar">
+        <button type="button" id="showPauseBtn" aria-label="Pause">❚❚</button>
+        <button type="button" id="showSpeedBtn" aria-label="Speed">1×</button>
+        <button type="button" id="showStopBtn">Back to my climb</button>
       </div>
 
       <!-- What makes noise -->
@@ -140,6 +155,15 @@
         </div>
       </div>
 
+      <!-- The saved climbs of the map you are on (pauses the climb) -->
+      <div class="overlay maps hidden" id="howOverlay" role="dialog" aria-modal="true" aria-label="Show me how">
+        <div class="maps-panel">
+          <h2>“How did you do this?”</h2>
+          <div id="howList"></div>
+          <button type="button" class="primary-btn" id="howCloseBtn">Back to the wall</button>
+        </div>
+      </div>
+
       <!-- Position guide (pauses the climb) -->
       <div class="overlay guide hidden" id="guideOverlay" role="dialog" aria-modal="true" aria-label="Position guide">
         <div class="guide-panel">
@@ -167,6 +191,7 @@
   <script src="physics.js"></script>
   <script src="holds.js"></script>
   <script src="level.js"></script>
+  <script src="climbs.js"></script>
   <script src="maps.js"></script>
   <script src="guide.js"></script>
   <script src="knot.js"></script>

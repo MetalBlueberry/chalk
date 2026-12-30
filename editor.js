@@ -466,7 +466,14 @@
 
   // Layout as text, for keeping or sharing
   $('textBtn').addEventListener('click', () => {
-    $('layoutText').value = L.stringify(game.level);
+    const warning = global.ChalkClimbs.warning(game.level);
+    if (warning) global.alert(warning);
+    const { climbs } = M.packed(game.level);
+    const layout = L.stringify(game.level);
+    $('layoutText').value = climbs.length
+      ? layout.replace(/\n\}\s*$/, () => `,\n  "climbs": ${JSON.stringify(climbs)}\n}`)
+      : layout;
+
     $('layoutBox').classList.remove('hidden');
   });
   $('layoutCloseBtn').addEventListener('click', () => $('layoutBox').classList.add('hidden'));
@@ -477,7 +484,9 @@
   });
   $('layoutLoadBtn').addEventListener('click', () => {
     try {
-      commit(L.parse($('layoutText').value));
+      const text = $('layoutText').value;
+      commit(L.parse(text));
+      global.ChalkClimbs.absorb(JSON.parse(text).climbs);
       select(-1);
       $('layoutBox').classList.add('hidden');
     } catch (e) {

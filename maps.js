@@ -15,6 +15,7 @@
   ];
   const GAP = 2.4;     // bare wall between two maps (m)
   const EMPTY = 4;     // width of a map with nothing on it yet (m)
+  const C = global.ChalkClimbs;
   const LISTS = ['holds', 'labels', 'belays', 'bolts', 'anchors'];
 
   const read = (key) => {
@@ -67,7 +68,7 @@
       const width = xs.length ? Math.max(...xs) - min : EMPTY;
       const shift = (x) => Math.round((x + cursor - min) * 100) / 100;
       for (const k of LISTS) wall[k].push(...map[k].map((i) => ({ ...i, x: shift(i.x) })));
-      const span = { left: cursor, right: cursor + width, start: shift(map.spawn.x) };
+      const span = { left: cursor, right: cursor + width, start: shift(map.spawn.x), shift: Math.round((cursor - min) * 100) / 100 };
       cursor += width + GAP;
       return span;
     });
@@ -81,6 +82,9 @@
     const away = (s) => Math.max(0, s.left - x, x - s.right);
     return spans.reduce((best, s, i) => (away(s) < away(spans[best]) ? i : best), 0);
   }
+
+  // A map as text or in a link: its layout and the climbs that prove it
+  const packed = (name, level) => ({ ...plain(level), ...(name ? { name } : {}), climbs: C.proof(level) });
 
   // ---------------------------------------------------------------------------
   // The editor works on one map
@@ -107,7 +111,7 @@
     if (!res.ok) throw new Error(`The address answered ${res.status}.`);
     const data = JSON.parse(await res.text());
     const level = clean(data);
-    return { ...plain(level), name: typeof data.name === 'string' ? data.name.slice(0, 40) : '' };
+    return { ...plain(level), name: typeof data.name === 'string' ? data.name.slice(0, 40) : '', climbs: C.clean(data.climbs) };
   }
 
   async function updateBuiltins() {
@@ -117,6 +121,7 @@
         const data = await fetchMap(`maps/${id}.json`);
         if (JSON.stringify(data) === JSON.stringify(cache[id])) return;
         cache[id] = data;
+        C.absorb(data.climbs);
         changed = true;
       } catch (_) { /* offline or opened as a file: keep what we had */ }
     }));
@@ -130,7 +135,7 @@
   const through = (bytes, transform) => new Response(new Blob([bytes]).stream().pipeThrough(transform)).arrayBuffer();
 
   async function shareLink(name, level) {
-    const text = JSON.stringify({ ...plain(level), name });
+    const text = JSON.stringify(packed(name, level));
     const bytes = new Uint8Array(await through(new TextEncoder().encode(text), new CompressionStream('deflate-raw')));
     const code = btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
     return `${global.location.origin}${global.location.pathname}#map=${code}`;
@@ -140,7 +145,7 @@
     const binary = atob(code.replace(/-/g, '+').replace(/_/g, '/'));
     const bytes = Uint8Array.from(binary, (c) => c.charCodeAt(0));
     const data = JSON.parse(new TextDecoder().decode(await through(bytes, new DecompressionStream('deflate-raw'))));
-    return { name: typeof data.name === 'string' ? data.name.slice(0, 40) : 'Shared map', data: plain(clean(data)) };
+    return { name: typeof data.name === 'string' ? data.name.slice(0, 40) : 'Shared map', data: { ...plain(clean(data)), climbs: C.clean(data.climbs) } };
   }
 
   // ---------------------------------------------------------------------------
@@ -153,11 +158,19 @@
 
     // Show the wall again, standing at the start of map `index`
     function show(index) {
+      C.stop();
       game.setLevel(wall());
       game.travel(spans[index] ? spans[index].start : game.level.spawn.x);
     }
 
+    // What to tell someone loading a map that nobody is known to have climbed
+    const caution = (data) => {
+      const warning = C.warning(clean(data), data.climbs);
+      return warning ? `\n\nWARNING: ${warning}` : '';
+    };
+
     function add(entry) {
+      C.absorb(dataOf(entry)?.climbs);
       list.push(entry);
       persist();
       overlay.classList.add('hidden');
@@ -188,6 +201,9 @@
         name.className = 'map-name';
         const tag = document.createElement('small');
         tag.textContent = { builtin: 'built-in', url: 'from a link', own: 'yours' }[entry.kind];
+        const { total, done } = C.status(mapOf(entry));
+        if (!total) tag.textContent += ' · ⚠ no finish';
+        else tag.textContent += done === total ? ' · ✓ climbed' : ` · ⚠ ${done}/${total} climbed`;
         name.append(tag);
         const move = (to) => () => {
           list.splice(to, 0, ...list.splice(i, 1));
@@ -210,6 +226,7 @@
           row.append(button('↻', 'Download again', async () => {
             try {
               entry.data = await fetchMap(entry.url);
+              C.absorb(entry.data.climbs);
               persist();
               show(i);
             } catch (e) {
@@ -234,7 +251,10 @@
     // The phone's share sheet if there is one, otherwise the clipboard, otherwise a box to copy from
     async function share(entry) {
       let link = '';
+      const warning = C.warning(mapOf(entry));
+      if (warning && !global.confirm(`${warning}\n\nShare it anyway?`)) return;
       try {
+
         link = await shareLink(nameOf(entry), mapOf(entry));
         if (navigator.share) return await navigator.share({ title: nameOf(entry), url: link });
         await navigator.clipboard.writeText(link);
@@ -251,6 +271,7 @@
       const code = global.location.hash.startsWith('#map=') ? global.location.hash.slice(5) : '';
       const url = new URLSearchParams(global.location.search).get('map');
       if (!code && !url) return;
+      C.stop();
       global.history.replaceState(null, '', global.location.pathname); // so a reload does not ask again
       try {
         let entry;
@@ -262,8 +283,11 @@
         }
         const what = (data) => JSON.stringify(plain(clean(data)));
         const same = list.findIndex((e) => JSON.stringify(plain(mapOf(e))) === what(entry.data));
-        if (same >= 0) return show(same);
-        if (global.confirm(`Add the map "${entry.name}" to your wall?`)) add(entry);
+        if (same >= 0) {
+          C.absorb(entry.data.climbs); // you have the map already: keep the proof that came with it
+          return show(same);
+        }
+        if (global.confirm(`Add the map "${entry.name}" to your wall?${caution(entry.data)}`)) add(entry);
       } catch (e) {
         global.alert(`Could not open the shared map: ${e.message}`);
       }
@@ -286,8 +310,11 @@
       try {
         const data = JSON.parse($('mapsText').value);
         const level = clean(data);
+        const map = { ...plain(level), climbs: C.clean(data.climbs) };
+        const warning = caution(map);
+        if (warning && !global.confirm(`Load this map?${warning}`)) return;
         const title = ownName(typeof data.name === 'string' ? data.name : 'Pasted map');
-        if (title) add({ kind: 'own', name: title, data: plain(level) });
+        if (title) add({ kind: 'own', name: title, data: map });
       } catch (e) {
         global.alert(`Could not load that map: ${e.message}`);
       }
@@ -297,6 +324,8 @@
       if (!url) return;
       try {
         const data = await fetchMap(url);
+        const warning = caution(data);
+        if (warning && !global.confirm(`Load this map?${warning}`)) return;
         add({ kind: 'url', url, name: data.name || url.split('/').pop().slice(0, 40), data });
         $('mapUrl').value = '';
       } catch (e) {
@@ -312,6 +341,7 @@
     $('mapPrevBtn').addEventListener('click', step(-1));
     $('mapNextBtn').addEventListener('click', step(1));
     $('mapNameBtn').addEventListener('click', open);
+    C.start();
     global.setInterval(() => {
       $('mapNav').classList.toggle('hidden', editing !== null);
       if (editing !== null) return;
@@ -343,5 +373,9 @@
     endEdit() { const index = editing; editing = null; return index; },
     startOf: (index) => spans[index]?.start,
     startNear: (x) => spans[indexAt(x)]?.start,
+    // For climbs: the map around x, in its own coordinates, and how far along the wall it sits
+    mapAt: (x) => mapOf(list[indexAt(x)] || {}),
+    shiftAt: (x) => (editing === null ? spans[indexAt(x)]?.shift || 0 : 0),
+    packed: (level) => packed('', level),
   };
 })(window);

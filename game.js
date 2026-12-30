@@ -40,6 +40,7 @@
   let picked = null;  // bolt, anchor or belay picked in the editor: { list, index }
   let zoom = 1;       // editor only: how far in or out the wall is
   let baseScale = 100; // px per metre at zoom 1, which the climb always uses
+  let show = null;    // watching a recorded climb: what to put back afterwards
   let test = null;    // test mode: { x, y, real } where the climber was dropped
   const sandbox = () => test !== null && !test.real; // nothing can slip or fall
 
@@ -276,6 +277,7 @@
   }
 
   function restart() {
+    if (show) return;
     if (test) placeClimber(test.x, test.y);
     else if (state.mode === 'fallen') resetGame(state.fallX); // back on the mat right below the fall
     else if (state.mode === 'down') resetGame(state.pelvisX); // stay where the belay put you
@@ -1663,9 +1665,9 @@
     const chest = [x, 1.28];
     line([hip, [x - 0.1 + step, 0.02]], '#334155', 0.09 * u);
     line([hip, [x + 0.1 - step, 0.02]], '#334155', 0.09 * u);
-    line([hip, chest], '#a855f7', 0.19 * u);
+    line([hip, chest], show ? '#0ea5e9' : '#a855f7', 0.19 * u);
     circle(...at(x, 1.47), 0.1 * u, '#f1c29b');
-    circle(...at(x, 1.53), 0.08 * u, '#facc15');
+    circle(...at(x, 1.53), 0.08 * u, show ? '#1e293b' : '#facc15');
 
     const brake = [x + toward * 0.14, 0.86];
     const offered = ropeEnd();
@@ -1864,7 +1866,7 @@
   }
 
   function onPointerDown(e) {
-    if (editing) return; // the editor has its own gestures
+    if (editing || show) return; // the editor has its own gestures, and a playback none
     if (state.mode !== 'playing') return;
     if (state.input.pointerId !== null) return; // single active touch drag for v1
     if (state.knot) return knotDown(e, getCanvasPoint(e));
@@ -2275,7 +2277,7 @@
   // Position guide: the climb is paused while it is open
   const guideOverlayEl = document.getElementById('guideOverlay');
   const guideIsOpen = () => !guideOverlayEl.classList.contains('hidden') ||
-    !document.getElementById('mapsOverlay').classList.contains('hidden'); // the maps list pauses too
+    ['mapsOverlay', 'howOverlay'].some((id) => !document.getElementById(id).classList.contains('hidden')); // these lists pause too
   document.getElementById('guideBtn').addEventListener('click', () => {
     window.ChalkGuide.renderGuide(document.getElementById('guideGrid'));
     guideOverlayEl.classList.remove('hidden');
@@ -2632,7 +2634,7 @@
     ctx.stroke();
 
     // Subtle shoulder / shirt color band
-    ctx.fillStyle = '#0ea5e9';
+    ctx.fillStyle = show ? '#a855f7' : '#0ea5e9';
     ctx.beginPath();
     ctx.moveTo(-hipW * 0.96, -torsoH * 0.14);
     ctx.lineTo(hipW * 0.96, -torsoH * 0.14);
@@ -2689,7 +2691,7 @@
     ctx.stroke();
 
     // Back of hair
-    ctx.fillStyle = '#1e293b';
+    ctx.fillStyle = show ? '#facc15' : '#1e293b';
     ctx.beginPath();
     ctx.arc(headSX, headSY - headR * 0.1, headR * 0.94, Math.PI * 0.95, Math.PI * 2.05);
     ctx.fill();
@@ -2797,7 +2799,7 @@
   function drawSweatAndChalk() {
     ctx.save();
     // The rope waiting to be taken, marked over the climber so nothing hides it
-    if (level.rope && !state.rope.tied && !state.rope.carry && !state.knot && state.mode === 'playing') {
+    if (level.rope && !state.rope.tied && !state.rope.carry && !state.knot && !show && state.mode === 'playing') {
       const end = ropeEnd();
       const x = worldToScreenX(end.x);
       const y = worldToScreenY(end.y);
@@ -3220,7 +3222,11 @@
     const dt = Math.min(0.05, Math.max(0.001, (ts - lastTime) / 1000));
     lastTime = ts;
 
-    if (!editing && !guideIsOpen()) updatePhysicsAndEnergy(dt);
+    if (show) window.ChalkClimbs.play(guideIsOpen() ? 0 : dt);
+    else if (!editing && !guideIsOpen()) {
+      updatePhysicsAndEnergy(dt);
+      window.ChalkClimbs.record(dt);
+    }
     render();
     updateHUD();
     updateHeartbeat();
@@ -3271,12 +3277,99 @@
     get x() { return state.pelvisX; },
     // Quick travel: stand on the mat at x
     travel(x) {
+      window.ChalkClimbs.stop();
       test = null;
       endOverlayEl.classList.add('hidden');
       showBanner('');
       resetGame(x);
     },
     selectFixture(fixture) { picked = fixture; },
+    // What a recording keeps of this instant; null when it would prove nothing
+    sample() {
+      if (editing || test || state.mode === 'fallen') return null;
+      const held = (keys) => keys.map((k) => HOLDS.find((h) => h.id === state.limbs[k].holdId)).filter(Boolean);
+      const spot = (p) => [p.x, p.y];
+      const clip = (i) => (i >= ANCHOR ? [...spot(level.anchors[i - ANCHOR]), 1] : [...spot(level.bolts[i]), 0]);
+      return {
+        state,
+        top: state.top,
+        time: state.elapsedTime,
+        rope: level.rope,
+        onFloor: state.isOnFloor,
+        holds: held(LIMB_KEYS),
+        hands: held(['LH', 'RH']),
+        frame: [
+          state.pelvisX, state.pelvisY, state.tilt,
+          ...LIMB_KEYS.flatMap((k) => spot(state.limbs[k])),
+          state.belayer.x,
+          ...LIMB_KEYS.map((k) => Math.max(state.limbs[k].tension, state.limbs[k].fatigue * 0.92)),
+        ].map((v) => Math.round(v * 100)),
+        gear: {
+          hooked: level.belays[state.hooked] ? spot(level.belays[state.hooked]) : null,
+          cord: state.cord && level.belays[state.cord.index]
+            ? [state.cord.key, ...spot(level.belays[state.cord.index])] : null,
+          tied: state.rope.tied,
+          carry: state.rope.carry,
+          placed: state.placed.map((i) => spot(level.bolts[i])),
+          clipped: state.clipped.map(clip),
+          draws: [state.draws.LH, state.draws.RH],
+        },
+      };
+    },
+    // Playback: a climber of its own takes the wall, and yours is put back afterwards
+    watch(rope, x) {
+      if (!show) {
+        show = { state, level, banner: topBannerEl.textContent, over: !endOverlayEl.classList.contains('hidden') };
+      }
+      level = { ...show.level, rope };
+      resetGame(x);
+      state.hasInteracted = true;
+      hintBannerEl.classList.add('hidden');
+    },
+    unwatch() {
+      if (!show) return;
+      const back = show;
+      show = null;
+      state = back.state;
+      level = back.level;
+      showBanner(back.banner);
+      endOverlayEl.classList.toggle('hidden', !back.over);
+      endOverlayEl.classList.toggle('died', back.over && state.mode === 'fallen' && state.deadly);
+      if (!state.hasInteracted) hintBannerEl.classList.remove('hidden');
+    },
+    // One frame of a recorded climb, in wall metres
+    pose(frame, gear, dt) {
+      const [px, py, tilt] = frame;
+      Object.assign(state, { pelvisX: px, pelvisY: py, desiredPelvisX: px, desiredPelvisY: py, tilt, isOnFloor: py < 0.75 });
+      LIMB_KEYS.forEach((k, i) => {
+        const limb = state.limbs[k];
+        limb.x = frame[3 + i * 2];
+        limb.y = frame[4 + i * 2];
+        limb.tension = frame[12 + i];
+        limb.onFloor = !LIMB_META[k].isArm && limb.y <= 0.02;
+      });
+      state.belayer.walk += Math.abs(frame[11] - state.belayer.x) * 9;
+      state.belayer.x = frame[11];
+      if (gear) {
+        // The gear was saved by where it is, so find it again on this wall
+        const find = (items, p) => items.findIndex((b) => Math.hypot(b.x - p[0], b.y - p[1]) < 0.05);
+        const belay = gear.hooked ? find(level.belays, gear.hooked) : -1;
+        const cord = gear.cord && LIMB_KEYS.includes(gear.cord[0]) ? find(level.belays, gear.cord.slice(1)) : -1;
+        state.hooked = belay < 0 ? null : belay;
+        state.cord = cord < 0 ? null : { key: gear.cord[0], index: cord };
+        state.rope.tied = Boolean(gear.tied);
+        state.rope.carry = LIMB_KEYS.includes(gear.carry) ? gear.carry : null;
+        state.placed = gear.placed.map((p) => find(level.bolts, p)).filter((i) => i >= 0);
+        state.clipped = gear.clipped
+          .map((p) => ({ i: find(p[2] ? level.anchors : level.bolts, p), add: p[2] ? ANCHOR : 0 }))
+          .filter((c) => c.i >= 0)
+          .map((c) => c.i + c.add);
+        state.draws = { LH: Boolean(gear.draws?.[0]), RH: Boolean(gear.draws?.[1]) };
+      }
+      state.time += dt;
+      updateIK(dt);
+      updateCamera(dt);
+    },
     // Carry on where you are after switching between rope and auto belay
     keepPlace() {
       endOverlayEl.classList.add('hidden');

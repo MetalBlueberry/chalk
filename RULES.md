@@ -139,6 +139,8 @@ Note moves that feel wrong here, with what you did and what you expected.
 | M2 | Built-in maps (`maps/*.json`, by grade: 5, 6, 7, 8 and boulders) are read-only and update with the game. Editing one turns it into your copy. |
 | M3 | Your maps are saved in the browser. Add one blank, as a copy, from text, from a link to its JSON, or from a share link. |
 | M4 | Every map carries both its auto belays and its bolts and anchors; rope or belay is your setting for what you see. |
+| M5 | A climb that reaches a finish from the mat can be saved. It counts for a map while the holds it used are unchanged. Sharing or loading a map with unclimbed routes warns but does not forbid. |
+| M6 | "Show me how" plays a saved climb of the map you stand on: your partner climbs, and on rope you hold it. Test mode records nothing. |
 
 ## Editor
 
