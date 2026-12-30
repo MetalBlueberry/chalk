@@ -24,13 +24,19 @@
     'sounds/foot-brush-1.mp3',
     'sounds/foot-brush-2.mp3',
   ];
+  const CLIP_FILES = [
+    'sounds/clip-1.mp3',
+    'sounds/clip-2.mp3',
+    'sounds/clip-3.mp3',
+  ];
 
   let enabled = true;
   let ctx = null;
-  let buffers = null; // { grab: AudioBuffer[], foot: AudioBuffer[] } once loaded
+  let buffers = null; // { grab: AudioBuffer[], foot: AudioBuffer[], clip: AudioBuffer[] } once loaded
   let loading = null; // in-flight load promise, so files are fetched once
   let lastGrab = -1;
   let lastFoot = -1;
+  let lastClip = -1;
 
   function ensureContext() {
     if (ctx) return ctx;
@@ -58,7 +64,8 @@
         };
         const grab = (await Promise.all(GRAB_FILES.map(decode))).filter(Boolean);
         const foot = (await Promise.all(FOOT_FILES.map(decode))).filter(Boolean);
-        buffers = { grab, foot };
+        const clip = (await Promise.all(CLIP_FILES.map(decode))).filter(Boolean);
+        buffers = { grab, foot, clip };
         return buffers;
       } catch (_) {
         return null;
@@ -102,6 +109,32 @@
     }
   }
 
+  // Belay clip-in: one of the 3 click-only variants, never the same twice
+  // in a row, with a small random pitch change. Only a click, no tone.
+  function playClip() {
+    if (!enabled) return;
+    try {
+      const audioCtx = ensureContext();
+      if (!audioCtx) return;
+      if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+      loadBuffers().then((loaded) => {
+        if (!loaded || !enabled) return;
+        const picked = pick(loaded.clip, lastClip);
+        if (!picked.buffer) return;
+        lastClip = picked.index;
+        const src = audioCtx.createBufferSource();
+        src.buffer = picked.buffer;
+        src.playbackRate.value = 0.95 + Math.random() * 0.10;
+        const gain = audioCtx.createGain();
+        gain.gain.value = 0.9;
+        src.connect(gain).connect(audioCtx.destination);
+        src.start();
+      }).catch(() => {});
+    } catch (_) {
+      // No sound must ever break the game.
+    }
+  }
+
   function setEnabled(value) {
     enabled = !!value;
   }
@@ -115,5 +148,5 @@
     } catch (_) {}
   }, { passive: true });
 
-  window.ChalkAudio = { playGrab, setEnabled };
+  window.ChalkAudio = { playGrab, playClip, setEnabled };
 })();
