@@ -1093,8 +1093,8 @@
     },
     {
       name: 'Edges upside down, at the waist',
-      id: 'H8', effort: 'Hard',
-      note: 'Underclings where they work: you pull up, your legs push',
+      id: 'H8', effort: 'Tiring',
+      note: 'Underclings where they work: fingers curled behind them, you pull up and your legs push',
       onWall: true,
       pelvisX: 1.3, pelvisY: 1, tilt: 0,
       limbs: {
@@ -1103,7 +1103,7 @@
         LF: { x: 1.1, y: 0.4, anchored: true },
         RF: { x: 1.5, y: 0.4, anchored: true },
       },
-      expect: { LH: 'yellow', RH: 'yellow', LF: 'yellow', RF: 'yellow' },
+      expect: { LH: 'green', RH: 'green', LF: 'yellow', RF: 'yellow' },
     },
     {
       name: 'Side pull, leaning away',

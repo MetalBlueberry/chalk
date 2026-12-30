@@ -162,7 +162,7 @@
   const HOLD_GUIDE = [
     { title: 'Jug', tip: 'Easy from any direction. Has a bolt in the middle.', hold: {} },
     { title: 'Sloper', tip: 'Smooth and round. Your hand works much harder; feet stand on it as usual.', hold: { kind: 'sloper' } },
-    { title: 'Edge', tip: 'A ledge with a shadowed slot along one side. Pull or stand into the slot: hang below a slot on top, or stand right over it. Any other angle turns red fast, hands and feet.', hold: { kind: 'edge' }, variants: [0, 45, 90, 180].map((dir, shape) => ({ kind: 'edge', shape, dir })) },
+    { title: 'Edge', tip: 'A ledge with a shadowed slot along one side. Pull or stand into the slot: hang below a slot on top, or stand right over it. The further you load it from that way, the worse it gets, hands and feet.', hold: { kind: 'edge' }, variants: [0, 45, 90, 180].map((dir, shape) => ({ kind: 'edge', shape, dir })) },
     { title: 'Two-way edge', tip: 'A slot on both opposite sides: top and bottom, or left and right. Load it into whichever suits you.', hold: { kind: 'edge', both: true }, variants: [0, 90, 45].map((dir, shape) => ({ kind: 'edge', shape, dir, both: true })) },
     { title: 'Foot chip', tip: 'Tiny. Only feet can use it.', hold: { kind: 'chip' } },
     { title: 'Big', tip: 'Any of jug, sloper or edge can be big: two limbs fit, so you can match hands or share with a foot.', hold: { big: true }, variants: [{ big: true }, { big: true, kind: 'sloper' }, { big: true, kind: 'edge' }] },
@@ -308,6 +308,7 @@
         ${table(['Hand on', 'Its way', 'Across', 'Backwards', 'Holding you in'], limits(S.LIMITS.hands))}
         <p>Your body hangs a bit out from the wall, so your hands always have to <b>hold you in</b> as well. That is what makes slopers and edges tiring. The loads add up.</p>
         <p>An edge only holds you in while you pull its own way at least as hard. If not, your fingers start to slip and the hand tires fast, <b>even when the dial is green</b>: the dial shows the angle, the colour of the hand shows the work.</p>
+        <p><b>Upside-down edges</b> are best below your shoulders: your fingers curl up behind them, so they need about a third of that pull and hold you in as well as a jug. Above your head they lose that.</p>
         ${table(['Foot on', 'Its way', 'Across', 'Backwards'], limits(S.LIMITS.feet))}
         <p>A foot can carry all your weight on any hold, unless it is an edge turned the wrong way. What tires a leg is its bent knee, or hips far from the foot.</p>`),
       card('3 · Same body, different holds', `

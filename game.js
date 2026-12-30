@@ -3112,9 +3112,11 @@
     }
   }
 
-  // On an edge, a dial: the green slice is where it works, the needle is the way you pull or push on it now. Shown
+  // On an edge, a dial: the green slice is where it works, the yellow beside it where
+  // it still helps a little, the needle is the way you pull or push on it now. Shown
   // when the limb is not green and while the body is being moved, with a line down from your centre of mass
   const DIAL_SLICE = 49 * Math.PI / 180; // where offAngle in strain.js passes 0.2, a bad angle
+  const DIAL_POOR = 75 * Math.PI / 180;  // from here on nearly nothing of the pull goes the edge's own way
   function drawForces() {
     if (state.mode !== 'playing' || state.isOnFloor || !state.dials) return;
     ctx.save();
@@ -3143,7 +3145,7 @@
       const works = Math.PI / 2 - (hold.dir || 0) * Math.PI / 180; // on screen, where y points down
       const now = Math.atan2(-way[1], way[0]);
       const slices = hold.both ? [works, works + Math.PI] : [works];
-      const good = slices.some((a) => Math.cos(now - a) >= Math.cos(DIAL_SLICE));
+      const within = (slice) => slices.some((a) => Math.cos(now - a) >= Math.cos(slice));
 
       ctx.globalAlpha = dial.show;
       ctx.beginPath();
@@ -3157,6 +3159,14 @@
         ctx.closePath();
         ctx.fillStyle = 'rgba(34, 197, 94, 0.6)';
         ctx.fill();
+        ctx.fillStyle = 'rgba(250, 204, 21, 0.6)';
+        for (const side of [-1, 1]) {
+          ctx.beginPath();
+          ctx.moveTo(x, y);
+          ctx.arc(x, y, r, a + side * DIAL_SLICE, a + side * DIAL_POOR, side < 0);
+          ctx.closePath();
+          ctx.fill();
+        }
       }
       // The needle, ending in a knob on the rim
       const ex = x + Math.cos(now) * r;
@@ -3169,7 +3179,7 @@
         ctx.lineTo(ex, ey);
         ctx.stroke();
       }
-      circle(ex, ey, 7, good ? '#22c55e' : '#ef4444', '#0f172a', 2.5);
+      circle(ex, ey, 7, within(DIAL_SLICE) ? '#22c55e' : within(DIAL_POOR) ? '#facc15' : '#ef4444', '#0f172a', 2.5);
     }
     ctx.restore();
   }

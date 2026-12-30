@@ -36,6 +36,9 @@
   const PULL_OUT = { jug: 1, edge: 0.6, sloper: 0.33 };
   // Fingers only stay hooked behind an edge while it is loaded its own way, by at least this much of that pull
   const HOOK = 1;
+  // Upside down, and below your shoulders, the fingers curl up behind the edge with the elbow low: it needs only this
+  // much of the pull, and holds you in as well as a jug. That fades out up to the top of your head
+  const HOOK_LOW = 0.35;
   const HOOK_SLIP = 0.25; // how badly missing it counts
   const LEAN = 0.03;      // how little of tipping backwards you can put up with
   // Tiring, per second. The curve is what separates good positions from bad: a limb just over GREEN lasts for
@@ -109,13 +112,16 @@
   }
 
   // How strongly a limb can hold on, along and across the axis `u` of its hold (the way the hold pushes you)
-  function holdOn(k, limb, backwards) {
+  // `flipped`: a two-way edge used on its other side. `low`: 1 below the shoulders, 0 above the head
+  function holdOn(k, limb, backwards, flipped, low) {
     const isArm = P.LIMB_META[k].isArm;
     const grip = limb.grip;
     if (grip?.kind === 'edge') {
-      const a = (grip.dir || 0) * Math.PI / 180;
+      const a = ((grip.dir || 0) + (flipped ? 180 : 0)) * Math.PI / 180;
+      const under = low * Math.max(0, -Math.cos(a)); // how much of a low, upside-down edge this is
       const poor = isArm ? EDGE.hand : EDGE.foot;
-      return { u: [-Math.sin(a), Math.cos(a)], along: backwards ? poor.back : isArm ? STRENGTH.grip : STRENGTH.foot, across: poor.across, both: grip.both };
+      return { u: [-Math.sin(a), Math.cos(a)], along: backwards ? poor.back : isArm ? STRENGTH.grip : STRENGTH.foot, across: poor.across, both: grip.both,
+        hook: P.lerp(HOOK, HOOK_LOW, under), pullOut: P.lerp(PULL_OUT.edge, PULL_OUT.jug, under) };
     }
     if (!isArm) return { u: [0, 1], along: STRENGTH.foot, across: STRENGTH.footSide };
     const grippy = grip?.kind === 'sloper' ? SLOPER : STRENGTH.grip;
@@ -137,9 +143,9 @@
       per(lever, 0, 0, state.opening.has(k) ? STRENGTH.turnOut : STRENGTH.turnIn),
       per(hold.u[0], hold.u[1], 0, hold.along),
       per(-hold.u[1], hold.u[0], 0, hold.across),
-      per(0, 0, 1, isArm ? PULL_OUT[kind] || PULL_OUT.jug : state.sticking.has(k) ? 0.001 : STRENGTH.foot),
+      per(0, 0, 1, isArm ? hold.pullOut || PULL_OUT[kind] || PULL_OUT.jug : state.sticking.has(k) ? 0.001 : STRENGTH.foot),
     ];
-    if (state.slipping.has(k)) parts.push(per(-hold.u[0], -hold.u[1], HOOK, HOOK_SLIP));
+    if (state.slipping.has(k)) parts.push(per(-hold.u[0], -hold.u[1], hold.hook, HOOK_SLIP));
     return parts;
   }
 
@@ -191,14 +197,17 @@
     result.com = com;
     let on = P.LIMB_KEYS.filter((k) => limbs[k].anchored ?? (limbs[k].holdId !== null || limbs[k].onFloor));
     // Things a hold cannot do, found out on the way: an edge pulled off its wrong side, fingers not hooked behind
-    // one, a foot that would have to pull you in, an arm pulling outwards
-    const state = { backwards: new Set(), slipping: new Set(), sticking: new Set(), opening: new Set() };
+    // one, a foot that would have to pull you in, an arm pulling outwards, a two-way edge used on its other side
+    const state = { backwards: new Set(), flipped: new Set(), slipping: new Set(), sticking: new Set(), opening: new Set() };
+    const shoulders = (body.anchors.LH.y + body.anchors.RH.y) / 2;
+    const top = body.headY + P.CONFIG.headRadius;
+    const lowOf = (k) => P.clamp((top - limbs[k].y) / (top - shoulders), 0, 1);
     let holds = [];
     let parts = [];
     let found = null;
     for (let tries = 0; on.length && tries < 12; tries++) {
       const isHand = (k) => P.LIMB_META[k].isArm;
-      holds = on.map((k) => holdOn(k, limbs[k], state.backwards.has(k)));
+      holds = on.map((k) => holdOn(k, limbs[k], state.backwards.has(k), state.flipped.has(k), lowOf(k)));
       parts = on.map((k, i) => partsOf(k, limbs[k], ik[k], holds[i], state));
       // Hanging from your hands alone you swing in under them; with no hands see noHandDrain in game.js
       const depth = on.some(isHand) && !on.every(isHand) ? DEPTH : 0;
@@ -210,14 +219,16 @@
       // A foot cannot pull down on its hold: one that would have to carries nothing
       const lifting = on.filter((k, i) => !isHand(k) && force(i)[1] < -1e-6);
       const wrong = on.filter((k, i) => isEdge(k) && !holds[i].both && !state.backwards.has(k) && alongOf(i) < -1e-6);
+      const flipped = on.filter((k, i) => isEdge(k) && holds[i].both && !state.flipped.has(k) && alongOf(i) < -1e-6);
       const loose = on.filter((k, i) => isEdge(k) && isHand(k) && !state.slipping.has(k) &&
-        force(i)[2] * HOOK - (holds[i].both ? Math.abs(alongOf(i)) : alongOf(i)) > 1e-6);
+        force(i)[2] * holds[i].hook - (holds[i].both ? Math.abs(alongOf(i)) : alongOf(i)) > 1e-6);
       const pulling = on.filter((k, i) => !isHand(k) && !state.sticking.has(k) && force(i)[2] > 1e-6);
       // The hold pushes you the other way from your pull: a right hand pulling out pushes you left
       const opening = on.filter((k, i) => isHand(k) && !state.opening.has(k) && force(i)[0] * P.LIMB_META[k].side < -1e-6);
-      if (!lifting.length && !wrong.length && !loose.length && !pulling.length && !opening.length) break;
+      if (!lifting.length && !wrong.length && !flipped.length && !loose.length && !pulling.length && !opening.length) break;
       on = on.filter((k) => !lifting.includes(k));
       for (const k of wrong) state.backwards.add(k);
+      for (const k of flipped) state.flipped.add(k);
       for (const k of loose) state.slipping.add(k);
       for (const k of pulling) state.sticking.add(k);
       for (const k of opening) state.opening.add(k);

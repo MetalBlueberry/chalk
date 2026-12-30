@@ -34,7 +34,7 @@ close to the wall, drop knees and a flagging foot pressing on the wall are not t
 | E13 | The card of a limb that is not green says **why** (bent arm, bad angle, slippery hold...) and **what would help**. A hip move is only advised after trying it out: it must clearly ease that limb without making another one the new problem. | | `WORTH`, `TRY` |
 | E14 | A bent arm pulls out, away from the body (a gaston), with about two thirds of the strength it pulls in with (a side pull). | H4, H5 | `turnIn`, `turnOut` |
 | E15 | **Mistakes cost time, not the climb.** Tiring grows steeply with strain, but even the worst position leaves about 6 s. Recovering is slower: about 15 s from spent to fresh in a perfect rest, longer in a merely good one. | P1, P13, P18 | `TIRE`, `TIRE_CURVE`, `TIRE_MOST`, `RECOVER`, `wallRecovery` |
-| E16 | An edge shows a dial when its limb is not green, and while moving the body: the green slice is where it works, the needle the way you load it now. Moving the body also shows a line down from your centre of mass. | H9, H10 | |
+| E16 | An edge shows a dial when its limb is not green, and while moving the body: the green slice is where it works, the yellow on both sides of it where it still helps a little, the needle the way you load it now. Moving the body also shows a line down from your centre of mass. | H9, H10 | |
 | E17 | The body stays where you put it while your limbs are fresh and at ease. The harder or more tired the worst one is, the more you sag and drift towards the middle of your holds. | P1, P18 | `driftFresh`, `driftSpent`, `gravitySagRate` |
 | E18 | A limb's **colour** is how hard it works right now; its **shaking** is how little it has left, starting at about a third spent. The bar on its card is the stamina left. | | |
 
@@ -119,7 +119,7 @@ A harder hold pushes the limb towards red, which also costs effort, tires it and
 |---|---|---|
 | G1 | **Jug:** easy from any direction. | |
 | G2 | **Sloper:** nothing to hook, so a hand holds with less than half its strength, from any angle. Feet stand on it like a jug. | `SLOPER` |
-| G3 | **Edge:** loads one way (or both opposite ways), turned to any angle. What counts is the way you really pull or push on it: as good as a jug that way, poor across it, and only friction backwards. Fingers stay hooked, and can pull you in to the wall, only while you load it its own way. Your body shifts weight to other limbs when it can. | `EDGE`, `HOOK`, `PULL_OUT` |
+| G3 | **Edge:** loads one way (or both opposite ways), turned to any angle. What counts is the way you really pull or push on it: as good as a jug that way, poor across it, and only friction backwards. Fingers stay hooked, and can pull you in to the wall, only while you load it its own way. **Upside down it is easier below your head than above it:** full help below the shoulders, none from the top of the head up. Your body shifts weight to other limbs when it can. | `EDGE`, `HOOK`, `HOOK_LOW`, `PULL_OUT` |
 | G4 | **Foot chip:** feet only, drawn tiny. | |
 | G5 | **Big** (jug, sloper or edge): takes two limbs. Every other hold takes one (C5). | |
 
