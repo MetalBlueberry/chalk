@@ -26,8 +26,9 @@
     solveTwoBoneIK,
     minLimbDist,
     getBodyAnchors,
-    evaluatePose,
   } = window.ChalkPhysics;
+  // While the new strain model is on trial, ?model=old in the address plays with the one before
+  const { evaluatePose } = new URLSearchParams(window.location.search).get('model') === 'old' ? window.ChalkPhysics : window.ChalkStrain;
 
   const { paletteFor, radiusOf, drawHold } = window.ChalkHolds;
 
@@ -605,20 +606,22 @@
     let targetY = state.desiredPelvisY;
 
     if (state.input.mode !== 'body' && state.mode === 'playing') {
-      // Subtle sag when hanging off the floor on fewer limbs
+      // You stay where you put yourself, and drift more the harder or more tired your limbs are
       if (!bothFeetOnFloor && !sandbox()) {
+        const worst = Math.max(0, ...anchoredKeys.map((k) => Math.max(state.limbs[k].tension, state.limbs[k].fatigue)));
+        const drift = lerp(CONFIG.driftFresh, CONFIG.driftSpent, Math.min(1, worst) ** 2);
         const supportFactor =
           anchoredFeet.length >= 2 ? 0.25 :
           anchoredFeet.length === 1 ? 0.60 :
           anchoredHands.length >= 2 ? 1.15 : 1.75;
-        targetY -= CONFIG.gravitySagRate * supportFactor * DRIFT_STEP;
+        targetY -= CONFIG.gravitySagRate * supportFactor * drift * DRIFT_STEP;
 
         // Slight swing toward horizontal center of remaining supports
         if (anchoredKeys.length > 0) {
           let sumX = 0;
           for (const k of anchoredKeys) sumX += state.limbs[k].x;
           const avgX = sumX / anchoredKeys.length;
-          targetX = lerp(targetX, avgX, DRIFT_STEP * 0.45);
+          targetX = lerp(targetX, avgX, DRIFT_STEP * 0.45 * drift);
         }
       }
     }
@@ -814,6 +817,31 @@
       onWall
     );
     state.offAngle = evaluation.offAngle;
+    // The dials on edges: which way each limb pulls, eased so the needle glides, and fading in and out
+    state.com = onWall && evaluation.com;
+    state.dials = state.dials || {};
+    for (const k of LIMB_KEYS) {
+      const limb = state.limbs[k];
+      const hold = onWall && !ropeTaut() && limb.holdId !== null ? getHoldById(limb.holdId) : null;
+      let dial = state.dials[k];
+      if (hold?.kind === 'edge' && evaluation.forces) {
+        if (dial?.hold !== hold) dial = state.dials[k] = { hold, way: null, show: 0 };
+        const pull = (evaluation.forces[k] || [0, 0]).map((v) => -v);
+        const size = Math.hypot(...pull);
+        // Hardly pulling has no direction worth showing: keep the last one
+        if (size > 0.04) dial.way = dial.way ? dial.way.map((v, i) => lerp(v, pull[i] / size, Math.min(1, dt * 6))) : pull.map((v) => v / size);
+        const wanted = state.input.mode === 'body' || limb.tension > CONFIG.greenMax || evaluation.offAngle[k] > 0.2;
+        dial.show = clamp(dial.show + (wanted ? dt : -dt) * 4, 0, 1);
+      } else if (dial) state.dials[k] = null;
+    }
+    // What the limb cards say, a few times a second
+    state.adviceT = (state.adviceT || 0) - dt;
+    if (state.adviceT <= 0) {
+      state.adviceT = 0.25;
+      state.advice = onWall && !ropeTaut() && evaluation.tire
+        ? window.ChalkStrain.advise(state.pelvisX, state.pelvisY, state.tilt, state.limbs, state.advice) : {};
+      state.recovers = evaluation.tire && LIMB_KEYS.filter((k) => evaluation.tire[k] < 0);
+    }
 
     // With no hand on, the legs hold everything, and give out fast unless they are well placed
     const legsOnly = !sandbox() && activeHands.length === 0 && !state.limbs.LF.onFloor && !state.limbs.RF.onFloor;
@@ -853,9 +881,13 @@
           triggerHaptic(20);
         }
       } else if (!isAnchored || (state.isOnFloor && limb.onFloor)) {
-        limb.fatigue = Math.max(0, limb.fatigue - (limb.sore ? CONFIG.soreRecoveryRate : CONFIG.freeRecoveryRate) * dt);
+        limb.fatigue = Math.max(0, limb.fatigue - (limb.sore ? CONFIG.soreRecoveryRate
+          : CONFIG.freeRecoveryRate * (onWall && evaluation.tire ? CONFIG.wallRecovery : 1)) * dt);
         if (limb.fatigue === 0) limb.sore = false;
-      } else if (limb.tension <= CONFIG.steadyMax) {
+      } else if (evaluation.tire) {
+        const rate = evaluation.tire[k];
+        limb.fatigue = clamp(limb.fatigue + rate * (rate > 0 ? 1 + limb.sweat * CONFIG.sweatPenalty : 1) * dt, 0, 1);
+      } else if (limb.tension <= CONFIG.steadyMax) { // from here on, only the old model
         // A rest, or a long limb on a good hold, recovers; anything else easy only holds you where you are
         if ((evaluation.resting || evaluation.heals[k]) && limb.tension <= CONFIG.restThreshold) {
           limb.fatigue = Math.max(0, limb.fatigue - CONFIG.holdRecoveryRate * dt);
@@ -2254,13 +2286,13 @@
     }
   }
 
-  // Hands sweat while they work in the red; only chalk (or standing on the mat) dries them
+  // Hands sweat whenever they hold on, the harder the faster; only chalk (or standing on the mat) dries them
   function updateSweat(limb, dt, onWall) {
     if (state.isOnFloor) limb.sweat = 0;
     if (!onWall || !LIMB_META[limb.key].isArm || limb.holdId === null) return;
-    if (limb.tension <= CONFIG.yellowMax) return;
     const before = limb.sweat;
-    limb.sweat = Math.min(1, limb.sweat + CONFIG.sweatRate * dt);
+    const work = Math.min(1, limb.tension / CONFIG.yellowMax);
+    limb.sweat = Math.min(1, limb.sweat + CONFIG.sweatRate * work ** 1.5 * dt);
     if (before < 0.45 && limb.sweat >= 0.45) {
       spawnFloater(limb.x, limb.y + 0.14, 'SWEATY! CHALK UP', '#38bdf8');
     }
@@ -2581,6 +2613,7 @@
     ctx.globalAlpha = editing ? 0.6 : 1;
     if (!editing || (test && state.mode === 'playing')) drawClimber();
     ctx.globalAlpha = 1;
+    if (!editing) drawForces();
     if (!editing) drawPullStrainArcs();
     if (!editing && level.rope) drawQuickdraws();
     if (!editing) drawSweatAndChalk();
@@ -2863,10 +2896,11 @@
   }
 
   function getLimbShake(limb) {
-    // Shake slightly when approaching slip (fatigue > 0.72) or pull-off snap
-    const slipShake = limb.fatigue > 0.72 ? (limb.fatigue - 0.72) / 0.28 : 0;
+    // Shaking shows how little is left in a limb: barely at a third spent, hard just before it slips.
+    // Also when it is about to be pulled off
+    const slipShake = clamp((limb.fatigue - 0.3) / 0.7, 0, 1) ** 1.5;
     const pullShake = limb.pullStrain > 0.2 ? limb.pullStrain : 0;
-    const amp = Math.max(slipShake * 3.0, pullShake * 3.5);
+    const amp = Math.max(slipShake * 3.8, pullShake * 3.5);
     if (amp <= 0.05) return { x: 0, y: 0 };
     return {
       x: Math.sin(state.time * 52 + (limb.key.charCodeAt(1) * 7)) * amp,
@@ -2952,8 +2986,8 @@
     ctx.fillRect(-hipW * 0.42, bagY - torsoH * 0.06, hipW * 0.84, 3);
     ctx.restore();
 
-    // Subtle Center-of-Mass (CoM) marker when off floor
-    if (!state.isOnFloor && state.mode === 'playing') {
+    // Subtle Center-of-Mass (CoM) marker when off floor; drawForces shows the real one while moving
+    if (!state.isOnFloor && state.mode === 'playing' && state.input.mode !== 'body') {
       ctx.save();
       ctx.strokeStyle = 'rgba(255,255,255,0.65)';
       ctx.lineWidth = 1.5;
@@ -2995,8 +3029,8 @@
     const meta = LIMB_META[k];
     const shake = getLimbShake(limb);
 
-    const displayStress = Math.max(limb.tension, limb.fatigue * 0.92);
-    const color = limb.slipFlash > 0.25 ? '#ffffff' : stressToColor(displayStress);
+    // Colour is how hard it works now; how much is left shows in the shaking
+    const color = limb.slipFlash > 0.25 ? '#ffffff' : stressToColor(limb.tension);
 
     const rx = worldToScreenX(ik.rootX) + shake.x * 0.35;
     const ry = worldToScreenY(ik.rootY) + shake.y * 0.35;
@@ -3057,6 +3091,68 @@
       ctx.arc(ex, ey, tipR * 1.65, 0, Math.PI * 2);
       ctx.stroke();
     }
+  }
+
+  // On an edge, a dial: the green slice is where it works, the needle is the way you pull or push on it now. Shown
+  // when the limb is not green and while the body is being moved, with a line down from your centre of mass
+  const DIAL_SLICE = 49 * Math.PI / 180; // where offAngle in strain.js passes 0.2, a bad angle
+  function drawForces() {
+    if (state.mode !== 'playing' || state.isOnFloor || !state.dials) return;
+    ctx.save();
+    ctx.lineCap = 'round';
+    const feet = ['LF', 'RF'].filter((k) => state.limbs[k].holdId !== null);
+    if (state.input.mode === 'body' && state.com && feet.length) {
+      const x = worldToScreenX(state.com.x);
+      const y = worldToScreenY(state.com.y);
+      ctx.strokeStyle = 'rgba(15, 23, 42, 0.55)';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([4, 6]);
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x, worldToScreenY(Math.min(...feet.map((k) => state.limbs[k].y)) - 0.1));
+      ctx.stroke();
+      ctx.setLineDash([]);
+      circle(x, y, 5, '#ffffff', '#0f172a', 2);
+    }
+    const r = 0.27 * view.scale;
+    for (const k of LIMB_KEYS) {
+      const dial = state.dials[k];
+      if (!dial?.way || dial.show <= 0) continue;
+      const { hold, way } = dial;
+      const x = worldToScreenX(state.limbs[k].x);
+      const y = worldToScreenY(state.limbs[k].y);
+      const works = Math.PI / 2 - (hold.dir || 0) * Math.PI / 180; // on screen, where y points down
+      const now = Math.atan2(-way[1], way[0]);
+      const slices = hold.both ? [works, works + Math.PI] : [works];
+      const good = slices.some((a) => Math.cos(now - a) >= Math.cos(DIAL_SLICE));
+
+      ctx.globalAlpha = dial.show;
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.28)';
+      ctx.fill();
+      for (const a of slices) {
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.arc(x, y, r, a - DIAL_SLICE, a + DIAL_SLICE);
+        ctx.closePath();
+        ctx.fillStyle = 'rgba(34, 197, 94, 0.6)';
+        ctx.fill();
+      }
+      // The needle, ending in a knob on the rim
+      const ex = x + Math.cos(now) * r;
+      const ey = y + Math.sin(now) * r;
+      for (const [color, width] of [['#0f172a', 6], ['#ffffff', 3]]) {
+        ctx.strokeStyle = color;
+        ctx.lineWidth = width;
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(ex, ey);
+        ctx.stroke();
+      }
+      circle(ex, ey, 7, good ? '#22c55e' : '#ef4444', '#0f172a', 2.5);
+    }
+    ctx.restore();
   }
 
   function drawPullStrainArcs() {
@@ -3327,6 +3423,27 @@
     ctx.restore();
   }
 
+  // Why a limb on a hold is not fresh and green, and what to do about it
+  function adviceFor(key) {
+    const limb = state.limbs[key];
+    if (!limb.holdId || state.mode !== 'playing') return null;
+    if (limb.pullStrain > 0.25) {
+      const [dx, dy] = [limb.x - state.pelvisX, limb.y - state.pelvisY];
+      const way = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? '→ HIPS RIGHT' : '← HIPS LEFT') : dy > 0 ? '↑ HIPS UP' : '↓ HIPS DOWN';
+      return { why: 'OVERSTRETCHED', fix: way };
+    }
+    if (ropeTaut()) return null;
+    const isArm = LIMB_META[key].isArm;
+    if (!isArm && limb.y - state.pelvisY > CONFIG.footMaxAboveHip + 0.01) return { why: 'FOOT TOO HIGH', fix: '↑ HIPS UP' };
+    const noHands = ['LH', 'RH'].every((k) => state.limbs[k].holdId === null);
+    if (!isArm && noHands && !state.limbs.LF.onFloor && !state.limbs.RF.onFloor) return { why: 'NO HANDS ON', fix: 'GRAB A HOLD' };
+    if (limb.sweat > 0.45) return { why: 'SWEATY', fix: 'CHALK UP' };
+    if (state.advice?.[key]) return state.advice[key];
+    // Not working hard, but still shaking from earlier work
+    if (limb.fatigue > 0.35) return { why: 'TIRED', fix: state.recovers?.includes(key) ? 'RECOVERING…' : 'SHAKE IT OUT' };
+    return null;
+  }
+
   function drawControlPad() {
     ctx.save();
     const { width, padTop, padHeight, centerX, centerY, centerRadius } = view;
@@ -3352,7 +3469,7 @@
     for (const q of quads) {
       const limb = state.limbs[q.key];
       const isActive = (inp.mode === 'arming' || inp.mode === 'aiming') && inp.limbKey === q.key;
-      const stress = Math.max(limb.tension, limb.fatigue * 0.92);
+      const stress = limb.tension;
       const color = stressToColor(stress);
 
       // Flat card with the dark outline everything else in the game has
@@ -3377,6 +3494,7 @@
       ctx.fillText(`${q.key[0] === 'L' ? 'LEFT' : 'RIGHT'} ${q.key[1] === 'H' ? 'HAND' : 'FOOT'}`, q.lx, q.ly + 15 * size);
 
       // Status caption
+      const advice = isActive ? null : adviceFor(q.key);
       let status = 'FREE';
       if (isActive && inp.mode === 'arming') status = 'DRAG → +';
       else if (isActive && inp.mode === 'aiming') {
@@ -3389,9 +3507,8 @@
           : state.draws[q.key] ? 'HAS DRAW'
           : inp.atWaist === 'clip' ? (inp.clipLock ? 'HOOKED' : inp.unhookT > 0 ? 'UNCLIPPING…' : 'UNCLIP')
           : inp.atWaist ? (inp.chalkT >= 1 ? 'DRY!' : 'CHALKING…') : inp.hoveredHold ? 'RELEASE!' : 'AIMING';
-      } else if (limb.pullStrain > 0.25) status = 'STRAIN!';
-      else if (limb.fatigue > 0.72 && limb.holdId) status = 'SLIP RISK';
-      else if (limb.holdId && state.offAngle?.[q.key] > 0.2) status = 'BAD ANGLE';
+      } else if (advice) status = advice.why;
+      else if (limb.pullStrain > 0.25) status = 'STRAIN!';
       else if (limb.sweat > 0.45) status = 'SWEATY';
       else if (limb.onFloor) status = limb.sore ? 'SORE' : 'FLOOR';
       else if (limb.holdId) status = 'HELD';
@@ -3402,8 +3519,10 @@
 
       ctx.font = '700 10px system-ui, sans-serif';
       ctx.fillStyle =
-        status === 'STRAIN!' || status === 'SLIP RISK' || status === 'BAD ANGLE' || status === 'TIRING'
+        status === 'STRAIN!' || status === 'TIRING'
           ? '#fca5a5'
+          : advice
+            ? 'rgba(241, 245, 249, 0.85)'
           : isActive
             ? '#bae6fd'
             : 'rgba(203, 213, 225, 0.65)';
@@ -3425,7 +3544,7 @@
         ctx.fillText(status, q.lx, captionY);
       }
 
-      // Slim per-limb stamina/freshness bar (mirrors color)
+      // Slim per-limb stamina bar
       const barW = Math.min(72, q.w * 0.48);
       const barH = 5;
       const bx = q.lx - barW / 2;
@@ -3436,10 +3555,16 @@
       ctx.fill();
 
       const fresh = clamp(1 - limb.fatigue, 0, 1);
-      ctx.fillStyle = color;
+      ctx.fillStyle = '#e2e8f0'; // its length is the stamina left; colours are for strain
       ctx.beginPath();
       ctx.roundRect(bx, by, barW * fresh, barH, 3);
       ctx.fill();
+
+      if (advice) {
+        ctx.font = '800 11px system-ui, sans-serif';
+        ctx.fillStyle = '#fde68a';
+        ctx.fillText(advice.fix, q.lx, by + barH + 9);
+      }
     }
 
     // Crisp divider at top of control pad
@@ -3775,7 +3900,7 @@
           state.pelvisX, state.pelvisY, state.tilt,
           ...LIMB_KEYS.flatMap((k) => spot(state.limbs[k])),
           state.belayer.x,
-          ...LIMB_KEYS.map((k) => Math.max(state.limbs[k].tension, state.limbs[k].fatigue * 0.92)),
+          ...LIMB_KEYS.map((k) => state.limbs[k].tension),
         ].map((v) => Math.round(v * 100)),
         gear: {
           hooked: level.belays[state.hooked] ? spot(level.belays[state.hooked]) : null,

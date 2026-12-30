@@ -1,0 +1,320 @@
+/* Chalk — how hard each limb works, from the forces that hold you up.
+ *
+ * Every hand and foot on a hold pushes or pulls on it. Together they must carry your weight and keep you from
+ * turning over. Of all the ways to share that out, your body picks the one that costs its muscles least. What a
+ * limb feels is then the turning force at its two joints (none when it is straight and in line with the pull),
+ * plus holding on. Forces are in body weights, distances in metres.
+ */
+(function (global) {
+  'use strict';
+  const P = global.ChalkPhysics;
+
+  // The most each part of a fit climber can do: joints in body weights x metres, holding on in body weights.
+  // Rough human values (an elbow of 0.13 is about 90 Nm at 70 kg). NOT fitted to the benchmark poses: if a
+  // pose comes out differently from its label, question the label first
+  // To make everything harder or easier, change FITNESS and leave the balance between the parts alone.
+  const FITNESS = 0.9;
+  const STRENGTH = {
+    elbow: 0.13,
+    shoulder: 0.17,
+    turnIn: 0.09,   // turning a bent arm at the shoulder: pulling in towards your body...
+    turnOut: 0.06,  // ...or out, away from it (a gaston), about two thirds as strong
+    grip: 1.4,      // on a good hold
+    knee: 0.33,
+    hip: 0.36,
+    foot: 3,
+    footSide: 1.5,
+    swing: 0.1,     // how much of being off balance you can put up with
+  };
+  // What a hold gives, as strength in body weights. A sloper has nothing to hook. An edge is as good as a jug
+  // along the way it loads, poor across it, and only friction backwards
+  const SLOPER = 0.67;
+  const EDGE = { hand: { across: 0.6, back: 0.35 }, foot: { across: 1, back: 0.6 } };
+  // Your weight hangs this far out from the wall (m), so your hands always have to pull you in while your feet
+  // push. How hard a hand can pull straight out from each hold, in body weights:
+  const DEPTH = 0.22;
+  const PULL_OUT = { jug: 1, edge: 0.6, sloper: 0.33 };
+  // Fingers only stay hooked behind an edge while it is loaded its own way, by at least this much of that pull
+  const HOOK = 1;
+  const HOOK_SLIP = 0.25; // how badly missing it counts
+  const LEAN = 0.03;      // how little of tipping backwards you can put up with
+  // Tiring, per second. The curve is what separates good positions from bad: a limb just over GREEN lasts for
+  // minutes, a dead hang about 23 s, half strength 12 s, and TIRE_MOST is the 6 s of the worst. Recovering is slower
+  // still, so a mistake costs you time rather than the climb. Real muscles
+  // follow the same kind of curve, only slower. Below GREEN a limb recovers, the more the less it does
+  const TIRE = 0.4;
+  const TIRE_CURVE = 1.6;
+  const TIRE_MOST = 0.17;
+  const RECOVER = 0.065; // at up to half of GREEN: 15 s from spent to fresh
+  // The effort score: per second and unit of cost, over what simply standing on the wall takes
+  const EFFORT_RATE = 8;
+  const EFFORT_FREE = 0.05;
+  const EFFORT_MOST = 12;
+  // Share of your weight in each part; the rest is in the trunk and head
+  const ARM_WEIGHT = 0.05;
+  const LEG_WEIGHT = 0.16;
+  // Strain is the share of a part's full strength in use. Muscles hold about a fifth of it for a long time,
+  // and half of it for under a minute: those are where green and yellow end
+  const GREEN = 0.2;
+  const YELLOW = 0.5;
+  // Names for the total, in round numbers: standing tall is a rest (0.05), a dead hang is where tiring
+  // starts (0.26), a two-arm lock-off is hard (0.64)
+  const LEVELS = [[0.1, 'Rest'], [0.25, 'Easy'], [0.6, 'Tiring'], [1, 'Hard'], [Infinity, 'Very hard']];
+
+  function colour(strain) {
+    const { greenMax, yellowMax } = P.CONFIG;
+    if (strain <= GREEN) return strain / GREEN * greenMax;
+    if (strain <= YELLOW) return P.lerp(greenMax, yellowMax, (strain - GREEN) / (YELLOW - GREEN));
+    return P.lerp(yellowMax, 1, Math.min(1, (strain - YELLOW) / (1 - YELLOW)));
+  }
+
+  // Solves a small set of linear equations, or null when there is no single answer
+  function solve(rows) {
+    const n = rows.length;
+    for (let i = 0; i < n; i++) {
+      let pivot = i;
+      for (let j = i + 1; j < n; j++) if (Math.abs(rows[j][i]) > Math.abs(rows[pivot][i])) pivot = j;
+      if (Math.abs(rows[pivot][i]) < 1e-12) return null;
+      [rows[i], rows[pivot]] = [rows[pivot], rows[i]];
+      for (let j = 0; j < n; j++) {
+        if (j === i) continue;
+        const f = rows[j][i] / rows[i][i];
+        for (let k = i; k <= n; k++) rows[j][k] -= f * rows[i][k];
+      }
+    }
+    return rows.map((row, i) => row[n] / row[i]);
+  }
+
+  function centreOfMass(body, ik) {
+    let trunk = 1;
+    let x = 0;
+    let y = 0;
+    for (const k of P.LIMB_KEYS) {
+      const share = P.LIMB_META[k].isArm ? ARM_WEIGHT : LEG_WEIGHT;
+      trunk -= share;
+      x += share * ik[k].jointX;
+      y += share * ik[k].jointY;
+    }
+    return {
+      x: x + trunk * (body.pelvisX * 0.45 + body.chestX * 0.55),
+      y: y + trunk * (body.pelvisY * 0.45 + body.chestY * 0.55),
+    };
+  }
+
+  // How strongly a limb can hold on, along and across the axis `u` of its hold (the way the hold pushes you)
+  function holdOn(k, limb, backwards) {
+    const isArm = P.LIMB_META[k].isArm;
+    const grip = limb.grip;
+    if (grip?.kind === 'edge') {
+      const a = (grip.dir || 0) * Math.PI / 180;
+      const poor = isArm ? EDGE.hand : EDGE.foot;
+      return { u: [-Math.sin(a), Math.cos(a)], along: backwards ? poor.back : isArm ? STRENGTH.grip : STRENGTH.foot, across: poor.across, both: grip.both };
+    }
+    if (!isArm) return { u: [0, 1], along: STRENGTH.foot, across: STRENGTH.footSide };
+    const grippy = grip?.kind === 'sloper' ? SLOPER : STRENGTH.grip;
+    return { u: [0, 1], along: grippy, across: grippy };
+  }
+
+  // The parts of a limb's strain: its two joints, the turn of a bent arm, then holding on. Each is per unit of [fx, fy, pull], where the
+  // pull is towards the wall: hands pull you in, feet push you out
+  function partsOf(k, limb, joint, hold, state) {
+    const isArm = P.LIMB_META[k].isArm;
+    const { x, y } = limb;
+    const per = (vx, vy, vz, strength) => [vx, vy, vz].map((v) => v / (strength * FITNESS));
+    const kind = limb.grip?.kind;
+    // Pulled sideways, the forearm is a lever that turns the arm at the shoulder; a straight arm has none
+    const lever = isArm ? P.CONFIG.foreArm * Math.sin(joint.jointAngleDeg * Math.PI / 180) : 0;
+    const parts = [
+      per(joint.jointY - y, x - joint.jointX, 0, isArm ? STRENGTH.elbow : STRENGTH.knee),
+      per(joint.rootY - y, x - joint.rootX, 0, isArm ? STRENGTH.shoulder : STRENGTH.hip),
+      per(lever, 0, 0, state.opening.has(k) ? STRENGTH.turnOut : STRENGTH.turnIn),
+      per(hold.u[0], hold.u[1], 0, hold.along),
+      per(-hold.u[1], hold.u[0], 0, hold.across),
+      per(0, 0, 1, isArm ? PULL_OUT[kind] || PULL_OUT.jug : state.sticking.has(k) ? 0.001 : STRENGTH.foot),
+    ];
+    if (state.slipping.has(k)) parts.push(per(-hold.u[0], -hold.u[1], HOOK, HOOK_SLIP));
+    return parts;
+  }
+
+  // The force on you at each limb, as [x, y, pull, x, y, pull, ...], that costs least. `parts` and `at` go limb
+  // by limb; `depth` is how far out your weight hangs
+  function share(parts, at, com, depth) {
+    const n = parts.length * 3;
+    const cost = Array.from({ length: n }, () => Array(n + 1).fill(0));
+    parts.forEach((list, i) => {
+      for (const v of list) for (let a = 0; a < 3; a++) for (let b = 0; b < 3; b++) cost[3 * i + a][3 * i + b] += v[a] * v[b];
+    });
+    // Turning over sideways, and tipping back off the wall: both should come to nothing
+    const turning = at.flatMap(({ x, y }) => [com.y - y, x - com.x, 0]);
+    const tipping = at.flatMap(({ y }) => [0, 0, y - com.y]);
+    for (const [list, aim, most] of [[turning, 0, STRENGTH.swing], [tipping, depth, LEAN]]) {
+      for (let a = 0; a < n; a++) {
+        for (let b = 0; b < n; b++) cost[a][b] += list[a] * list[b] / most ** 2;
+        cost[a][n] += list[a] * aim / most ** 2;
+      }
+    }
+    // Least cost, with the forces adding up to exactly your weight, and the pulls and pushes cancelling out
+    const is = (i, axis) => (i % 3 === axis ? 1 : 0);
+    const rows = cost.map((row, i) => [...row.slice(0, n), is(i, 0), is(i, 1), is(i, 2), row[n]]);
+    for (const axis of [0, 1, 2]) rows.push([...cost.map((_, i) => is(i, axis)), 0, 0, 0, axis === 1 ? 1 : 0]);
+    const forces = solve(rows);
+    const sum = (list) => list.reduce((total, v, i) => total + v * forces[i], 0);
+    return forces && { forces, swing: Math.abs(sum(turning)), lean: Math.abs(sum(tipping) - depth) };
+  }
+
+  // Everything the game needs to know about a position. `limbs` as in the game's state, or a benchmark pose's
+  function evaluatePose(pelvisX, pelvisY, tilt, limbs, onWall) {
+    const { body, ik } = P.computeSkeleton(pelvisX, pelvisY, tilt, limbs);
+    const each = (v) => ({ LH: v, RH: v, LF: v, RF: v });
+    const result = {
+      body, ik, cost: 0, swing: 0, effort: 'Rest', coreDrain: 0,
+      footSupport: 0,                     // share of your weight on your feet
+      forces: {},                         // what each hold does to you
+      pull: {},                           // and how hard it pulls you to the wall
+      strain: each(0),                    // share of full strength in use
+      tensions: each(0),                  // the same on the game's green, yellow and red scale
+      bands: each('green'),
+      tire: each(-RECOVER), // fatigue per second; negative recovers
+      offAngle: {},                       // 0..1, how far off the way an edge loads
+      weakest: {},                        // what gives out first: 'joint' (elbow, knee), 'root' (shoulder, hip), 'turn' (of the arm) or 'hold'
+    };
+    if (!onWall) return result;
+
+    const com = centreOfMass(body, ik);
+    result.com = com;
+    let on = P.LIMB_KEYS.filter((k) => limbs[k].anchored ?? (limbs[k].holdId !== null || limbs[k].onFloor));
+    // Things a hold cannot do, found out on the way: an edge pulled off its wrong side, fingers not hooked behind
+    // one, a foot that would have to pull you in, an arm pulling outwards
+    const state = { backwards: new Set(), slipping: new Set(), sticking: new Set(), opening: new Set() };
+    let holds = [];
+    let parts = [];
+    let found = null;
+    for (let tries = 0; on.length && tries < 12; tries++) {
+      const isHand = (k) => P.LIMB_META[k].isArm;
+      holds = on.map((k) => holdOn(k, limbs[k], state.backwards.has(k)));
+      parts = on.map((k, i) => partsOf(k, limbs[k], ik[k], holds[i], state));
+      // Hanging from your hands alone you swing in under them; with no hands see noHandDrain in game.js
+      const depth = on.some(isHand) && !on.every(isHand) ? DEPTH : 0;
+      found = share(parts, on.map((k) => limbs[k]), com, depth);
+      if (!found) return result;
+      const force = (i) => found.forces.slice(3 * i, 3 * i + 3);
+      const alongOf = (i) => force(i)[0] * holds[i].u[0] + force(i)[1] * holds[i].u[1];
+      const isEdge = (k) => limbs[k].grip?.kind === 'edge';
+      // A foot cannot pull down on its hold: one that would have to carries nothing
+      const lifting = on.filter((k, i) => !isHand(k) && force(i)[1] < -1e-6);
+      const wrong = on.filter((k, i) => isEdge(k) && !holds[i].both && !state.backwards.has(k) && alongOf(i) < -1e-6);
+      const loose = on.filter((k, i) => isEdge(k) && isHand(k) && !state.slipping.has(k) &&
+        force(i)[2] * HOOK - (holds[i].both ? Math.abs(alongOf(i)) : alongOf(i)) > 1e-6);
+      const pulling = on.filter((k, i) => !isHand(k) && !state.sticking.has(k) && force(i)[2] > 1e-6);
+      // The hold pushes you the other way from your pull: a right hand pulling out pushes you left
+      const opening = on.filter((k, i) => isHand(k) && !state.opening.has(k) && force(i)[0] * P.LIMB_META[k].side < -1e-6);
+      if (!lifting.length && !wrong.length && !loose.length && !pulling.length && !opening.length) break;
+      on = on.filter((k) => !lifting.includes(k));
+      for (const k of wrong) state.backwards.add(k);
+      for (const k of loose) state.slipping.add(k);
+      for (const k of pulling) state.sticking.add(k);
+      for (const k of opening) state.opening.add(k);
+    }
+    if (!on.length) return result;
+
+    on.forEach((k, i) => {
+      const isArm = P.LIMB_META[k].isArm;
+      const f = found.forces.slice(3 * i, 3 * i + 2);
+      const pull = found.forces[3 * i + 2];
+      const used = parts[i].map(([px, py, pz]) => Math.abs(px * f[0] + py * f[1] + pz * pull));
+      const holding = Math.hypot(...used.slice(3));
+      const strain = Math.max(used[0], used[1], used[2], holding); // a limb gives out at its weakest part
+      result.weakest[k] = strain === holding ? 'hold' : strain === used[0] ? 'joint' : strain === used[1] ? 'root' : 'turn';
+      result.cost += used.reduce((sum, part) => sum + part ** 2, 0);
+      result.forces[k] = f;
+      result.pull[k] = pull;
+      result.strain[k] = strain;
+      result.tensions[k] = colour(strain);
+      result.bands[k] = P.stressToBand(result.tensions[k]);
+      result.tire[k] = strain <= GREEN
+        ? -RECOVER * Math.min(1, 2 * (1 - strain / GREEN))
+        : Math.min(TIRE_MOST, TIRE * ((strain - GREEN) / (1 - GREEN)) ** TIRE_CURVE);
+      if (!isArm) result.footSupport += f[1];
+      const size = Math.hypot(...f);
+      if (limbs[k].grip?.kind === 'edge' && size > 0.08) {
+        let along = (f[0] * holds[i].u[0] + f[1] * holds[i].u[1]) / size;
+        if (holds[i].both) along = Math.abs(along);
+        const off = Math.acos(P.clamp(along, -1, 1)) * 180 / Math.PI;
+        result.offAngle[k] = P.clamp((off - 40) / 45, 0, 1);
+      }
+    });
+    result.swing = found.swing;
+    result.cost += (found.swing / STRENGTH.swing) ** 2 + (found.lean / LEAN) ** 2;
+    result.effort = LEVELS.find(([most]) => result.cost < most)[1];
+    result.coreDrain = P.clamp((result.cost - EFFORT_FREE) * EFFORT_RATE, 0, EFFORT_MOST);
+    return result;
+  }
+
+  const evaluate = (pose) => evaluatePose(pose.pelvisX, pose.pelvisY, pose.tilt, pose.limbs, pose.onWall);
+
+  // Why each limb that is not green works hard, and what would help: { LH: { why, fix } }. Moving the hips is
+  // tried out rather than guessed: the fix is the way that eases this limb most without loading another one more
+  const SIDES = [[1, 0, '→ HIPS RIGHT'], [1, 1, '↗ HIPS UP RIGHT'], [0, 1, '↑ HIPS UP'], [-1, 1, '↖ HIPS UP LEFT'],
+    [-1, 0, '← HIPS LEFT'], [-1, -1, '↙ HIPS DOWN LEFT'], [0, -1, '↓ HIPS DOWN'], [1, -1, '↘ HIPS DOWN RIGHT']];
+  const TRY = [0.1, 0.2];      // how far the hips are tried (m)
+  const WORTH = 0.15;          // the least share of its strain a move must take off to be worth saying
+  const STAY = 0.05;           // keep the last advice unless another is better by this share, so it doesn't flicker
+
+  function advise(pelvisX, pelvisY, tilt, limbs, last = {}) {
+    const now = evaluatePose(pelvisX, pelvisY, tilt, limbs, true);
+    const on = P.LIMB_KEYS.filter((k) => limbs[k].anchored ?? (limbs[k].holdId !== null || limbs[k].onFloor));
+    const tense = on.filter((k) => now.bands[k] !== 'green');
+    const advice = {};
+    if (!tense.length) return advice;
+
+    const canStay = (x, y) => {
+      const { anchors } = P.getBodyAnchors(x, y, tilt);
+      return y >= P.CONFIG.minPelvisY && on.every((k) => {
+        const meta = P.LIMB_META[k];
+        const reach = Math.hypot(limbs[k].x - anchors[k].x, limbs[k].y - anchors[k].y);
+        return reach <= meta.fullReach && reach >= P.minLimbDist(meta.isArm) &&
+          (meta.isArm || limbs[k].y <= y + P.CONFIG.footMaxAboveHip);
+      });
+    };
+    const moves = [];
+    for (const [dx, dy, text] of SIDES) {
+      for (const far of TRY) {
+        const step = far / Math.hypot(dx, dy);
+        const [x, y] = [pelvisX + dx * step, pelvisY + dy * step];
+        if (canStay(x, y)) moves.push({ text, strain: evaluatePose(x, y, tilt, limbs, true).strain });
+      }
+    }
+
+    const hands = on.filter((k) => P.LIMB_META[k].isArm).length;
+    const feet = on.length - hands;
+    for (const k of tense) {
+      const isArm = P.LIMB_META[k].isArm;
+      const kind = limbs[k].grip?.kind;
+      const strain = now.strain[k];
+      const why = now.weakest[k] === 'hold'
+        ? now.offAngle[k] > 0.2 ? 'BAD ANGLE' : isArm && kind === 'sloper' ? 'SLIPPERY HOLD' : isArm && kind === 'edge' ? 'THIN HOLD' : 'TOO MUCH WEIGHT'
+        : now.weakest[k] === 'turn' ? (now.forces[k][0] * P.LIMB_META[k].side < 0 ? 'PULLING OUTWARDS' : 'PULLING INWARDS')
+        : now.ik[k].jointAngleDeg < (now.weakest[k] === 'joint' ? 150 : 110) ? (isArm ? 'BENT ARM' : 'BENT LEG')
+        : isArm ? 'PULLING SIDEWAYS' : 'HIPS OFF THE FOOT';
+
+      let best = null;
+      for (const move of moves) {
+        if (move.strain[k] > strain * (1 - WORTH)) continue;
+        if (on.some((o) => o !== k && move.strain[o] > Math.max(now.strain[o], move.strain[k], GREEN) + 0.02)) continue;
+        // Counting the other tense limbs too, so the cards agree on where the hips should go
+        const others = tense.reduce((sum, o) => sum + (o === k ? 0 : move.strain[o]), 0);
+        const score = move.strain[k] + others - (move.text === last[k]?.fix ? strain * STAY : 0);
+        if (!best || score < best.score) best = { score, text: move.text };
+      }
+      const fix = best ? best.text
+        : feet === 0 ? 'PUT A FOOT ON'
+        : isArm && hands === 1 ? 'ADD THE OTHER HAND'
+        : feet === 1 ? 'ADD THE OTHER FOOT'
+        : now.weakest[k] === 'hold' && why !== 'TOO MUCH WEIGHT' ? 'TRY ANOTHER HOLD' : 'AS GOOD AS IT GETS';
+      advice[k] = { why, fix };
+    }
+    return advice;
+  }
+
+  global.ChalkStrain = { STRENGTH, evaluate, evaluatePose, advise };
+})(window);

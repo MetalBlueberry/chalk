@@ -40,9 +40,13 @@
     }
 
     // Draw the holds under anchored limbs
-    const holds = P.LIMB_KEYS.map((k) => pose.limbs[k])
-      .filter((l) => l.anchored && (pose.onWall || l.y !== 0)).map((l) => [l.x, l.y]);
-    for (const [hx, hy] of holds) {
+    const holds = P.LIMB_KEYS.map((k) => pose.limbs[k]).filter((l) => l.anchored && (pose.onWall || l.y !== 0));
+    for (const { x: hx, y: hy, grip } of holds) {
+      if (grip) { // a bit larger than life, to see which way it faces
+        const H = global.ChalkHolds;
+        H.drawHold(ctx, toX(hx), toY(hy), H.radiusOf(grip) * scale * 1.4, { ...grip, color: 'teal' });
+        continue;
+      }
       ctx.fillStyle = '#f97316';
       ctx.strokeStyle = '#7c2d12';
       ctx.lineWidth = 1.5;
@@ -151,8 +155,8 @@
     ctx.restore();
   }
 
-  // Board order: P1, P2, ... then the test-only T poses
-  const byId = (a, b) => a.id[0].localeCompare(b.id[0]) || a.id.slice(1) - b.id.slice(1);
+  // Board order: positions (P1, P2, ...), kinds of hold (H), then the test-only T poses
+  const byId = (a, b) => 'PHT'.indexOf(a.id[0]) - 'PHT'.indexOf(b.id[0]) || a.id.slice(1) - b.id.slice(1);
   const titleOf = (pose) => `${pose.id} · ${pose.guide ? pose.guide.title : pose.name}`;
 
   const HOLD_GUIDE = [
@@ -284,9 +288,8 @@
     const items = P.BENCHMARK_POSES.filter((pose) => pose.id[0] === 'P')
       .sort(byId)
       .map((pose) => {
-        const ev = P.evaluatePose(pose.pelvisX, pose.pelvisY, pose.tilt, pose.limbs, pose.onWall);
-        const effort = P.effortOf(ev);
-        return { pose, ev, effort };
+        const ev = global.ChalkStrain.evaluate(pose);
+        return { pose, ev, effort: ev.effort };
       });
 
     container.textContent = '';

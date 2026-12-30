@@ -8,21 +8,35 @@ and the P poses appear in the game under the **?** button. T poses are test-only
 
 Effort is the score: it only goes up and never ends the climb. A fall happens only when you lose your holds, usually because tired limbs slip.
 
+How hard each limb works comes from the forces that hold you up (`strain.js`), not from a rule per position. The hands and feet
+together carry your weight and keep you from turning over, shared the way that costs your muscles least. A limb's strain is the
+share of its full strength in use, at its weakest part: elbow or knee, shoulder or hip, or holding on. The strengths are rough
+human values, **not fitted to the poses**: if one feels wrong, change the overall `FITNESS`, or how fast limbs tire, before the
+balance between the parts. The rules below are what should come out of it. Your weight hangs a little out from the wall, so your
+hands always have to pull you in: that is what makes slopers and badly turned edges tire you. Always by the same distance: hips
+close to the wall, drop knees and a flagging foot pressing on the wall are not there yet. The H poses show each kind of hold. `?model=old` in the address plays with the model before.
+
 | # | Rule | Checked by (pose) | Tuning |
 |---|---|---|---|
-| E0 | **A true rest** needs both hands and both feet on, hips between the feet, and either long arms with knees open to at least a right angle, or straight legs (then the arms may be bent). Bending both arms and knees is what costs. Wide legs are fine. Every other position on the wall is Easy at best. Outside a true rest a limb still recovers if it is fairly long (elbow or knee), on a good hold (no sloper for a hand, no badly loaded edge) and in the green. A hand that does not recover shows a little yellow, and nothing tires from that alone. A limb dangling free still recovers. | P1, P2; P3–P7 | `restKneeDeg`, `restFootMargin`, `workDrain`, `healElbowDeg`, `healKneeDeg`, `holdingTension`, `steadyMax` |
-| E1 | **A long arm is comfortable**, but only when a leg is taking weight. Bending it is harder. | P6, P7, P14 | `straightJointDeg`, `bentJointDeg`, `straightMaxTension`, `footSupportForRest` |
-| E2 | More points of contact is easier: four holds, then three, then one hand and one foot. | P1, P4, P6 | foot support in `evaluatePose` |
-| E3 | With no foot support, effort runs up: tiring on two arms, very quickly on one. **Climbing on your arms alone is expensive and tires them until they slip.** | P10, P12 | `twoArmHangDrain`, `oneArmHangDrain` |
-| E4 | A bent-arm lock-off with no feet is very hard. | P13 | `minElbowDeg` |
-| E5 | Adding a foot never makes the stance worse; a foot with no weight on it stays green. How far your hips may lean past your feet is the same with one foot or two. | T2 | |
-| E6 | A high, deeply bent leg is not tiring while the other foot is on a hold below. Once you stand up on the bent leg alone, it is hard. | P5, P11 | |
-| E7 | With one foot, the further your hips are from it, the harder. A straight leg costs less than a bent one. | P8, P15, P16, P17 | |
-| E8 | Swinging out past your feet (barn door) strains the opposite arm, soon into the red, and the leg carrying you. A straight arm does not save you from it. | P9 | `swingFull`, `swingArm`, `swingLeg` |
+| E0 | **Rest** is hips over your feet, legs straight, arms long. Any limb using less than a fifth of its strength recovers, the less the faster; above that it tires, faster and faster. A limb dangling free recovers. | P1; P2 | `GREEN`, `TIRE`, `TIRE_CURVE`, `LEVELS` |
+| E1 | **A long arm is comfortable**, because the pull goes straight along the bones. A slightly bent one costs slightly more: there is no angle where it suddenly changes. | P6, P7, P14 | `elbow`, `shoulder` |
+| E2 | More points of contact is easier: another hand or foot never makes a position cost more. | P1, P4, P6, T2 | |
+| E3 | With no foot support the arms carry everything: tiring on two, and on one you also swing. | P10, P12 | `grip`, `swing` |
+| E4 | A bent-arm lock-off with no feet is hard. | P13 | `elbow` |
+| E5 | A foot that cannot push down on its hold carries nothing, and stays green. | T2 | |
+| E6 | A high, deeply bent leg is not too bad while the other foot shares the weight. Once you stand up on the bent leg alone, it is hard. | P5, P11 | `knee` |
+| E7 | With one foot, the further your hips are from it, the harder. | P8, P15, P16, P17 | |
+| E8 | Swinging out past your feet (barn door) moves weight from your legs to your arms. On long arms it is bearable; bent ones soon go red. | P9 | `swing` |
 | E9 | Every hand move made with no leg helping costs a burst of effort, so moving fast does not make arms-only climbing cheap. | in game only | `campusMoveCost` |
-| E10 | With one hand and one foot, what counts is how long your body is. Both arm and leg long is the best (Easy), either one bent is Tiring, both bent is Hard: the hand and foot are close and muscle has to hold you. | P6, P14, P19, P20 | `foldedElbowDeg`, `foldedKneeDeg`, `oneLimbFoldDrain`, `bothFoldedDrain` |
+| E10 | With one hand and one foot, both arm and leg long is best. A bent leg under your weight is what costs most. | P6, P14, P18, P19, P20 | `knee`, `hip` |
 | E11 | A foot left well above the hips (they dropped below it) tires very fast and soon comes off, the higher the faster. | | `footMaxAboveHip`, `highFootTireRate`, `highFootTireGain` |
 | E12 | With no hand on, feet on holds keep you up only for a while. Straight legs, hips over the feet and no strain last several seconds; strained or bent legs give about half a second. One foot is worse than two. Then you fall, or the rope catches you. | in game only | `noHandDrainSlow`, `noHandDrainFast` |
+| E13 | The card of a limb that is not green says **why** (bent arm, bad angle, slippery hold...) and **what would help**. A hip move is only advised after trying it out: it must clearly ease that limb without making another one the new problem. | | `WORTH`, `TRY` |
+| E14 | A bent arm pulls out, away from the body (a gaston), with about two thirds of the strength it pulls in with (a side pull). | H4, H5 | `turnIn`, `turnOut` |
+| E15 | **Mistakes cost time, not the climb.** Tiring grows steeply with strain, but even the worst position leaves about 6 s. Recovering is slower: about 15 s from spent to fresh in a perfect rest, longer in a merely good one. | P1, P13, P18 | `TIRE`, `TIRE_CURVE`, `TIRE_MOST`, `RECOVER`, `wallRecovery` |
+| E16 | An edge shows a dial when its limb is not green, and while moving the body: the green slice is where it works, the needle the way you load it now. Moving the body also shows a line down from your centre of mass. | H9, H10 | |
+| E17 | The body stays where you put it while your limbs are fresh and at ease. The harder or more tired the worst one is, the more you sag and drift towards the middle of your holds. | P1, P18 | `driftFresh`, `driftSpent`, `gravitySagRate` |
+| E18 | A limb's **colour** is how hard it works right now; its **shaking** is how little it has left, starting at about a third spent. The bar on its card is the stamina left. | | |
 
 ## Technique taught
 
@@ -91,7 +105,7 @@ Turned on with the rope button in the top bar (or in the editor); it replaces th
 
 | # | Rule | Tuning |
 |---|---|---|
-| H1 | A hand holding on in the red gets sweaty. Resting does not dry it. | `sweatRate`, `yellowMax` |
+| H1 | A hand holding on slowly gets sweaty, the harder it works the faster. Resting does not dry it. | `sweatRate` |
 | H2 | A sweaty hand tires faster, up to twice as fast, so it slips sooner. Grabbing is no harder. Feet don't sweat. | `sweatPenalty` |
 | H0 | A hold behind your waist, or behind a hanging quickdraw, shares the spot with it: lift the finger to grab the hold, or keep it still and the hand chalks up, takes a quickdraw or rope, or unhooks. Having done that, lifting there leaves the hand posed, not grabbing. | |
 | H3 | On the wall, drag a free hand to the chalk bag, low at the back of the waist, and keep it there for about a second to dry it. There is no chalking on the mat (H4). | `chalkTime`, `chalkSnapRadius`, `chalkDrop` |
@@ -104,8 +118,8 @@ A harder hold pushes the limb towards red, which also costs effort, tires it and
 | # | Rule | Tuning |
 |---|---|---|
 | G1 | **Jug:** easy from any direction. | |
-| G2 | **Sloper:** a hand works harder from any angle. Feet stand on it like a jug. | `sloperGrip`, `sloperExtra` |
-| G3 | **Edge:** loads one way (or both opposite ways), turned to any angle. The force goes along the forearm or shin: a hand pulls from the hold towards its elbow, a foot pushes from its knee into it. Inside the good angle it is a jug; further off, redder. Feet get a wider angle. A foot carrying no weight doesn't care. | `edgeHandCone`, `edgeFootCone`, `edgeFalloff`, `edgePenalty` |
+| G2 | **Sloper:** nothing to hook, so a hand holds with less than half its strength, from any angle. Feet stand on it like a jug. | `SLOPER` |
+| G3 | **Edge:** loads one way (or both opposite ways), turned to any angle. What counts is the way you really pull or push on it: as good as a jug that way, poor across it, and only friction backwards. Fingers stay hooked, and can pull you in to the wall, only while you load it its own way. Your body shifts weight to other limbs when it can. | `EDGE`, `HOOK`, `PULL_OUT` |
 | G4 | **Foot chip:** feet only, drawn tiny. | |
 | G5 | **Big** (jug, sloper or edge): takes two limbs. Every other hold takes one (C5). | |
 
@@ -118,7 +132,7 @@ A harder hold pushes the limb towards red, which also costs effort, tires it and
 
 ## Ideas and open questions
 
-- Flag: the free leg should work as a counterweight. Today only the hips count as the centre of mass, so P18 is rated like any long arm over a bent leg (Tiring), though it was first proposed as Easy.
+- Flag: the free leg now counts in your centre of mass, so it is a counterweight. In real life the foot also presses on the wall, which is not there yet.
 
 Note moves that feel wrong here, with what you did and what you expected.
 

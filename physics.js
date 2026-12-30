@@ -32,6 +32,8 @@
     lastHandStretchRatio: 1.5,  // ...and so does the last hand
     campusMoveCost: 20,         // core spent moving a hand with no leg helping, however fast you are
     gravitySagRate: 0.09,
+    driftFresh: 0.1,         // share of the sag and sideways drift while your limbs are fresh and at ease...
+    driftSpent: 0.6,         // ...and when one is at its limit
     minPelvisY: 0.34,
     maxWallMargin: 0.18,
 
@@ -48,6 +50,7 @@
     fatigueRate: 0.30,       // fatigue/sec at max stress
     holdRecoveryRate: 0.18,  // recovery/sec while resting on hold
     freeRecoveryRate: 0.30,  // recovery/sec while dangling free
+    wallRecovery: 0.37,      // share of that when hanging on the wall: a bad position has to cost something
     slipFatigueReset: 0.52,
     stressCoreDrain: 6.8,    // spillover core drain/sec per stressed limb
     bodySensitivity: 0.0046,
@@ -58,7 +61,7 @@
     straightMaxTension: 0.52, // an extended limb never works harder than this (medium)
     restKneeDeg: 90,          // resting needs both knees at least this open
     restFootMargin: 0.06,     // how far past a foot the hips may hang and still rest (m)
-    sweatRate: 0.17,          // sweat/sec on a hand in the red (full in about 6 s)
+    sweatRate: 0.07,          // sweat/sec on a hand in the red (full in about 14 s); the less it works, the slower
     sweatPenalty: 1,          // extra fatigue at full sweat: 1 = tires twice as fast
     chalkTime: 0.9,           // seconds a hand stays in the bag to get dry
     chalkSnapRadius: 0.16,    // how close a dragged hand has to get to the bag (m)
@@ -676,7 +679,7 @@
     },
     {
       name: 'Bent arm by the body, one crouched leg',
-      id: 'P19', effort: 'Hard',
+      id: 'P19', effort: 'Very hard',
       note: 'Hand and foot close together, both bent: the opposite of P6',
       guide: { title: 'Crouched, arm tucked in', tip: 'Hand and foot close together: your muscles hold everything.' },
       onWall: true,
@@ -691,9 +694,9 @@
     },
     {
       name: 'One-arm reach, arm to the side',
-      id: 'P18', effort: 'Tiring',
-      note: 'Flag: same-side hand and foot, the free leg as counterweight',
-      guide: { title: 'One-arm reach', tip: 'Right hand and right foot on. The long left leg counterbalances while the left hand reaches up.' },
+      id: 'P18', effort: 'Hard',
+      note: 'Same-side hand and foot: most of the weight is on the bent leg',
+      guide: { title: 'One-arm reach', tip: 'The arm hangs long, so the bent right leg holds most of you. Straighten it and this gets easy.' },
       onWall: true,
       pelvisX: 1.30, pelvisY: 1.05, tilt: 0,
       limbs: {
@@ -736,7 +739,7 @@
     },
     {
       name: 'Straight arm, one leg far out',
-      id: 'P15', effort: 'Hard',
+      id: 'P15', effort: 'Tiring',
       note: 'Bent leg far out to the side on one arm',
       guide: { title: 'Straight arm + leg far out', tip: 'Long arm, but the foot is well off to the side.' },
       onWall: true,
@@ -792,7 +795,7 @@
         LF: { x: 1.16, y: 0.00, anchored: true },
         RF: { x: 1.44, y: 0.00, anchored: true },
       },
-      expect: { LH: 'green', RH: 'green', LF: 'green', RF: 'green', drainMax: 0.05 },
+      expect: { LH: 'green', RH: 'green', LF: 'green', RF: 'green' },
     },
     {
       name: 'Rest stance (straight)',
@@ -807,12 +810,12 @@
         LF: { x: 1.16, y: 0.27, anchored: true },
         RF: { x: 1.44, y: 0.27, anchored: true },
       },
-      expect: { LH: 'green', RH: 'green', LF: 'green', RF: 'green', drainMax: 0.25 },
+      expect: { LH: 'green', RH: 'green', LF: 'green', RF: 'green' },
     },
     {
       name: 'Starter 4-hold crouch',
       id: 'P3',
-      effort: 'Easy', guide: { title: 'Frog crouch', tip: 'Hips low over both feet, arms relaxed.' },
+      effort: 'Tiring', guide: { title: 'Frog crouch', tip: 'Hips low over both feet, arms relaxed.' },
       note: 'Feet under core, slight bent arms = green + mild slow drain',
       onWall: true,
       pelvisX: 1.30, pelvisY: 0.84, tilt: 0,
@@ -822,7 +825,7 @@
         LF: { x: 1.00, y: 0.30, anchored: true },
         RF: { x: 1.60, y: 0.38, anchored: true },
       },
-      expect: { LH: 'green', RH: 'green', LF: 'green', RF: 'green', drainMax: 1.2 },
+      expect: { LH: 'green', RH: 'green', LF: 'yellow', RF: 'yellow' },
     },
     {
       name: 'Straight-arm dead hang',
@@ -837,13 +840,13 @@
         LF: { x: 1.20, y: 0.36, anchored: false },
         RF: { x: 1.40, y: 0.36, anchored: false },
       },
-      expect: { LH: 'yellow', RH: 'yellow', LF: 'green', RF: 'green', drainMin: 1.0, drainMax: 4.5 },
+      expect: { LH: 'yellow', RH: 'yellow', LF: 'green', RF: 'green' },
     },
     {
       name: 'Bent-arm lock-off',
       id: 'P13',
-      effort: 'Very hard', guide: { title: 'Lock-off, no feet', tip: 'Bent arms holding all your weight.' },
-      note: 'No feet, chest pulled up sharply = RED',
+      effort: 'Hard', guide: { title: 'Lock-off, no feet', tip: 'Bent arms holding all your weight.' },
+      note: 'No feet, chest pulled up sharply',
       onWall: true,
       pelvisX: 1.30, pelvisY: 1.38, tilt: 0,
       limbs: {
@@ -852,12 +855,12 @@
         LF: { x: 1.20, y: 0.72, anchored: false },
         RF: { x: 1.40, y: 0.72, anchored: false },
       },
-      expect: { LH: 'red', RH: 'red', drainMin: 5.0 },
+      expect: { LH: 'yellow', RH: 'yellow' },
     },
     {
       name: '3-hold stance (LF under CoM)',
       id: 'P4',
-      effort: 'Easy', guide: { title: 'Three points', tip: 'One foot under the hips. Easy, but not a full rest.' },
+      effort: 'Tiring', guide: { title: 'Three points', tip: 'One foot under the hips. Easy, but not a full rest.' },
       note: 'Two long arms + one foot under the hips = easy, not rest',
       onWall: true,
       pelvisX: 1.18, pelvisY: 1.04, tilt: 0,
@@ -867,7 +870,7 @@
         LF: { x: 1.14, y: 0.28, anchored: true },
         RF: { x: 1.40, y: 0.48, anchored: false },
       },
-      expect: { LH: 'green', RH: 'green', LF: 'green', RF: 'green', drainMax: 0.6 },
+      expect: { LH: 'green', RH: 'yellow', LF: 'yellow', RF: 'green' },
     },
     {
       name: 'Adding unloaded RF (high/wide)',
@@ -882,13 +885,13 @@
         LF: { x: 1.14, y: 0.28, anchored: true },
         RF: { x: 1.72, y: 0.90, anchored: true },
       },
-      expect: { LH: 'green', RH: 'green', LF: 'green', RF: 'green', drainMax: 0.6 },
+      expect: { LH: 'green', RH: 'green', LF: 'yellow', RF: 'yellow' },
     },
     {
       name: 'High step, lower foot on',
       id: 'P5',
-      note: 'Bent high leg but the lower leg still holds you = not tiring',
-      effort: 'Easy', guide: { title: 'High step, foot below', tip: 'Lower foot still on: it carries you, the bent leg waits.' },
+      note: 'Bent high leg, but the lower leg still shares the weight',
+      effort: 'Tiring', guide: { title: 'High step, foot below', tip: 'Lower foot still on: it carries you, the bent leg waits.' },
       onWall: true,
       pelvisX: 1.08, pelvisY: 1.20, tilt: 0,
       limbs: {
@@ -897,13 +900,13 @@
         LF: { x: 1.12, y: 0.98, anchored: true },
         RF: { x: 1.45, y: 0.52, anchored: true },
       },
-      expect: { LH: 'green', RH: 'green', LF: 'green', RF: ['green', 'yellow'], drainMax: 1.5 },
+      expect: { LH: 'yellow', RH: 'green', LF: 'yellow', RF: ['green', 'yellow'] },
     },
     {
       name: 'High-step loaded (weight on LF)',
       id: 'P11',
       note: 'Lower foot released: everything is on the bent leg = RED',
-      effort: 'Hard', guide: { title: 'Stand up on a high step', tip: 'Lower foot off: one deeply bent leg lifts you.' },
+      effort: 'Very hard', guide: { title: 'Stand up on a high step', tip: 'Lower foot off: one deeply bent leg lifts you.' },
       onWall: true,
       pelvisX: 1.08, pelvisY: 1.20, tilt: 0,
       limbs: {
@@ -912,13 +915,13 @@
         LF: { x: 1.12, y: 0.98, anchored: true },
         RF: { x: 1.45, y: 0.52, anchored: false },
       },
-      expect: { LF: 'red', drainMin: 5.0 },
+      expect: { LF: 'red' },
     },
     {
       name: 'Wide split (weight centered)',
       id: 'P2',
-      effort: 'Rest', guide: { title: 'Wide split', tip: 'Hips centered, arms long: a rest, even with wide legs.' },
-      note: 'Wide but centered with long arms = a rest',
+      effort: 'Easy', guide: { title: 'Wide split', tip: 'Hips centered, arms long. Close to a rest, but wide legs push sideways.' },
+      note: 'Wide but centered with long arms = nearly a rest',
       onWall: true,
       pelvisX: 1.30, pelvisY: 0.96, tilt: 0,
       limbs: {
@@ -927,12 +930,12 @@
         LF: { x: 0.66, y: 0.44, anchored: true },
         RF: { x: 1.94, y: 0.44, anchored: true },
       },
-      expect: { LF: 'green', RF: 'green', drainMax: 0.05 },
+      expect: { LF: 'green', RF: 'green' },
     },
     {
       name: 'Side pull on straight right arm',
       id: 'P7', guide: { title: 'Side pull', tip: 'One long arm, both legs off to one side.' },
-      effort: 'Easy',
+      effort: 'Tiring',
       note: 'Hanging off to the left, right arm and legs extended = comfortable, not RED',
       onWall: true,
       pelvisX: 1.30, pelvisY: 1.05, tilt: 0,
@@ -942,7 +945,7 @@
         LF: { x: 1.60, y: 0.39, anchored: true },
         RF: { x: 1.83, y: 0.39, anchored: true },
       },
-      expect: { RH: ['green', 'yellow'], LF: ['green', 'yellow'], RF: ['green', 'yellow'], drainMax: 2.0 },
+      expect: { RH: ['green', 'yellow'], LF: ['green', 'yellow'], RF: ['green', 'yellow'] },
     },
     {
       name: 'Straight arm over one leg',
@@ -957,7 +960,7 @@
         LF: { x: 1.30, y: 0.28, anchored: true },
         RF: { x: 1.52, y: 0.55, anchored: false },
       },
-      expect: { RH: ['green', 'yellow'], LF: 'green', drainMax: 2.0 },
+      expect: { RH: ['green', 'yellow'], LF: 'yellow' },
     },
     {
       name: 'One straight arm, no feet',
@@ -972,7 +975,7 @@
         LF: { x: 1.20, y: 0.31, anchored: false },
         RF: { x: 1.40, y: 0.31, anchored: false },
       },
-      expect: { RH: 'red', drainMin: 10 },
+      expect: { RH: 'red' },
     },
     {
       name: 'Off-balance barn door',
@@ -987,7 +990,232 @@
         LF: { x: 0.94, y: 0.42, anchored: true },
         RF: { x: 1.22, y: 0.40, anchored: true },
       },
-      expect: { LH: ['yellow', 'red'], drainMin: 2.0 },
+      expect: { LH: ['yellow', 'red'] },
+    },
+    // Kinds of hold: the same few stances, changing only what you hold or stand on
+    {
+      name: 'Jugs',
+      id: 'H1', effort: 'Tiring',
+      note: 'The stance to compare the next ones with',
+      onWall: true,
+      pelvisX: 1.3, pelvisY: 1, tilt: 0,
+      limbs: {
+        LH: { x: 1, y: 1.85, anchored: true },
+        RH: { x: 1.6, y: 1.85, anchored: true },
+        LF: { x: 1.1, y: 0.4, anchored: true },
+        RF: { x: 1.5, y: 0.4, anchored: true },
+      },
+      expect: { LH: 'green', RH: 'green', LF: 'yellow', RF: 'yellow' },
+    },
+    {
+      name: 'Slopers',
+      id: 'H2', effort: 'Tiring',
+      note: 'Nothing to hook: pulling yourself in is what tires',
+      onWall: true,
+      pelvisX: 1.3, pelvisY: 1, tilt: 0,
+      limbs: {
+        LH: { x: 1, y: 1.85, anchored: true, grip: { kind: 'sloper' } },
+        RH: { x: 1.6, y: 1.85, anchored: true, grip: { kind: 'sloper' } },
+        LF: { x: 1.1, y: 0.4, anchored: true },
+        RF: { x: 1.5, y: 0.4, anchored: true },
+      },
+      expect: { LH: 'yellow', RH: 'yellow', LF: 'yellow', RF: 'yellow' },
+    },
+    {
+      name: 'Edges, slot on top',
+      id: 'H3', effort: 'Tiring',
+      note: 'You pull down on them: as good as it gets for an edge',
+      onWall: true,
+      pelvisX: 1.3, pelvisY: 1, tilt: 0,
+      limbs: {
+        LH: { x: 1, y: 1.85, anchored: true, grip: { kind: 'edge', dir: 0 } },
+        RH: { x: 1.6, y: 1.85, anchored: true, grip: { kind: 'edge', dir: 0 } },
+        LF: { x: 1.1, y: 0.4, anchored: true },
+        RF: { x: 1.5, y: 0.4, anchored: true },
+      },
+      expect: { LH: 'green', RH: 'green', LF: 'yellow', RF: 'yellow' },
+    },
+    {
+      name: 'Side pull, bent arm',
+      id: 'H4', effort: 'Hard',
+      note: 'The hand pulls in, towards your body. Compare with H5',
+      onWall: true,
+      pelvisX: 1.3, pelvisY: 1.02, tilt: 0,
+      limbs: {
+        LH: { x: 1, y: 1, anchored: false },
+        RH: { x: 1.6, y: 1.55, anchored: true, grip: { kind: 'edge', dir: 270 } },
+        LF: { x: 1.4, y: 0.4, anchored: true },
+        RF: { x: 1.7, y: 0.4, anchored: true },
+      },
+      expect: { RH: 'yellow' },
+    },
+    {
+      name: 'Gaston, bent arm',
+      id: 'H5', effort: 'Hard',
+      note: 'The opposite of H4: same hold and arm, but the hand pulls out, as if opening a lift door. Arms are weaker that way',
+      onWall: true,
+      pelvisX: 1.3, pelvisY: 1.02, tilt: 0,
+      limbs: {
+        LH: { x: 1, y: 1, anchored: false },
+        RH: { x: 1.6, y: 1.55, anchored: true, grip: { kind: 'edge', dir: 90 } },
+        LF: { x: 0.9, y: 0.4, anchored: true },
+        RF: { x: 1.2, y: 0.4, anchored: true },
+      },
+      expect: { RH: 'red' },
+    },
+    {
+      name: 'Edges, slots inside and tilted',
+      id: 'H6', effort: 'Tiring',
+      note: 'The holds of Tilted (white 7b): pull down and outwards at once',
+      onWall: true,
+      pelvisX: 1.3, pelvisY: 1, tilt: 0,
+      limbs: {
+        LH: { x: 1, y: 1.85, anchored: true, grip: { kind: 'edge', dir: 310 } },
+        RH: { x: 1.6, y: 1.85, anchored: true, grip: { kind: 'edge', dir: 50 } },
+        LF: { x: 1.1, y: 0.4, anchored: true },
+        RF: { x: 1.5, y: 0.4, anchored: true },
+      },
+      expect: { LH: 'green', RH: 'green', LF: 'yellow', RF: 'yellow' },
+    },
+    {
+      name: 'Edges upside down, overhead',
+      id: 'H7', effort: 'Tiring',
+      note: 'Underclings above you: nothing to pull on',
+      onWall: true,
+      pelvisX: 1.3, pelvisY: 1, tilt: 0,
+      limbs: {
+        LH: { x: 1, y: 1.85, anchored: true, grip: { kind: 'edge', dir: 180 } },
+        RH: { x: 1.6, y: 1.85, anchored: true, grip: { kind: 'edge', dir: 180 } },
+        LF: { x: 1.1, y: 0.4, anchored: true },
+        RF: { x: 1.5, y: 0.4, anchored: true },
+      },
+      expect: { LH: 'yellow', RH: 'yellow', LF: 'yellow', RF: 'yellow' },
+    },
+    {
+      name: 'Edges upside down, at the waist',
+      id: 'H8', effort: 'Hard',
+      note: 'Underclings where they work: you pull up, your legs push',
+      onWall: true,
+      pelvisX: 1.3, pelvisY: 1, tilt: 0,
+      limbs: {
+        LH: { x: 1.05, y: 1.2, anchored: true, grip: { kind: 'edge', dir: 180 } },
+        RH: { x: 1.55, y: 1.2, anchored: true, grip: { kind: 'edge', dir: 180 } },
+        LF: { x: 1.1, y: 0.4, anchored: true },
+        RF: { x: 1.5, y: 0.4, anchored: true },
+      },
+      expect: { LH: 'yellow', RH: 'yellow', LF: 'yellow', RF: 'yellow' },
+    },
+    {
+      name: 'Side pull, leaning away',
+      id: 'H9', effort: 'Tiring',
+      note: 'The edge loads towards you: lean back on a long arm',
+      onWall: true,
+      pelvisX: 1.3, pelvisY: 1.05, tilt: 0,
+      limbs: {
+        LH: { x: 1, y: 1, anchored: false },
+        RH: { x: 1.9, y: 1.93, anchored: true, grip: { kind: 'edge', dir: 270 } },
+        LF: { x: 1.6, y: 0.39, anchored: true },
+        RF: { x: 1.83, y: 0.39, anchored: true },
+      },
+      expect: { RH: 'red', LF: 'green', RF: 'yellow' },
+    },
+    {
+      name: 'Side pull, wrong side',
+      id: 'H10', effort: 'Very hard',
+      note: 'Same position, but the slot faces you',
+      onWall: true,
+      pelvisX: 1.3, pelvisY: 1.05, tilt: 0,
+      limbs: {
+        LH: { x: 1, y: 1, anchored: false },
+        RH: { x: 1.9, y: 1.93, anchored: true, grip: { kind: 'edge', dir: 90 } },
+        LF: { x: 1.6, y: 0.39, anchored: true },
+        RF: { x: 1.83, y: 0.39, anchored: true },
+      },
+      expect: { RH: 'red', LF: 'red', RF: 'green' },
+    },
+    {
+      name: 'Side pull, two-way edge',
+      id: 'H11', effort: 'Tiring',
+      note: 'Works whichever side you hang on',
+      onWall: true,
+      pelvisX: 1.3, pelvisY: 1.05, tilt: 0,
+      limbs: {
+        LH: { x: 1, y: 1, anchored: false },
+        RH: { x: 1.9, y: 1.93, anchored: true, grip: { kind: 'edge', dir: 90, both: true } },
+        LF: { x: 1.6, y: 0.39, anchored: true },
+        RF: { x: 1.83, y: 0.39, anchored: true },
+      },
+      expect: { RH: 'red', LF: 'green', RF: 'yellow' },
+    },
+    {
+      name: 'Dead hang on slopers',
+      id: 'H12', effort: 'Very hard',
+      note: 'P10 on slopers',
+      onWall: true,
+      pelvisX: 1.3, pelvisY: 1.1, tilt: 0,
+      limbs: {
+        LH: { x: 1.08, y: 2.15, anchored: true, grip: { kind: 'sloper' } },
+        RH: { x: 1.52, y: 2.15, anchored: true, grip: { kind: 'sloper' } },
+        LF: { x: 1.2, y: 0.36, anchored: false },
+        RF: { x: 1.4, y: 0.36, anchored: false },
+      },
+      expect: { LH: 'red', RH: 'red' },
+    },
+    {
+      name: 'Wide feet on jugs',
+      id: 'H13', effort: 'Tiring',
+      note: 'The stance to compare the next two with',
+      onWall: true,
+      pelvisX: 1.3, pelvisY: 0.95, tilt: 0,
+      limbs: {
+        LH: { x: 1, y: 1.85, anchored: true },
+        RH: { x: 1.6, y: 1.85, anchored: true },
+        LF: { x: 0.85, y: 0.45, anchored: true },
+        RF: { x: 1.75, y: 0.45, anchored: true },
+      },
+      expect: { LH: 'green', RH: 'green', LF: 'yellow', RF: 'yellow' },
+    },
+    {
+      name: 'Wide feet, edges the right way',
+      id: 'H14', effort: 'Tiring',
+      note: 'Each foot pushes out into its slot, but your weight still goes mostly down, across it',
+      onWall: true,
+      pelvisX: 1.3, pelvisY: 0.95, tilt: 0,
+      limbs: {
+        LH: { x: 1, y: 1.85, anchored: true },
+        RH: { x: 1.6, y: 1.85, anchored: true },
+        LF: { x: 0.85, y: 0.45, anchored: true, grip: { kind: 'edge', dir: 270 } },
+        RF: { x: 1.75, y: 0.45, anchored: true, grip: { kind: 'edge', dir: 90 } },
+      },
+      expect: { LH: 'yellow', RH: 'yellow', LF: 'yellow', RF: 'yellow' },
+    },
+    {
+      name: 'Wide feet, edges the wrong way',
+      id: 'H15', effort: 'Tiring',
+      note: 'Barely worse: with the slot sideways, a foot mostly stands on friction either way',
+      onWall: true,
+      pelvisX: 1.3, pelvisY: 0.95, tilt: 0,
+      limbs: {
+        LH: { x: 1, y: 1.85, anchored: true },
+        RH: { x: 1.6, y: 1.85, anchored: true },
+        LF: { x: 0.85, y: 0.45, anchored: true, grip: { kind: 'edge', dir: 90 } },
+        RF: { x: 1.75, y: 0.45, anchored: true, grip: { kind: 'edge', dir: 270 } },
+      },
+      expect: { LH: 'yellow', RH: 'yellow', LF: 'yellow', RF: 'yellow' },
+    },
+    {
+      name: 'Feet on chips',
+      id: 'H16', effort: 'Tiring',
+      note: 'Chips are small, but a foot stands on them like on a jug',
+      onWall: true,
+      pelvisX: 1.3, pelvisY: 1, tilt: 0,
+      limbs: {
+        LH: { x: 1, y: 1.85, anchored: true },
+        RH: { x: 1.6, y: 1.85, anchored: true },
+        LF: { x: 1.1, y: 0.4, anchored: true, grip: { kind: 'chip' } },
+        RF: { x: 1.5, y: 0.4, anchored: true, grip: { kind: 'chip' } },
+      },
+      expect: { LH: 'green', RH: 'green', LF: 'yellow', RF: 'yellow' },
     },
   ];
 

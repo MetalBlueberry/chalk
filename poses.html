@@ -50,7 +50,7 @@
       max-width: 1500px;
       margin: 0 auto;
       display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+      grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr));
       gap: 14px;
     }
     .board {
@@ -101,9 +101,13 @@
     .badge.pass { background: rgba(34, 197, 94, 0.22); color: #86efac; }
     .badge.fail { background: rgba(239, 68, 68, 0.25); color: #fca5a5; }
     .note { margin: 0; font-size: 11px; color: var(--muted); }
+    .group { grid-column: 1 / -1; margin: 8px 0 0; font-size: 18px; }
+    .models { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .model { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+    .model h3 { margin: 0; font-size: 12px; display: flex; justify-content: space-between; align-items: center; }
     .card canvas {
       width: 100%;
-      height: 220px;
+      aspect-ratio: 240 / 220;
       border-radius: 10px;
       background: #ded0b8;
       display: block;
@@ -149,6 +153,7 @@
   <header>
     <div>
       <h1>Chalk — Benchmark Pose Validator</h1>
+      <p class="note">In the game: % of that limb's full strength. Purple arrows: which way you pull or push on each hold. Purple dot: your centre of mass. Holds also have to pull you in to the wall, which the arrows cannot show.</p>
     </div>
     <div id="summary" class="summary">Checking poses…</div>
   </header>
@@ -162,6 +167,7 @@
   </div>
 
   <script src="physics.js"></script>
+  <script src="strain.js"></script>
   <script src="holds.js"></script>
   <script src="guide.js"></script>
   <script>
@@ -175,50 +181,96 @@
       return Array.isArray(expected) ? expected.includes(actual) : actual === expected;
     }
 
-    for (const pose of [...P.BENCHMARK_POSES].sort(byId)) {
-      const ev = P.evaluatePose(pose.pelvisX, pose.pelvisY, pose.tilt, pose.limbs, pose.onWall);
+    // What a model gets wrong about a pose
+    function check(pose, ev, effort) {
       const issues = [];
       for (const k of P.LIMB_KEYS) {
         if (!bandMatches(ev.bands[k], pose.expect[k])) {
           issues.push(`${k}: got ${ev.bands[k]} (${ev.tensions[k].toFixed(2)}), expected ${JSON.stringify(pose.expect[k])}`);
         }
       }
-      if (pose.expect.drainMin !== undefined && ev.coreDrain < pose.expect.drainMin) {
-        issues.push(`drain: ${ev.coreDrain.toFixed(2)}/s < min ${pose.expect.drainMin}`);
-      }
-      if (pose.expect.drainMax !== undefined && ev.coreDrain > pose.expect.drainMax) {
-        issues.push(`drain: ${ev.coreDrain.toFixed(2)}/s > max ${pose.expect.drainMax}`);
-      }
-      const effort = P.effortOf(ev);
       if (effort !== pose.effort) issues.push(`effort: got ${effort}, expected ${pose.effort}`);
-      const ok = issues.length === 0;
-      if (ok) passCount++;
+      return issues;
+    }
 
-      const card = document.createElement('section');
-      card.className = 'card';
-      card.innerHTML = `
-        <div class="card-top">
-          <h2>${titleOf(pose)}</h2>
-          <span class="badge ${ok ? 'pass' : 'fail'}">${ok ? 'PASS' : 'FAIL'}</span>
-        </div>
-        <p class="note">${pose.note}</p>
+    // Which way you pull or push on each hold, as an arrow (longer is more), and your centre of mass. Same scale as drawPose
+    function drawForces(canvas, pose, ev) {
+      const ctx = canvas.getContext('2d');
+      const minY = Math.min(0, pose.pelvisY - 1.15);
+      const at = (x, y) => [120 + (x - 1.30) * 84, 202 - (y - minY) * 84];
+      ctx.lineCap = 'round';
+      for (const [k, onYou] of Object.entries(ev.forces || {})) {
+        const [fx, fy] = onYou.map((v) => -v); // what you do to the hold
+        const size = Math.hypot(fx, fy);
+        if (size < 0.03) continue;
+        const [x, y] = at(pose.limbs[k].x, pose.limbs[k].y);
+        const [ux, uy] = [fx / size, -fy / size];
+        const [ex, ey] = [x + ux * size * 60, y + uy * size * 60];
+        for (const [color, width] of [['#ffffff', 6], ['#7c3aed', 3]]) {
+          ctx.strokeStyle = color;
+          ctx.lineWidth = width;
+          ctx.beginPath();
+          ctx.moveTo(x, y);
+          ctx.lineTo(ex, ey);
+          ctx.moveTo(ex - ux * 7 - uy * 5, ey - uy * 7 + ux * 5);
+          ctx.lineTo(ex, ey);
+          ctx.lineTo(ex - ux * 7 + uy * 5, ey - uy * 7 - ux * 5);
+          ctx.stroke();
+        }
+      }
+      if (!ev.com) return;
+      ctx.fillStyle = '#7c3aed';
+      ctx.beginPath();
+      ctx.arc(...at(ev.com.x, ev.com.y), 5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    const model = (name, ev, issues, foot, share = ev.tensions) => `
+      <div class="model">
+        <h3>${name} ${issues ? `<span class="badge ${issues.length ? 'fail' : 'pass'}">${issues.length ? 'FAIL' : 'PASS'}</span>` : ''}</h3>
         <canvas></canvas>
         <div class="metrics">
           ${P.LIMB_KEYS.map((k) => `
             <div class="limb-row">
               <span><span class="dot" style="background:${P.stressToColor(ev.tensions[k])}"></span>${k}</span>
-              <span>${Math.round(ev.tensions[k] * 100)}% · ${Math.round(ev.ik[k].jointAngleDeg)}°</span>
+              <span>${ev.offAngle[k] > 0.2 ? '⚠ angle · ' : ''}${Math.round(share[k] * 100)}%</span>
             </div>
           `).join('')}
         </div>
-        <div class="foot">
-          <span>Feet load: ${Math.round(ev.footSupport * 100)}%</span>
-          <span>${effort} · Effort: +${ev.coreDrain.toFixed(1)}/s</span>
-        </div>
-        ${ok ? '' : `<div class="mismatch">${issues.join('<br>')}</div>`}
-      `;
+        <div class="foot">${foot}</div>
+        <div class="mismatch">${(issues || []).join('<br>')}</div>
+      </div>`;
+
+    const HEADINGS = { P: 'Positions', H: 'Kinds of hold', T: 'Tests' };
+    let group = '';
+    for (const pose of [...P.BENCHMARK_POSES].sort(byId)) {
+      if (pose.id[0] !== group) {
+        group = pose.id[0];
+        const heading = document.createElement('h2');
+        heading.className = 'group';
+        heading.textContent = HEADINGS[group];
+        grid.appendChild(heading);
+      }
+      const ev = P.evaluatePose(pose.pelvisX, pose.pelvisY, pose.tilt, pose.limbs, pose.onWall);
+      const effort = P.effortOf(ev);
+      const trial = window.ChalkStrain.evaluate(pose);
+      const trialIssues = check(pose, trial, trial.effort);
+      if (!trialIssues.length) passCount++;
+
+      const card = document.createElement('section');
+      card.className = 'card';
+      card.innerHTML = `
+        <div class="card-top"><h2>${titleOf(pose)}</h2><span class="badge">Label: ${pose.effort}</span></div>
+        <p class="note">${pose.note}</p>
+        <div class="models">
+          ${model('Before', ev, null, `<span>${effort} · +${ev.coreDrain.toFixed(1)}/s</span><span>Feet ${Math.round(ev.footSupport * 100)}%</span>`)}
+          ${model('In the game', trial, trialIssues, `<span>${trial.effort} · cost ${trial.cost.toFixed(2)}</span><span>Feet ${Math.round(trial.footSupport * 100)}%</span>`, trial.strain)}
+        </div>`;
       grid.appendChild(card);
-      drawPose(card.querySelector('canvas'), pose, ev);
+      const [now, next] = card.querySelectorAll('canvas');
+      drawPose(now, pose, ev);
+      drawPose(next, pose, trial);
+      drawForces(next, pose, trial);
     }
 
     window.ChalkGuide.renderGuide(document.getElementById('guideGrid'));
