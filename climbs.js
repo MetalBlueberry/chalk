@@ -1,6 +1,8 @@
 /* Chalk — recorded climbs: the proof that a route can be done, and "show me how".
  * A climb is where the climber was, twenty times a second, in its own map's coordinates, plus the holds it used.
- * It counts for any map that still has those holds and that finish, so changing one route keeps the others.
+ * It counts only for the map it was recorded on: each recording carries a hash of that map, and if the map
+ * changes the recording is refused and removed. Older recordings, made before the hash existed, have none
+ * and still count while the holds they used are unchanged.
  */
 (function (global) {
   'use strict';
@@ -24,11 +26,19 @@
   const finishes = (map) => map.holds.filter((h) => h.type === 'finish');
   const proves = (climb, map) =>
     finishes(map).some((h) => fits(climb.finish, h)) && climb.holds.every((s) => map.holds.some((h) => fits(s, h)));
+  // A recording made on one map counts only for that same map: its mapHash must match the map now.
+  // One made before hashes existed has no mapHash and falls back to the per-hold check above.
+  const hashOf = (map) => global.ChalkLevel?.mapHash?.(map);
+  const stale = (climb, map) => {
+    const hash = hashOf(map);
+    return typeof climb.mapHash === 'string' && hash !== undefined && hash !== climb.mapHash;
+  };
+  const valid = (climb, map) => !stale(climb, map) && proves(climb, map);
   // Least effort first, then quickest. Older climbs did not note their effort, so they come last
   const effortOf = (c) => (Number.isFinite(c.effort) ? c.effort : Infinity);
   const better = (a, b) => effortOf(a) - effortOf(b) || a.time - b.time;
   const proofOf = (map, finish, climbs) => climbs
-    .filter((c) => fits(c.finish, finish) && proves(c, map))
+    .filter((c) => fits(c.finish, finish) && valid(c, map))
     .sort(better)[0];
 
   // How far playback may stray from what happened, per number: tilt, belayer, positions, stresses
@@ -53,24 +63,15 @@
     return keys;
   }
 
-  const cornersOf = new WeakMap(); // kept as they came, so saving again and again never wears a climb down
-
-  // To travel or be saved, a climb keeps those corners instead of every frame, which makes links far shorter
+  // To travel, a climb keeps those corners instead of every frame, which makes links far shorter
   function slim(climb) {
-    const known = cornersOf.get(climb);
-    if (known) {
-      const { frames, ...rest } = climb;
-      return { ...rest, keys: known };
-    }
     const all = [];
     for (let i = 0; i < climb.frames.length; i += WIDTH) {
       const before = all[all.length - 1];
       all.push(climb.frames.slice(i, i + WIDTH).map((v, j) => (before ? before[j] + v : v)));
     }
-    const keys = all[0].map((_, j) => corners(all.map((f) => f[j]), slack(j)));
-    cornersOf.set(climb, keys);
     const { frames, ...rest } = climb;
-    return { ...rest, keys };
+    return { ...rest, keys: all[0].map((_, j) => corners(all.map((f) => f[j]), slack(j))) };
   }
 
   // Back to every frame, filling in the movement between the corners
@@ -99,15 +100,16 @@
     const frames = [];
     for (let i = 0; i < n; i++) for (const c of channels) frames.push(c[i] - (i ? c[i - 1] : 0));
     const { keys, ...rest } = climb;
-    const whole = { ...rest, frames };
-    cornersOf.set(whole, keys);
-    return whole;
+    return { ...rest, frames };
   }
 
   // Climbs come in from files and links, so nothing about them is taken on trust
-  function clean(list, most = 200) {
+  function clean(list) {
     const numbers = (a) => Array.isArray(a) && a.every(Number.isFinite);
-    return (Array.isArray(list) ? list : []).slice(0, most).map(unslim).filter((c) => c && typeof c.id === 'string' &&
+    return (Array.isArray(list) ? list : []).slice(0, 200).map(unslim)
+      // mapHash is optional; a non-string one is dropped, leaving the climb to the old per-hold check
+      .map((c) => { if (c && c.mapHash !== undefined && typeof c.mapHash !== 'string') delete c.mapHash; return c; })
+      .filter((c) => c && typeof c.id === 'string' &&
       c.id.length <= 40 && Number.isFinite(c.time) && Array.isArray(c.finish) && Array.isArray(c.holds) &&
       c.holds.every(Array.isArray) && numbers(c.frames) && c.frames.length && c.frames.length % WIDTH === 0 &&
       c.frames.length <= MAX * WIDTH && Array.isArray(c.gear) &&
@@ -115,10 +117,10 @@
   }
 
   let saved = [];
-  try { saved = clean(JSON.parse(global.localStorage.getItem(KEY)), Infinity); } catch (_) { /* none yet */ }
+  try { saved = clean(JSON.parse(global.localStorage.getItem(KEY))); } catch (_) { /* none yet */ }
   function persist() {
     try {
-      global.localStorage.setItem(KEY, JSON.stringify(saved.map(slim)));
+      global.localStorage.setItem(KEY, JSON.stringify(saved));
       return true;
     } catch (_) { return false; }
   }
@@ -206,10 +208,7 @@
   function record(dt) {
     const game = global.ChalkGame;
     const now = game.sample();
-    if (!now) { // a deadly fall, or test mode: whatever it reached proves nothing
-      take = null;
-      return;
-    }
+    if (!now) return close();
     if (take && (take.state !== now.state || take.rope !== now.rope)) close();
     const { gear: g, grounded } = now;
     const engaged = !grounded || now.hands.length || g.hooked || g.cord || g.carry || g.tied ||
@@ -273,6 +272,8 @@
     pending.push({
       id: `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`,
       date: Date.now(),
+      // The map this was recorded on: if the map changes, this recording is refused and removed
+      mapHash: hashOf(global.ChalkMaps.mapAt(hold.x)),
       rope: attempt.rope,
       fps: FPS,
       time: Math.round(time * 10) / 10,
@@ -311,6 +312,18 @@
   function watch(climb) {
     const game = global.ChalkGame;
     const M = global.ChalkMaps;
+    // Made on an earlier version of this map: it cannot be replayed. Yours is removed;
+    // one that came with the game is only refused, never deleted.
+    if (stale(climb, M.mapAt(game.x))) {
+      if (!isShipped(climb)) {
+        saved = saved.filter((c) => c.id !== climb.id);
+        persist();
+        global.alert('This recording was made on an earlier version of this map, so it can\u2019t be replayed. It has been removed.');
+      } else {
+        global.alert('This recording was made on an earlier version of this map, so it can\u2019t be replayed.');
+      }
+      return;
+    }
     const shift = M.shiftAt(game.x);
     const frames = [];
     for (let i = 0; i < climb.frames.length; i += WIDTH) {
@@ -380,10 +393,17 @@
   // The climbs of the map you are standing on
   function ask() {
     const map = global.ChalkMaps.mapAt(global.ChalkGame.x);
+    // Recordings of an earlier version of this map are not offered: yours are removed here,
+    // the game's own are only left out (watch() refuses them with a message if reached directly)
+    const gone = known().filter((c) => stale(c, map) && !isShipped(c));
+    if (gone.length) {
+      saved = saved.filter((c) => !gone.includes(c));
+      persist();
+    }
     const rows = [];
     const carried = proof(map); // what goes along when this map is shared
     for (const finish of finishes(map)) {
-      const climbs = known().filter((c) => fits(c.finish, finish) && proves(c, map)).sort(better);
+      const climbs = known().filter((c) => fits(c.finish, finish) && valid(c, map)).sort(better);
       const title = document.createElement('h3');
       title.textContent = routeName(map, finish);
       rows.push(title);
@@ -465,5 +485,5 @@
     $('showStopBtn').addEventListener('click', stop);
   }
 
-  global.ChalkClimbs = { start, record, play, stop, absorb, ship, isShipped, proof, status, warning, clean, slim };
+  global.ChalkClimbs = { start, record, play, stop, watch, absorb, ship, isShipped, proof, status, warning, clean, slim };
 })(window);
