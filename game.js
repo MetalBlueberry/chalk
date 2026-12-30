@@ -1728,9 +1728,15 @@
   function updateCamera(dt) {
     const visibleH = view.wallHeightPx / view.scale;
     // Place climber's pelvis in the lower ~32% of the top viewport
-    const desiredBottom = state.pelvisY - visibleH * 0.30;
+    let desiredBottom = state.pelvisY - visibleH * 0.30;
     const minBottom = -0.26;
-    const maxBottom = Math.max(minBottom, bounds.top + 0.3 - visibleH);
+    // Near the top, look further up, so the banner doesn't cover the last holds and the anchor
+    const highest = bounds.top - 0.8;
+    const clear = highest + 170 / view.scale - visibleH; // leaves the banner's height above it
+    if (highest - state.pelvisY < 2.2) {
+      desiredBottom = Math.max(desiredBottom, Math.min(clear, state.pelvisY - 0.9)); // your feet stay in view
+    }
+    const maxBottom = Math.max(minBottom, bounds.top + 0.3 - visibleH, clear);
     const clampedTarget = clamp(desiredBottom, minBottom, maxBottom);
     state.camBottom = lerp(state.camBottom, clampedTarget, Math.min(1, dt * 5.2));
     state.camX = lerp(state.camX, cameraTargetX(), Math.min(1, dt * 8));
