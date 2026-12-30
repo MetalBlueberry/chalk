@@ -317,22 +317,23 @@
     if (pinching || drag) return;
     const world = game.toWorld(p.x, p.y);
     drag = { id: e.pointerId, start: p, last: p, moved: false, world, before: L.stringify(game.level), under: world ? blockAt(world.x, world.y) : -1 };
-    // Only the selected block can be dragged, so scrolling never moves one by accident
-    const chosen = game.level.holds[selected];
-    const onChosen = world && chosen && Math.hypot(chosen.x - world.x, chosen.y - world.y) < Math.max(0.16, 16 / game.scale);
-    drag.block = onChosen ? selected : -1;
-    drag.label = world && drag.under < 0 && !onChosen ? labelAt(world.x, world.y) : -1;
+    drag.label = world && drag.under < 0 ? labelAt(world.x, world.y) : -1;
     drag.fixture = world ? fixtureAt(world.x, world.y) : null;
-    // With an edge selected, a drag on its handle, or on empty wall around it, turns it
+    if (!world) return;
+    // With an edge selected, only its handle turns it
     const held = game.level.holds[selected];
-    if (world && held && held.kind === 'edge') {
+    if (held && held.kind === 'edge') {
       const gap = (o) => Math.hypot(o.x - world.x, o.y - world.y);
       const handle = H.handles(held, Math.max(0.45, 40 / game.scale)).sort((a, b) => gap(a) - gap(b))[0];
-      const onHandle = gap(handle) < Math.max(0.26, 24 / game.scale) && gap(handle) < gap(held);
-      if (onHandle || (drag.under < 0 && !onChosen && drag.label < 0 && !drag.fixture && gap(held) < 0.6)) {
+      if (gap(handle) < Math.max(0.2, 20 / game.scale) && gap(handle) < gap(held)) {
         Object.assign(drag, { turn: handle.turn, block: selected, level: copy() });
+        return;
       }
     }
+    // What a drag moves: whatever is selected, from anywhere on the wall, so the finger need not cover it.
+    // With nothing selected, a belay, bolt, anchor or label under the finger; otherwise the drag scrolls.
+    drag.carry = selected >= 0 ? { list: 'holds', index: selected }
+      : chosenFixture || drag.fixture || (drag.label >= 0 ? { list: 'labels', index: drag.label } : null);
   });
   // Point the dragged handle at the finger, in steps of 5 degrees
   function turnTo(p) {
@@ -366,28 +367,21 @@
     if (drag.turn !== undefined) return turnTo(p);
     if (!drag.moved && Math.hypot(p.x - drag.start.x, p.y - drag.start.y) > 8) {
       drag.moved = true;
-      if (drag.block >= 0) {
-        select(drag.block);
-        // Keep the block where it was under the finger, not snapped to it
-        const h = game.level.holds[drag.block];
-        drag.offset = { x: h.x - drag.world.x, y: h.y - drag.world.y };
-        drag.level = copy();
-      }
-      if (drag.block < 0 && (drag.label >= 0 || drag.fixture)) {
-        const l = drag.fixture ? game.level[drag.fixture.list][drag.fixture.index] : game.level.labels[drag.label];
-        drag.offset = { x: l.x - drag.world.x, y: l.y - drag.world.y };
+      if (drag.carry) {
+        // It moves by as much as the finger does, not to where the finger is
+        const item = game.level[drag.carry.list][drag.carry.index];
+        drag.offset = { x: item.x - drag.world.x, y: item.y - drag.world.y };
         drag.level = copy();
       }
     }
     if (drag.moved) {
       const world = game.toWorld(p.x, p.y);
-      if (drag.block < 0 && drag.label < 0 && !drag.fixture) {
+      if (!drag.carry) {
         game.pan(p.x - drag.last.x, p.y - drag.last.y);
       } else if (world) {
-        const item = drag.block >= 0 ? drag.level.holds[drag.block]
-          : drag.fixture ? drag.level[drag.fixture.list][drag.fixture.index] : drag.level.labels[drag.label];
+        const item = drag.level[drag.carry.list][drag.carry.index];
         item.x = round(world.x + drag.offset.x);
-        item.y = round(Math.max(drag.block >= 0 ? 0.1 : -0.2, world.y + drag.offset.y));
+        item.y = round(Math.max(drag.carry.list === 'holds' ? 0.1 : -0.2, world.y + drag.offset.y));
         game.setLevel(drag.level);
       }
     }

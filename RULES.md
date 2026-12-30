@@ -139,3 +139,10 @@ Note moves that feel wrong here, with what you did and what you expected.
 | M2 | Built-in maps (`maps/*.json`, by grade: 5, 6, 7, 8 and boulders) are read-only and update with the game. Editing one turns it into your copy. |
 | M3 | Your maps are saved in the browser. Add one blank, as a copy, from text, from a link to its JSON, or from a share link. |
 | M4 | Every map carries both its auto belays and its bolts and anchors; rope or belay is your setting for what you see. |
+
+## Editor
+
+| # | Rule |
+|---|---|
+| D1 | With a block, bolt, anchor or belay selected, a drag anywhere moves it. Tap empty wall to let go, then a drag scrolls. Two fingers always zoom and scroll. |
+| D2 | A selected edge turns only when dragged by its handle. |
