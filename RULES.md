@@ -55,7 +55,7 @@ The **?** guide animates these (`SEQUENCES` in `guide.js`): step one foot up and
 | F3 | The route is done, and time and effort stop, once you have touched the finish and are clipped in. | |
 | F4 | Hooked, nothing lets go by itself. When no hand holds and no foot is on the mat (you let go, or slip), the belay lowers you at once. Before the finish you land still hooked and carry on. Not hooked, your feet hold you as in E12, then you fall, and the screen says YOU DIED. | `lowerSpeed` |
 | F5 | Auto belays are placed in the editor (**✎ → Belay**). A saved wall that never had any gets one above each finish. | |
-| F6 | Unhooking only works standing on the mat: bring a hand to the waist and it takes the cord, which you then put back (F2). While a hand holds the cord, a ring marks where it goes back. The belay ties on above the chalk bag, and we see the climber from behind, so the cord is drawn behind the body. | `harnessRise` |
+| F6 | Unhooking only works standing on the mat: hold a hand at the waist for a second and it takes the cord, which you then put back (F2). While a hand holds the cord, a ring marks where it goes back. The belay ties on above the chalk bag, and we see the climber from behind, so the cord is drawn behind the body. | `harnessRise`, `unhookTime` |
 
 ## Falls
 
@@ -93,6 +93,7 @@ Turned on with the rope button in the top bar (or in the editor); it replaces th
 |---|---|---|
 | H1 | A hand holding on in the red gets sweaty. Resting does not dry it. | `sweatRate`, `yellowMax` |
 | H2 | A sweaty hand tires faster, up to twice as fast, so it slips sooner. Grabbing is no harder. Feet don't sweat. | `sweatPenalty` |
+| H0 | A hold behind your waist and the thing on your waist share the spot: lift the finger to grab the hold, or keep it still and after a moment the hand chalks up, takes a quickdraw or rope, or unhooks. Having done that, lifting there leaves the hand posed, not grabbing. | `overHoldWait` |
 | H3 | On the wall, drag a free hand to the chalk bag, low at the back of the waist, and keep it there for about a second to dry it. There is no chalking on the mat (H4). | `chalkTime`, `chalkSnapRadius`, `chalkDrop` |
 | H4 | Standing on the mat dries both hands. | |
 

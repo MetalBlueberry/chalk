@@ -94,6 +94,8 @@
     belayClipY: 0.9,          // the free end of an auto belay cord waits here, near the mat (m)
     cordReach: 0.14,          // how close a passing hand takes the clip at the end of the cord (m)
     cordDwell: 0.2,           // the hand has to stay on the clip this long, so a passing swipe misses it (s)
+    unhookTime: 1,            // a hand has to stay at the waist this long to take the belay off (s)
+    overHoldWait: 0.6,        // extra wait before the waist answers a finger that is also on a hold (s)
     lowerSpeed: 0.7,          // how fast the belay lets you down (m/s)
     // A limb held in the air (see RULES.md C6): these are for one far out, scaled down nearer to hanging
     poiseTireRate: 0.1,       // fatigue/sec: it drops after about 10 s

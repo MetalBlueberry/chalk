@@ -181,6 +181,9 @@
         atWaist: null,     // 'chalk' or 'clip' while the dragged hand is there
         clipLock: false,   // just clipped on or off: the hand has to leave the waist first
         cordT: 0,          // how long the hand has been on a belay clip
+        unhookT: 0,        // 0..1 progress of taking the belay off your harness
+        holdWait: 0,       // how long the finger has stayed where a hold and the waist overlap (s)
+        waistUsed: false,  // the hand has done something at the waist: lifting it there grabs nothing
         drawT: 0,          // how long the hand has been on a quickdraw holster
         drawLock: false,   // just took or hung up a quickdraw: the hand has to leave first
         hoveredBolt: -1,
@@ -519,6 +522,8 @@
 
     ageEffects(dt); // particles & floating labels, regardless of mode
     nagAboutKnot(dt);
+    const touch = state.input;
+    touch.holdWait = touch.mode === 'aiming' && touch.atWaist && touch.hoveredHold ? touch.holdWait + dt : 0;
     if (!level.rope) walkAway(dt);
     if (state.input.centerPop > 0) {
       state.input.centerPop = Math.max(0, state.input.centerPop - dt * 3.8);
@@ -1054,10 +1059,18 @@
       return;
     }
 
-    if (!aiming) return;
+    if (!aiming) {
+      inp.unhookT = 0;
+      return;
+    }
     const limb = state.limbs[aiming];
     if (state.hooked !== null) {
-      if (!state.isOnFloor || inp.clipLock || fromWaist(limb) > CONFIG.chalkSnapRadius) return;
+      // The hand has to stay there a while: passing by your waist must not take the belay off
+      const onIt = state.isOnFloor && !inp.clipLock && waistReady() && fromWaist(limb) <= CONFIG.chalkSnapRadius;
+      inp.unhookT = onIt ? inp.unhookT + dt / CONFIG.unhookTime : 0;
+      if (inp.unhookT < 1) return;
+      inp.unhookT = 0;
+      inp.waistUsed = true;
       state.cord = { key: aiming, index: state.hooked };
       state.hooked = null;
       inp.clipLock = true;
@@ -1254,12 +1267,13 @@
     if (inp.atWaist === 'draw') {
       inp.aimTargetX = home.x; // the holster moves with the hips
       inp.aimTargetY = home.y;
-      if (!inp.drawLock && dist(limb.x, limb.y, home.x, home.y) <= CONFIG.holsterRadius) {
+      if (!inp.drawLock && waistReady() && dist(limb.x, limb.y, home.x, home.y) <= CONFIG.holsterRadius) {
         inp.drawT += dt / (state.draws[key] ? CONFIG.drawReturnTime : CONFIG.drawTakeTime);
         if (inp.drawT >= 1) {
           state.draws[key] = !state.draws[key];
           inp.drawT = 0;
           inp.drawLock = true;
+          inp.waistUsed = true;
           spawnFloater(home.x, home.y + 0.16, state.draws[key] ? 'QUICKDRAW' : 'PUT BACK', '#e2e8f0');
           window.ChalkAudio?.playClip();
           triggerHaptic(18);
@@ -1270,14 +1284,16 @@
     // Untying: only on the mat, with a hand held at the waist
     if (inp.atWaist === 'untie') {
       const spot = harness();
-      if (dist(limb.x, limb.y, spot.x, spot.y) > CONFIG.chalkSnapRadius) return;
+      if (!waistReady() || dist(limb.x, limb.y, spot.x, spot.y) > CONFIG.chalkSnapRadius) return;
       inp.drawT += dt / CONFIG.drawTakeTime;
       if (inp.drawT >= 1) {
         state.rope = freshRope();
         state.clipped = []; // the rope is pulled out of the quickdraws
         inp.drawT = 0;
         inp.clipLock = true;
+        inp.waistUsed = true;
         inp.atWaist = null;
+        inp.hoveredHold = null; // lifting now must not grab the hold behind
         state.say = null;
         spawnFloater(spot.x, spot.y + 0.16, 'UNTIED', '#0ea5e9');
         triggerHaptic(30);
@@ -1299,7 +1315,7 @@
     cleanStep(dt, key);
     if (state.rope.carry || state.draws[key]) return;
     let onRope;
-    if (state.rope.tied) onRope = inp.atWaist === 'rope';
+    if (state.rope.tied) onRope = inp.atWaist === 'rope' && waistReady();
     else {
       const end = ropeEnd();
       onRope = dist(limb.x, limb.y, end.x, end.y) <= CONFIG.ropeReach;
@@ -2059,6 +2075,9 @@
     inp.atWaist = null;
     inp.clipLock = false;
     inp.cordT = 0;
+    inp.unhookT = 0;
+    inp.holdWait = 0;
+    inp.waistUsed = false;
     inp.chalkT = 0;
     inp.drawT = 0;
     inp.drawLock = false;
@@ -2172,10 +2191,13 @@
     return best;
   }
 
+  // Over a hold, the waist only answers a finger that stays: a quick lift means the hold
+  const waistReady = () => !state.input.hoveredHold || state.input.holdWait >= CONFIG.overHoldWait;
+
   // A hand kept in the bag for a moment comes out dry
   function chalkUp(dt) {
     const inp = state.input;
-    if (inp.mode !== 'aiming' || inp.atWaist !== 'chalk' || state.cord?.key === inp.limbKey || state.isOnFloor) return;
+    if (inp.mode !== 'aiming' || inp.atWaist !== 'chalk' || state.cord?.key === inp.limbKey || state.isOnFloor || !waistReady()) return;
     const bag = chalkBag();
     inp.aimTargetX = bag.x; // the bag moves with the hips
     inp.aimTargetY = bag.y;
@@ -2184,6 +2206,7 @@
     inp.chalkT = Math.min(1, inp.chalkT + dt / CONFIG.chalkTime);
     if (inp.chalkT >= 1) {
       limb.sweat = 0;
+      inp.waistUsed = true;
       spawnChalk(bag.x, bag.y, 26);
       spawnFloater(bag.x, bag.y + 0.16, 'CHALK!', '#f8fafc');
       triggerHaptic(20);
@@ -2316,9 +2339,13 @@
     ty = clamp(ty, 0, bounds.top);
 
     const hold = findNearestHold(tx, ty, CONFIG.holdSnapRadius, key);
-    // Around the waist a hand can clip, tie, take a quickdraw or chalk up, unless a hold is closer
+    const grabbable = hold && hold.y <= maxY && dist(anchor.x, anchor.y, hold.x, hold.y) <= meta.fullReach * 1.08 &&
+      !takesLastHand(key, hold.id) && !handFull(key);
+    // Around the waist a hand can clip, tie, take a quickdraw or chalk up. With a hold there too,
+    // lifting the finger grabs the hold and keeping it still does the other thing (see waistReady)
     const waist = waistAt(key, tx, ty);
-    inp.atWaist = waist && (handFull(key) || !hold || waist.d < dist(tx, ty, hold.x, hold.y)) ? waist.kind : null;
+    inp.atWaist = waist ? waist.kind : null;
+    if (!inp.atWaist) inp.waistUsed = false;
     if (inp.atWaist !== 'chalk') inp.chalkT = 0;
     if (inp.atWaist !== 'draw' && inp.atWaist !== 'untie') inp.drawT = 0;
     const found = state.draws[key] && !inp.atWaist ? boltAt(tx, ty) : -1;
@@ -2335,7 +2362,7 @@
     const onRope = spot !== null && dist(tx, ty, spot.x, spot.y) <= (state.rope.tied ? CONFIG.clipReach : CONFIG.ropeReach);
 
     if (inp.atWaist) {
-      inp.hoveredHold = null;
+      inp.hoveredHold = grabbable ? hold : null;
       inp.aimTargetX = waist.x;
       inp.aimTargetY = waist.y;
     } else if (onRope) {
@@ -2347,8 +2374,7 @@
       inp.aimTargetX = level.bolts[inp.hoveredBolt].x;
       inp.aimTargetY = level.bolts[inp.hoveredBolt].y;
     // Ensure hold is actually within reach of the limb
-    } else if (hold && hold.y <= maxY && dist(anchor.x, anchor.y, hold.x, hold.y) <= meta.fullReach * 1.08 &&
-      !takesLastHand(key, hold.id) && !handFull(key)) {
+    } else if (grabbable) {
       inp.hoveredHold = hold;
       // The hold you just left can be re-grabbed, but must not pull the limb back while you move
       const magnet = hold.id !== inp.originHoldId;
@@ -2399,7 +2425,7 @@
           state.rope.carry = null;
           if (!state.rope.tied) spawnFloater(limb.x, limb.y + 0.14, 'ROPE BACK', '#38bdf8');
         }
-      } else if (inp.hoveredHold) {
+      } else if (inp.hoveredHold && !handFull(inp.limbKey) && !(inp.waistUsed && inp.atWaist)) {
         grabHold(inp.limbKey, inp.hoveredHold);
       } else if (!meta.isArm && limb.y <= CONFIG.floorSnapHeight) {
         limb.holdId = null;
@@ -2412,7 +2438,8 @@
         limb.holdId = null;
         limb.onFloor = false;
         const anchor = state.body.anchors[inp.limbKey];
-        limb.poise = inp.atWaist ? null : { x: inp.aimTargetX - anchor.x, y: inp.aimTargetY - anchor.y };
+        // Used the waist over a hold: stay there, posed, ready to move onto it
+        limb.poise = inp.atWaist && !(inp.waistUsed && inp.hoveredHold) ? null : { x: inp.aimTargetX - anchor.x, y: inp.aimTargetY - anchor.y };
       }
     }
 
@@ -2431,6 +2458,9 @@
     inp.atWaist = null;
     inp.clipLock = false;
     inp.cordT = 0;
+    inp.unhookT = 0;
+    inp.holdWait = 0;
+    inp.waistUsed = false;
     inp.chalkT = 0;
     inp.drawT = 0;
     inp.drawLock = false;
@@ -3087,7 +3117,8 @@
       const colors = { clip: '#facc15', rope: '#38bdf8', tie: '#38bdf8', untie: '#38bdf8', draw: '#c4b5fd', chalk: '#f8fafc' };
       for (const t of waistTargets(inp.limbKey)) {
         const on = inp.atWaist === t.kind;
-        const progress = t.kind === 'chalk' ? inp.chalkT : t.kind === 'draw' || t.kind === 'untie' ? inp.drawT : 1;
+        const progress = t.kind === 'chalk' ? inp.chalkT : t.kind === 'draw' || t.kind === 'untie' ? inp.drawT
+          : t.kind === 'clip' && state.hooked !== null ? inp.unhookT : 1;
         ring(t, t.kind === 'draw' ? 0.08 : 0.09, colors[t.kind], on, progress);
       }
       if (inp.cleanT > 0) {
@@ -3241,11 +3272,12 @@
       else if (isActive && inp.mode === 'aiming') {
         status = state.cord?.key === q.key ? (cordHome(state.limbs[q.key]) ? 'PUT BACK' : 'HAS CORD')
           : state.rope.carry === q.key ? (inp.clipT > 0 ? 'CLIPPING…' : 'HAS ROPE')
+          : inp.atWaist && inp.hoveredHold && !inp.waistUsed && !waistReady() ? 'LIFT TO GRAB'
           : inp.atWaist === 'draw' ? (state.draws[q.key] ? 'HAS DRAW' : 'TAKING…')
           : inp.atWaist === 'untie' ? 'UNTYING…'
           : inp.hoveredBolt >= 0 ? 'HANG IT!'
           : state.draws[q.key] ? 'HAS DRAW'
-          : inp.atWaist === 'clip' ? (inp.clipLock ? 'HOOKED' : 'UNCLIP')
+          : inp.atWaist === 'clip' ? (inp.clipLock ? 'HOOKED' : inp.unhookT > 0 ? 'UNCLIPPING…' : 'UNCLIP')
           : inp.atWaist ? (inp.chalkT >= 1 ? 'DRY!' : 'CHALKING…') : inp.hoveredHold ? 'RELEASE!' : 'AIMING';
       } else if (limb.pullStrain > 0.25) status = 'STRAIN!';
       else if (limb.fatigue > 0.72 && limb.holdId) status = 'SLIP RISK';

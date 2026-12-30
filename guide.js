@@ -331,7 +331,7 @@
     { id: 'S7', title: 'Auto belay: hook in, then climb',
       note: 'The cord waits near the mat. Rest a free hand on its clip for a moment, then bring it to your waist. ' +
         'Hooked, nothing lets go by itself: take your hands off (or slip) and the belay lowers you. ' +
-        'That hand is full until you hook in or put the cord back. To unhook, stand on the mat, bring a hand to your waist, ' +
+        'That hand is full until you hook in or put the cord back. To unhook, stand on the mat, hold a hand at your waist for a second, ' +
         'then take the cord back to where it waited and let go. ' +
         'The route is done when you have touched the finish and are hooked in.',
       panes: [pane('', 0, [
@@ -340,7 +340,7 @@
         mark(step('Bring it to your waist to hook in', 1.2, 1.0, [1.30, 0.80], [0, 0.96, 0.75], [0, 1.30, 0.93], [1.15, 0], [1.45, 0]), { cord: 'waist' }),
         mark(step('Climb: the cord comes with you', 1.8, 0.6, [1.30, 1.20], [1.10, 2.15], [1.50, 2.15], [1.15, 0.50], [1.45, 0.50]), { cord: 'waist' }),
         mark(step('Let go or slip: you are lowered slowly', 2.6, 1.6, [1.55, 0.80], [0, 1.20, 0.80], [0, 1.90, 0.80], [0, 1.45, 0.12], [0, 1.65, 0.12]), { cord: 'waist' }),
-        mark(step('On the mat, hand to your waist: unhooked', 1.4, 1.0, [1.30, 0.80], [0, 0.96, 0.75], [0, 1.30, 0.93], [1.15, 0], [1.45, 0]), { cord: 'RH' }),
+        mark(step('On the mat, hold at your waist: unhooked', 1.4, 1.0, [1.30, 0.80], [0, 0.96, 0.75], [0, 1.30, 0.93], [1.15, 0], [1.45, 0]), { cord: 'RH' }),
         mark(step('Take it back to its place and let go', 1.0, 0.4, [1.30, 0.80], [0, 0.96, 0.75], [0, 1.75, 0.90], [1.15, 0], [1.45, 0]), { cord: 'RH' }),
         mark(step('Unhooked, the cord waits for next time', 0.8, 1.6, [1.30, 0.80], [0, 0.96, 0.75], [0, 1.64, 0.75], [1.15, 0], [1.45, 0]), { cord: 'rest' }),
       ], [1.75, 2.25])] },
