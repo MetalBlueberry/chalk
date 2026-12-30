@@ -1048,6 +1048,14 @@
     return others.length >= room ? state.limbs[others[0]] : null;
   }
 
+  // Feet never knock off the only hand on the wall
+  function takesLastHand(key, holdId) {
+    if (LIMB_META[key].isArm) return false;
+    const other = occupantOf(holdId, key);
+    return other !== null && LIMB_META[other.key].isArm &&
+      state.limbs[other.key === 'LH' ? 'RH' : 'LH'].holdId === null;
+  }
+
   // Puts a limb on a hold; if it was full, the limb that was there lets go
   function grabHold(key, hold) {
     const replaced = occupantOf(hold.id, key);
@@ -1070,7 +1078,7 @@
     if (limb.holdId !== null || limb.onFloor || (meta.isArm && !limb.poise)) return null;
     const anchor = state.body.anchors[key];
     const hold = findNearestHold(limb.x, limb.y, CONFIG.holdSnapRadius, key);
-    if (!hold || (!limb.poise && occupantOf(hold.id, key))) return null;
+    if (!hold || (!limb.poise && occupantOf(hold.id, key)) || takesLastHand(key, hold.id)) return null;
     if (!meta.isArm && hold.y > anchor.y + CONFIG.footMaxAboveHip) return null;
     return dist(anchor.x, anchor.y, hold.x, hold.y) <= meta.fullReach ? hold : null;
   }
@@ -1143,7 +1151,8 @@
       inp.aimTargetX = bag.x;
       inp.aimTargetY = bag.y;
     // Ensure hold is actually within reach of the limb
-    } else if (hold && hold.y <= maxY && dist(anchor.x, anchor.y, hold.x, hold.y) <= meta.fullReach * 1.08) {
+    } else if (hold && hold.y <= maxY && dist(anchor.x, anchor.y, hold.x, hold.y) <= meta.fullReach * 1.08 &&
+      !takesLastHand(key, hold.id)) {
       inp.hoveredHold = hold;
       // The hold you just left can be re-grabbed, but must not pull the limb back while you move
       const magnet = hold.id !== inp.originHoldId;
