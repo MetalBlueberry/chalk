@@ -61,6 +61,22 @@
     return { version: 1, spawn: { x: spawnX }, rope: Boolean(d.rope), holds, labels, belays, bolts, anchors, images };
   }
 
+  // A short, stable fingerprint of a map: everything a climb depends on.
+  // Holds are sorted first, so listing them in another order does not change it.
+  // Labels and pictures do not affect a climb, so they are left out.
+  function mapHash(map) {
+    const fmt = (v) => (Number.isInteger(v) ? String(v) : String(Math.round(v * 1000) / 1000));
+    const hold = (h) => [fmt(h.x), fmt(h.y), h.color, h.shape, h.kind || '', h.big ? 1 : 0, h.dir || 0, h.both ? 1 : 0, h.type || ''].join(',');
+    const point = (p) => `${fmt(p.x)},${fmt(p.y)}`;
+    const holds = [...(map.holds || [])].map(hold).sort().join(';');
+    const fixtures = ['belays', 'bolts', 'anchors']
+      .map((k) => [...(map[k] || [])].map(point).sort().join(';')).join('|');
+    const text = [holds, map.rope ? 1 : 0, fmt((map.spawn && map.spawn.x) || 0), fixtures].join('|');
+    let hash = 0x811c9dc5; // FNV-1a, 32-bit
+    for (let i = 0; i < text.length; i++) { hash ^= text.charCodeAt(i); hash = Math.imul(hash, 0x01000193) >>> 0; }
+    return hash.toString(16).padStart(8, '0');
+  }
+
   // The board is just what is on it, with a margin round the edges
   function bounds(level) {
     const items = [...level.holds, ...level.labels, ...level.belays, ...level.bolts, ...level.anchors, ...(level.images || [])];
@@ -79,5 +95,5 @@
       (level.images?.length ? `,\n  "images": [\n${list(level.images)}\n  ]` : '') + '\n}';
   };
 
-  global.ChalkLevel = { parse, stringify, bounds };
+  global.ChalkLevel = { parse, stringify, bounds, mapHash };
 })(window);
