@@ -2,7 +2,7 @@
 Chalk is a game about climbing.
 
 The game is designed for mobile devices with a touch screen.
-The goal is to reach a finish block using as little effort as you can. The pencil button edits the wall; the layout is JSON and is saved in your browser. The controls focus on phisics stability and making good movements.
+The goal is to reach a finish block using as little effort as you can, then clip into the auto belay. The pencil button edits the wall; the layout is JSON and is saved in your browser. The controls focus on phisics stability and making good movements.
 
 # Screen
 

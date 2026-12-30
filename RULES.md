@@ -24,7 +24,7 @@ Effort is the score: it only goes up and never ends the climb. A fall happens on
 
 ## Technique taught in the tips
 
-The **?** guide animates these (`SEQUENCES` in `guide.js`): step one foot up and push on it, keep the holding arm long (S1, S2); move your hips towards a foot before letting go (S3); don't pull up with your arms (S4); leave a limb in the air and move the body to reach further (S6, C6).
+The **?** guide animates these (`SEQUENCES` in `guide.js`): step one foot up and push on it, keep the holding arm long (S1, S2); move your hips towards a foot before letting go (S3); don't pull up with your arms (S4); pose a limb in the air and move the body to reach further (S6, C6); clip into the auto belay (S7, F1-F5).
 
 ## Body limits
 
@@ -43,6 +43,16 @@ The **?** guide animates these (`SEQUENCES` in `guide.js`): step one foot up and
 | C4 | Pulling the body up peels the first foot off easily. The last foot holds and stops you at the top of your reach; it only comes off with a much harder, deliberate pull (a pull-up). A foot pulled off is not replanted while you drag out of its reach. |
 | C5 | A hold takes one limb (a big one two, see G5). Grabbing one that is full, with a hand or a foot, releases whatever was there. One exception: a foot never takes the hold of your only hand, neither dragged there nor on a body drag. |
 | C6 | A limb let go in the air keeps its position from the shoulder or hip instead of dangling, and moves with the body, so a body drag can carry it further than it could reach. Holding it there is a light job: it costs a little effort and slowly tires the limb, more the further it is from where it would hang, until it drops. Grabbing keeps the tiredness (`poiseTireRate`, `poiseEffortDrain`, `poiseMinStrain`). |
+
+## Finish and auto belay
+
+| # | Rule | Tuning |
+|---|---|---|
+| F1 | A hand on a finish block shows the time and effort so far. The climb goes on: the route is not done yet. | |
+| F2 | Each auto belay cord starts with its clip near the mat. A free hand takes it by passing over the clip; bringing it to the waist hooks you in, and you climb with it. A hand that grabs a hold, or drops to hanging, lets it go. | `cordReach`, `belayClipY` |
+| F3 | The route is done, and time and effort stop, once you have touched the finish and are clipped in. | |
+| F4 | Hooked, nothing lets go by itself. When no hand holds and no foot is on the mat (you let go, or slip), the belay lowers you. Before the finish you land still hooked and carry on. Not hooked, you fall. | `lowerSpeed` |
+| F5 | Auto belays are placed in the editor (**✎ → Belay**). A saved wall that never had any gets one above each finish. | |
 
 ## Sweat and chalk
 
@@ -69,7 +79,7 @@ A harder hold pushes the limb towards red, which also costs effort, tires it and
 
 | # | Rule |
 |---|---|
-| R1 | The wall is data (`level.js`), edited in the game with **✎**: blocks of any colour, finish blocks, free-placed text labels and the start spot. The board is sized to what is on it, plus a margin. A climb is scored from leaving the floor until a hand reaches a finish block. | A block moves only once selected; editing has zoom and undo.
+| R1 | The wall is data (`level.js`), edited in the game with **✎**: blocks of any colour, finish blocks, free-placed text labels and the start spot. The board is sized to what is on it, plus a margin. A climb is scored from leaving the floor until you have touched a finish block and clipped into the auto belay (F3). | A block moves only once selected; editing has zoom and undo.
 | R2 | Every built-in route can be climbed without jumping, with at least one foot on for every hand move. Red is hard because it needs extended arms and legs, never because it leaves you hanging from your hands. |
 
 ## Ideas and open questions

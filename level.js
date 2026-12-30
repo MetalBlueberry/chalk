@@ -2,6 +2,7 @@
  *   spawn:  where you stand on the floor. The board is sized to fit what is on it.
  *   holds:  x, y, color (palette name or #rrggbb), shape (variant), type "finish" to end a climb,
  *           kind "sloper" / "edge" / "chip" (none = jug), big (takes two limbs), dir (edge, degrees), both (edge loads either way)
+ *   belays: auto belay devices, x and y; the cord hangs below. A layout without the list gets one by each finish
  *   labels: free text, x and y
  */
 (function (global) {
@@ -135,12 +136,16 @@
         color: typeof l.color === 'string' ? l.color : 'teal',
       }));
     const spawnX = d.spawn && num(d.spawn.x, -LIMIT, LIMIT) ? d.spawn.x : 0;
-    return { version: 1, spawn: { x: spawnX }, holds, labels };
+    const belays = Array.isArray(d.belays)
+      ? d.belays.filter((b) => num(b.x, -LIMIT, LIMIT) && num(b.y, 0, LIMIT)).map((b) => ({ x: b.x, y: b.y }))
+      : holds.filter((h) => h.type === 'finish')
+        .map((h) => ({ x: Math.round((h.x + 0.25) * 100) / 100, y: Math.round((h.y + 0.55) * 100) / 100 }));
+    return { version: 1, spawn: { x: spawnX }, holds, labels, belays };
   }
 
   // The board is just what is on it, with a margin round the edges
   function bounds(level) {
-    const items = [...level.holds, ...level.labels];
+    const items = [...level.holds, ...level.labels, ...level.belays];
     const xs = [level.spawn.x, ...items.map((i) => i.x)];
     return {
       left: Math.min(...xs) - 1,
@@ -152,7 +157,7 @@
   const stringify = (level) => {
     const list = (items) => items.map((i) => `    ${JSON.stringify(i)}`).join(',\n');
     return `{\n  "version": 1,\n  "spawn": ${JSON.stringify(level.spawn)},\n` +
-      `  "holds": [\n${list(level.holds)}\n  ],\n  "labels": [\n${list(level.labels)}\n  ]\n}`;
+      `  "holds": [\n${list(level.holds)}\n  ],\n  "labels": [\n${list(level.labels)}\n  ],\n  "belays": [\n${list(level.belays)}\n  ]\n}`;
   };
 
   const fresh = () => parse(JSON.stringify(DEFAULT));

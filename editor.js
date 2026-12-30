@@ -203,6 +203,17 @@
     return nearest;
   }
 
+  // An auto belay is picked by its device, at the top of the cord
+  function belayAt(x, y) {
+    return game.level.belays.findIndex((b) => Math.hypot(b.x - x, b.y - y) < Math.max(0.2, 20 / game.scale));
+  }
+
+  function removeBelay(index) {
+    const level = copy();
+    level.belays.splice(index, 1);
+    commit(level);
+  }
+
   // A tap on empty wall at (x, y) does whatever the selected tool does
   function tap(x, y) {
     const level = copy();
@@ -210,6 +221,8 @@
 
     if (pick.tool === 'start') {
       level.spawn.x = px;
+    } else if (pick.tool === 'belay') {
+      level.belays.push({ x: px, y: round(Math.max(0.9, y)) });
     } else if (pick.tool === 'label') {
       const text = global.prompt('Label text', '');
       if (!text || !text.trim()) return;
@@ -270,13 +283,14 @@
     const onChosen = world && chosen && Math.hypot(chosen.x - world.x, chosen.y - world.y) < Math.max(0.16, 16 / game.scale);
     drag.block = onChosen ? selected : -1;
     drag.label = world && drag.under < 0 && !onChosen ? labelAt(world.x, world.y) : -1;
+    drag.belay = world && !onChosen ? belayAt(world.x, world.y) : -1;
     // With an edge selected, a drag on its handle, or on empty wall around it, turns it
     const held = game.level.holds[selected];
     if (world && held && held.kind === 'edge') {
       const gap = (o) => Math.hypot(o.x - world.x, o.y - world.y);
       const handle = H.handles(held, Math.max(0.45, 40 / game.scale)).sort((a, b) => gap(a) - gap(b))[0];
       const onHandle = gap(handle) < Math.max(0.26, 24 / game.scale) && gap(handle) < gap(held);
-      if (onHandle || (drag.under < 0 && !onChosen && drag.label < 0 && gap(held) < 0.6)) {
+      if (onHandle || (drag.under < 0 && !onChosen && drag.label < 0 && drag.belay < 0 && gap(held) < 0.6)) {
         Object.assign(drag, { turn: handle.turn, block: selected, level: copy() });
       }
     }
@@ -320,18 +334,19 @@
         drag.offset = { x: h.x - drag.world.x, y: h.y - drag.world.y };
         drag.level = copy();
       }
-      if (drag.block < 0 && drag.label >= 0) {
-        const l = game.level.labels[drag.label];
+      if (drag.block < 0 && (drag.label >= 0 || drag.belay >= 0)) {
+        const l = drag.belay >= 0 ? game.level.belays[drag.belay] : game.level.labels[drag.label];
         drag.offset = { x: l.x - drag.world.x, y: l.y - drag.world.y };
         drag.level = copy();
       }
     }
     if (drag.moved) {
       const world = game.toWorld(p.x, p.y);
-      if (drag.block < 0 && drag.label < 0) {
+      if (drag.block < 0 && drag.label < 0 && drag.belay < 0) {
         game.pan(p.x - drag.last.x, p.y - drag.last.y);
       } else if (world) {
-        const item = drag.block >= 0 ? drag.level.holds[drag.block] : drag.level.labels[drag.label];
+        const item = drag.block >= 0 ? drag.level.holds[drag.block]
+          : drag.belay >= 0 ? drag.level.belays[drag.belay] : drag.level.labels[drag.label];
         item.x = round(world.x + drag.offset.x);
         item.y = round(Math.max(drag.block >= 0 ? 0.1 : -0.2, world.y + drag.offset.y));
         game.setLevel(drag.level);
@@ -346,7 +361,7 @@
       return;
     }
     if (!drag || e.pointerId !== drag.id) return;
-    const { moved, label, world } = drag;
+    const { moved, label, belay, world } = drag;
     const block = drag.under;
     const level = drag.level;
     const before = drag.before;
@@ -359,6 +374,7 @@
       return;
     }
     if (e.type !== 'pointerup' || !world) return;
+    if (belay >= 0 && pick.tool === 'belay') removeBelay(belay);
     if (block >= 0 && pick.tool === 'hold') select(block);
     else if (label >= 0 && block < 0) editLabel(label);
     else tap(world.x, world.y);

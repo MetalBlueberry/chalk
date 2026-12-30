@@ -5,7 +5,7 @@
   'use strict';
   const P = global.ChalkPhysics;
 
-  function drawPose(canvas, pose, ev, view) {
+  function drawPose(canvas, pose, ev, view, marks = {}) {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const w = 240, h = 220;
     canvas.width = w * dpr;
@@ -88,6 +88,39 @@
     ctx.fill();
     ctx.stroke();
 
+    // Dashed ring on a posed hand, solid ring on a hold that is about to be grabbed
+    const ring = (x, y, r, color, dash) => {
+      ctx.save();
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 2.5;
+      ctx.setLineDash(dash);
+      ctx.beginPath();
+      ctx.arc(toX(x), toY(y), r, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    };
+    if (marks.posed) ring(ev.ik[marks.posed].endX, ev.ik[marks.posed].endY, 11, '#0f172a', [3, 3]);
+    if (marks.ready) ring(marks.ready[0], marks.ready[1], 14, '#0284c7', []);
+
+    if (view?.belay) {
+      const [bx, by] = view.belay;
+      const end = marks.cord === 'waist' ? [b.pelvisX, b.pelvisY]
+        : marks.cord === 'rest' ? [bx, P.CONFIG.belayClipY]
+          : [ev.ik[marks.cord].endX, ev.ik[marks.cord].endY];
+      ctx.save();
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = '#f97316';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(toX(bx), toY(by));
+      ctx.lineTo(toX(end[0]), toY(end[1]));
+      ctx.stroke();
+      ctx.fillStyle = '#dc2626';
+      ctx.fillRect(toX(bx) - 8, toY(by) - 10, 16, 12);
+      ctx.restore();
+      ring(end[0], end[1], 4, '#0f172a', []);
+    }
+
     // Balance cue: where the hips hang compared with the span of the feet on holds
     const feet = ['LF', 'RF'].filter((k) => pose.limbs[k].anchored).map((k) => pose.limbs[k]);
     if (pose.onWall && feet.length) {
@@ -162,12 +195,14 @@
     const limb = (p) => (p.length === 3 ? { x: p[1], y: p[2], anchored: false } : { x: p[0], y: p[1], anchored: true });
     return { say, move, wait, hips, swing, LH: limb(lh), RH: limb(rh), LF: limb(lf), RF: limb(rf) };
   };
-  const pane = (mark, minY, frames) => {
+  // Extra drawing for a frame: a posed limb, a hold about to be grabbed, where the belay cord ends
+  const mark = (frame, extra) => Object.assign(frame, extra);
+  const pane = (label, minY, frames, belay) => {
     const holds = new Map();
     for (const f of frames) {
-      for (const k of ['LH', 'RH', 'LF', 'RF']) if (f[k].anchored) holds.set(`${f[k].x},${f[k].y}`, [f[k].x, f[k].y]);
+      for (const k of ['LH', 'RH', 'LF', 'RF']) if (f[k].anchored && f[k].y > 0) holds.set(`${f[k].x},${f[k].y}`, [f[k].x, f[k].y]);
     }
-    return { mark, view: { minY, holds: [...holds.values()] }, frames };
+    return { mark: label, view: { minY, belay, holds: [...holds.values()] }, frames };
   };
 
   // S3 starting position: four holds, feet wide
@@ -177,6 +212,28 @@
 
   // In lesson order; the ids stay fixed so we can refer to them
   const SEQUENCES = [
+    { id: 'S6', title: 'Pose a limb, then move your body',
+      note: 'Drag a limb and let go in the air: it stays posed. Now drag your body to carry it to a hold. The hold lights up, ' +
+        'and the limb grabs it when you let go, swapping with a limb already there (feet never take your only hand). ' +
+        'A posed limb slowly tires and drops, sooner the further out it is.',
+      panes: [pane('', 0.40, [
+        step('The top hold is out of reach', 0, 1.6, [1.30, 1.05], [0.80, 2.02], [1.52, 2.00], [1.15, 0.60], [1.45, 0.60]),
+        mark(step('1. Drag the hand up and let go: it is posed', 0.8, 1.6, [1.30, 1.05], [0.80, 2.02], [0, 1.545, 2.07], [1.15, 0.60], [1.45, 0.60]), { posed: 'RH' }),
+        mark(step('2. Drag your body: the hand goes with it', 1.8, 0.4, [1.30, 1.36], [0.80, 2.02], [0, 1.545, 2.38], [1.15, 0.60], [1.45, 0.60]), { posed: 'RH' }),
+        mark(step('The hold lights up: it will grab', 0, 1.6, [1.30, 1.36], [0.80, 2.02], [0, 1.545, 2.38], [1.15, 0.60], [1.45, 0.60]), { posed: 'RH', ready: [1.56, 2.38] }),
+        step('3. Let go of the body: grabbed!', 0.3, 2.2, [1.30, 1.36], [0.80, 2.02], [1.56, 2.38], [1.15, 0.60], [1.45, 0.60]),
+      ])] },
+    { id: 'S7', title: 'Auto belay: hook in, then climb',
+      note: 'The cord waits near the mat. Pass a free hand over its clip, then bring it to your waist. ' +
+        'Hooked, nothing lets go by itself: take your hands off (or slip) and the belay lowers you. ' +
+        'The route is done when you have touched the finish and are hooked in.',
+      panes: [pane('', 0, [
+        mark(step('The cord waits at the bottom', 0, 1.4, [1.30, 0.80], [0, 0.96, 0.75], [0, 1.64, 0.75], [1.15, 0], [1.45, 0]), { cord: 'rest' }),
+        mark(step('Pass a free hand over the clip to take it', 1.0, 0.8, [1.30, 0.80], [0, 0.96, 0.75], [0, 1.75, 0.90], [1.15, 0], [1.45, 0]), { cord: 'RH' }),
+        mark(step('Bring it to your waist to hook in', 1.2, 1.0, [1.30, 0.80], [0, 0.96, 0.75], [0, 1.30, 0.80], [1.15, 0], [1.45, 0]), { cord: 'waist' }),
+        mark(step('Climb: the cord comes with you', 1.8, 0.6, [1.30, 1.20], [1.10, 2.15], [1.50, 2.15], [1.15, 0.50], [1.45, 0.50]), { cord: 'waist' }),
+        mark(step('Let go or slip: you are lowered slowly', 2.6, 1.6, [1.55, 0.80], [0, 1.20, 0.80], [0, 1.90, 0.80], [0, 1.45, 0.12], [0, 1.65, 0.12]), { cord: 'waist' }),
+      ], [1.75, 2.25])] },
     { id: 'S2', title: 'How to climb up', panes: [pane('', 0.30, [
       step('Hang low on long arms', 0, 1.4, [1.486, 0.969], [0.824, 1.766], [1.78, 2.00], [1.00, 0.36], [1.50, 0.48]),
       step('Step one foot up: the left one', 0.8, 0.5, [1.486, 0.969], [0.824, 1.766], [1.78, 2.00], [1.08, 0.62], [1.50, 0.48]),
@@ -188,12 +245,6 @@
       step('Push on the right foot. The left arm stays long', 1.6, 0.4, [1.486, 1.437], [0.824, 2.234], [0, 1.96, 1.98], [0, 1.12, 0.70], [1.45, 0.84], 'LH'),
       step('Reach up with the right hand', 0.8, 0.8, [1.486, 1.437], [0.824, 2.234], [1.78, 2.468], [0, 1.12, 0.70], [1.45, 0.84]),
       step('Put the other foot back on', 0.7, 1.6, [1.486, 1.437], [0.824, 2.234], [1.78, 2.468], [1.20, 0.75], [1.45, 0.84]),
-    ])] },
-    { id: 'S6', title: 'Reach further with your body', panes: [pane('', 0.40, [
-      step('The top hold is out of reach', 0, 1.4, [1.30, 1.05], [0.80, 2.02], [1.52, 2.00], [1.15, 0.60], [1.45, 0.60]),
-      step('Drag the right hand up and let go in the air', 0.8, 1.2, [1.30, 1.05], [0.80, 2.02], [0, 1.545, 2.07], [1.15, 0.60], [1.45, 0.60]),
-      step('The arm stays up until it tires. Drag your body up', 1.8, 0.8, [1.30, 1.36], [0.80, 2.02], [0, 1.545, 2.38], [1.15, 0.60], [1.45, 0.60]),
-      step('Let go of the body: the hand grabs', 0.3, 2.0, [1.30, 1.36], [0.80, 2.02], [1.56, 2.38], [1.15, 0.60], [1.45, 0.60]),
     ])] },
     { id: 'S1', title: 'Stand up on a straight arm', panes: [pane('', 0.40, [
       step('High step with the right foot, left foot below', 0, 1.2, [1.57, 1.40], [1.10, 2.25], [1.75, 2.40], [1.28, 0.62], [1.48, 0.90]),
@@ -277,7 +328,7 @@
           : from[key].anchored && from[key].x === to[key].x && from[key].y === to[key].y && to[key].anchored,
       };
     }
-    return { say: to.say, pose: { onWall: true, pelvisX: hips[0], pelvisY: hips[1], tilt: 0, limbs } };
+    return { say: to.say, marks: { posed: to.posed, ready: to.ready, cord: to.cord }, pose: { onWall: true, pelvisX: hips[0], pelvisY: hips[1], tilt: 0, limbs } };
   }
 
   function playSequence(card, seq) {
@@ -292,11 +343,12 @@
       if (!card.isConnected) return; // the guide was rebuilt
       if (getComputedStyle(card).visibility !== 'hidden') {
         for (const { part, canvas, badge, caption } of views) {
-          const { say, pose } = frameAt(part, Math.max(0, now - start) / 1000);
+          const { say, pose, marks } = frameAt(part, Math.max(0, now - start) / 1000);
           const ev = P.evaluatePose(pose.pelvisX, pose.pelvisY, pose.tilt, pose.limbs, true);
           const effort = P.effortOf(ev);
-          drawPose(canvas, pose, ev, part.view);
+          drawPose(canvas, pose, ev, part.view, marks);
           badge.textContent = effort;
+          badge.hidden = part.view.belay !== undefined; // the belay lesson is not about effort
           badge.className = `effort effort-${effort.toLowerCase().replace(' ', '-')}`;
           caption.textContent = say;
         }
@@ -357,10 +409,11 @@
     heading('How to climb');
     for (const seq of SEQUENCES) {
       const card = document.createElement('article');
-      card.className = seq.panes.length > 1 ? 'guide-card sequence compare' : 'guide-card sequence';
+      card.className = `guide-card sequence${seq.panes.length > 1 ? ' compare' : ''}${seq.note ? ' explained' : ''}`;
       const panes = seq.panes.map((part) =>
         `<div class="pane">${part.mark ? `<b>${part.mark}</b>` : ''}<canvas></canvas><span class="effort"></span><p></p></div>`).join('');
-      card.innerHTML = `<h3>${seq.id} · ${seq.title}</h3><div class="panes">${panes}</div>`;
+      card.innerHTML = `<h3>${seq.id} · ${seq.title}</h3><div class="panes">${panes}</div>` +
+        (seq.note ? `<p class="note">${seq.note}</p>` : '');
       container.appendChild(card);
       playSequence(card, seq);
     }

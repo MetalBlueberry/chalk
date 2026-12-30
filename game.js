@@ -64,6 +64,7 @@
   const endStatsEl = document.getElementById('endStats');
   const restartBtn = document.getElementById('restartBtn');
   const playAgainBtn = document.getElementById('playAgainBtn');
+  const topBannerEl = document.getElementById('topBanner');
 
   let view = {
     width: 390,
@@ -102,13 +103,17 @@
 
   function resetGame(spawnX = level.spawn.x) {
     state = {
-      mode: 'playing', // 'playing' | 'won' | 'fallen'
+      mode: 'playing', // 'playing' | 'lowering' | 'down' (lowered by the belay) | 'fallen'
       hasInteracted: false,
       elapsedTime: 0,
       slipCount: 0,
       snapCount: 0,
       maxHeight: 0,
       started: false,     // effort and time count from the moment you leave the floor
+      top: null,          // { time, effort } when a hand first reached a finish
+      cord: null,         // { key, index }: the hand carrying a belay cord
+      hooked: null,       // which belay is clipped to the waist
+      done: null,         // { time, effort } once topped and clipped in
 
       // Climber core (relaxed upright athletic stance on mat with zero strain)
       pelvisX: spawnX,
@@ -166,6 +171,7 @@
     state.camX = cameraTargetX();
     updateIK();
     hintBannerEl.classList.remove('hidden');
+    showBanner('');
     endOverlayEl.classList.add('hidden');
     updateHUD();
   }
@@ -227,6 +233,8 @@
         take(k, hold);
       }
     }
+    state.cord = null;
+    if (state.hooked !== null && !level.belays[state.hooked]) state.hooked = null; // its belay was removed
     // A fall that happened just before editing is forgotten
     if (state.mode !== 'playing') placeClimber(test.x, test.y);
     else updateIK();
@@ -235,6 +243,7 @@
   function restart() {
     if (test) placeClimber(test.x, test.y);
     else if (state.mode === 'fallen') resetGame(state.fallX); // back on the mat right below the fall
+    else if (state.mode === 'down') resetGame(state.pelvisX); // stay where the belay put you
     else resetGame();
   }
 
@@ -304,6 +313,7 @@
     limb.onFloor = false;
     limb.pullStrain = 0;
     limb.poise = null;
+    if (state.cord?.key === key) state.cord = null;
   }
 
   // Where a free limb hangs when nothing holds it up
@@ -501,9 +511,20 @@
     } else if (!state.started && !state.limbs.LF.onFloor && !state.limbs.RF.onFloor) {
       state.started = true;
       state.effort = 0;
+      if (!state.done && state.top) {
+        state.top = null; // a new go from the mat
+        showBanner('');
+      }
       state.elapsedTime = 0;
     }
-    if (state.started && state.mode === 'playing') state.elapsedTime += dt;
+    if (state.started && !state.done && state.mode === 'playing') state.elapsedTime += dt;
+
+    if (state.mode === 'lowering' || state.mode === 'down') {
+      if (state.mode === 'lowering') lowerStep(dt);
+      updateIK(dt);
+      updateCamera(dt);
+      return;
+    }
 
     walkOnMat(dt);
 
@@ -649,10 +670,7 @@
     const handsHolding =
       (state.limbs.LH.holdId !== null ? 1 : 0) +
       (state.limbs.RH.holdId !== null ? 1 : 0);
-    if (state.mode === 'playing' && !sandbox() && !anyFootOnFloor && handsHolding === 0) {
-      triggerFall('Lost Both Hands!');
-      return;
-    }
+    if (state.mode === 'playing' && !anyFootOnFloor && handsHolding === 0 && loseGrip()) return;
 
     // Free limbs: dragged, held where they were let go (carried with the body), or dangling
     const body = getBodyAnchors(state.pelvisX, state.pelvisY, state.tilt);
@@ -686,6 +704,7 @@
     }
 
     stepFeet(dt);
+    belayStep();
     chalkUp(dt);
 
     // Compute IK pose
@@ -773,12 +792,9 @@
     const handsHoldingAfter =
       (state.limbs.LH.holdId !== null ? 1 : 0) +
       (state.limbs.RH.holdId !== null ? 1 : 0);
-    if (state.mode === 'playing' && !sandbox() && !anyFootOnFloorAfter && handsHoldingAfter === 0) {
-      triggerFall('Lost Both Hands!');
-      return;
-    }
+    if (state.mode === 'playing' && !anyFootOnFloorAfter && handsHoldingAfter === 0 && loseGrip()) return;
 
-    if (onWall && state.started) {
+    if (onWall && state.started && !state.done) {
       const rate = evaluation.coreDrain + poiseDrain;
       state.effortRate = rate;
       state.effort += rate * dt;
@@ -791,6 +807,7 @@
 
   function triggerFall(reason) {
     state.mode = 'fallen';
+    showBanner('');
     state.fallX = state.pelvisX;
     state.pelvisVelY = 0;
     for (const k of LIMB_KEYS) {
@@ -812,25 +829,174 @@
     endOverlayEl.classList.remove('hidden');
   }
 
-  function triggerWin(topHold) {
-    if (sandbox()) {
-      spawnFloater(topHold.x, topHold.y + 0.18, 'FINISH!', '#f43f5e');
+  // ---------------------------------------------------------------------------
+  // Finish and auto belay (RULES.md F1-F5)
+  // ---------------------------------------------------------------------------
+  function showBanner(text) {
+    topBannerEl.textContent = text;
+    topBannerEl.classList.toggle('hidden', !text);
+  }
+
+  const timeAndEffort = (at) => `${at.time.toFixed(1)}s · effort ${Math.round(at.effort)}`;
+  const snapshot = () => ({ time: state.elapsedTime, effort: state.effort });
+
+  // A hand on a finish block: the time is shown, but the route is only done once you are clipped in
+  function reachTop(hold) {
+    if (state.top) return;
+    state.top = snapshot();
+    spawnFloater(hold.x, hold.y + 0.18, 'FINISH!', '#f43f5e');
+    triggerHaptic(30);
+    if (state.hooked !== null) completeRoute();
+    else {
+      showBanner(`TOP in ${timeAndEffort(state.top)}\n` +
+        (level.belays.length ? 'Not clipped in: the belay clip is at the bottom' : 'No auto belay here: add one with ✎'));
+    }
+  }
+
+  // Finish touched and clipped in: the score stops here, the climber stays on the wall
+  function completeRoute() {
+    state.done = snapshot();
+    showBanner(`ROUTE DONE: ${timeAndEffort(state.done)}\nLet go and the belay lowers you`);
+    triggerHaptic(45);
+  }
+
+  // Where the free end of a cord waits: near the mat, under its device
+  const cordEnd = (b) => ({ x: b.x, y: Math.min(CONFIG.belayClipY, b.y - 0.3) });
+
+  // Whether (x, y) is on the clip at the end of a cord; returns which belay, or -1
+  function cordAt(x, y) {
+    return level.belays.findIndex((b) => dist(x, y, cordEnd(b).x, cordEnd(b).y) <= CONFIG.cordReach);
+  }
+
+  // A free hand takes the cord by passing over its clip, and hooks on by passing it to the waist
+  function belayStep() {
+    if (state.hooked !== null || state.mode !== 'playing') return;
+    const inp = state.input;
+    const aiming = inp.mode === 'aiming' && inp.aimMoved ? inp.limbKey : null;
+    // A hand that drops to hanging lets the cord go
+    const carrier = state.cord && state.limbs[state.cord.key];
+    if (carrier && !carrier.poise && aiming !== state.cord.key) state.cord = null;
+
+    if (!state.cord) {
+      if (!aiming || !LIMB_META[aiming].isArm) return;
+      const limb = state.limbs[aiming];
+      const index = cordAt(limb.x, limb.y);
+      if (index < 0) return;
+      state.cord = { key: aiming, index };
+      spawnFloater(limb.x, limb.y + 0.14, 'GOT THE CORD', '#0ea5e9');
+      triggerHaptic(18);
       return;
     }
-    state.mode = 'won';
+
+    const waist = chalkBag();
+    if (dist(carrier.x, carrier.y, waist.x, waist.y) > CONFIG.chalkSnapRadius) return;
+    state.hooked = state.cord.index;
+    state.cord = null;
+    spawnFloater(waist.x, waist.y + 0.16, 'CLIPPED IN!', '#22c55e');
+    triggerHaptic(30);
+    if (state.top) completeRoute();
+
+  }
+
+  // No hand on and no foot on the mat: the belay catches you, or you fall
+  function loseGrip() {
+    if (state.hooked === null) {
+      if (sandbox()) return false;
+      triggerFall('Lost Both Hands!');
+      return true;
+    }
+    state.mode = 'lowering';
+    for (const k of LIMB_KEYS) {
+      Object.assign(state.limbs[k], { holdId: null, onFloor: false, pullStrain: 0, poise: null });
+    }
     state.input.mode = 'idle';
     state.input.pointerId = null;
-    spawnChalk(topHold.x, topHold.y, 24, 'rgba(94, 234, 212, 0.95)');
-    triggerHaptic(45);
+    state.effortRate = 0;
+    return true;
+  }
 
+  // Slowly down under the belay until the feet are back on the mat
+  function lowerStep(dt) {
+    const belay = level.belays[state.hooked];
+    const floorY = 0.72;
+    state.pelvisY = Math.max(floorY, state.pelvisY - CONFIG.lowerSpeed * dt);
+    state.pelvisX = lerp(state.pelvisX,
+      clamp(belay.x, bounds.left + CONFIG.maxWallMargin, bounds.right - CONFIG.maxWallMargin), Math.min(1, dt * 1.2));
+    state.tilt = lerp(state.tilt, 0, Math.min(1, dt * 4));
+    const { anchors } = getBodyAnchors(state.pelvisX, state.pelvisY, state.tilt);
+    for (const k of LIMB_KEYS) {
+      const limb = state.limbs[k];
+      const hang = hangSpot(k, anchors[k]);
+      limb.x = lerp(limb.x, hang.x, Math.min(1, dt * 6));
+      limb.y = lerp(limb.y, hang.y, Math.min(1, dt * 6));
+      limb.tension = lerp(limb.tension, 0, Math.min(1, dt * 4));
+      limb.pullStrain = 0;
+    }
+    if (state.pelvisY <= floorY) land();
+  }
+
+  function land() {
+    // Not finished: stay clipped in and carry on from the mat
+    state.mode = state.done ? 'down' : 'playing';
+    for (const k of ['LF', 'RF']) {
+      Object.assign(state.limbs[k], { x: state.pelvisX + LIMB_META[k].side * 0.14, y: 0, onFloor: true });
+    }
+    if (!state.done) return;
+    showBanner('');
     endBadgeEl.textContent = 'TOP!';
     endBadgeEl.classList.remove('fall');
     endTitleEl.textContent = 'Route Sent!';
     endStatsEl.textContent =
-      `Effort used: ${Math.round(state.effort)}\n` +
-      `Time: ${state.elapsedTime.toFixed(1)}s\n` +
-      `Slips: ${state.slipCount} · Snaps: ${state.snapCount}`;
+      `Top: ${timeAndEffort(state.top)}\nClipped in: ${timeAndEffort(state.done)}\nSlips: ${state.slipCount} · Snaps: ${state.snapCount}`;
     endOverlayEl.classList.remove('hidden');
+  }
+
+  // The devices and their cords. A cord in use runs to the hand or the waist, and is drawn over the climber.
+  function drawBelays(inUse) {
+    ctx.save();
+    ctx.lineCap = 'round';
+    level.belays.forEach((b, i) => {
+      const used = !editing && (state.hooked === i || state.cord?.index === i);
+      if (used !== inUse) return;
+      let end = cordEnd(b);
+      if (!editing && state.hooked === i) end = chalkBag();
+      else if (!editing && state.cord?.index === i) end = state.limbs[state.cord.key];
+      const x = worldToScreenX(b.x);
+      const y = worldToScreenY(b.y);
+      const ex = worldToScreenX(end.x);
+      const ey = worldToScreenY(end.y);
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(ex, ey);
+      ctx.stroke();
+      ctx.strokeStyle = '#f97316';
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+
+      // The clip at the end
+      ctx.fillStyle = '#facc15';
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(ex, ey, 0.07 * view.scale, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      const r = 0.11 * view.scale;
+      ctx.fillStyle = '#dc2626';
+      ctx.beginPath();
+      ctx.roundRect(x - r, y - r, r * 2, r * 1.7, r * 0.5);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#f8fafc';
+      ctx.font = '800 9px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#0f172a';
+      ctx.fillText('AUTO BELAY', x, y - r - 4);
+    });
+    ctx.restore();
   }
 
   function updateIK(dt = 0) {
@@ -999,7 +1165,7 @@
   // A hand kept in the bag for a moment comes out dry
   function chalkUp(dt) {
     const inp = state.input;
-    if (inp.mode !== 'aiming' || !inp.hoveredBag) return;
+    if (inp.mode !== 'aiming' || !inp.hoveredBag || state.cord?.key === inp.limbKey) return;
     const bag = chalkBag();
     inp.aimTargetX = bag.x; // the bag moves with the hips
     inp.aimTargetY = bag.y;
@@ -1067,7 +1233,7 @@
     take(key, hold);
     spawnChalk(state.limbs[key].x, state.limbs[key].y, 11);
     triggerHaptic(16);
-    if (hold.type === 'finish' && LIMB_META[key].isArm && state.mode === 'playing') triggerWin(hold);
+    if (hold.type === 'finish' && LIMB_META[key].isArm && state.mode === 'playing') reachTop(hold);
   }
 
   // The hold a free limb would take if the body control were let go now. A limb you left in the air
@@ -1075,7 +1241,7 @@
   function grabTarget(key) {
     const limb = state.limbs[key];
     const meta = LIMB_META[key];
-    if (limb.holdId !== null || limb.onFloor || (meta.isArm && !limb.poise)) return null;
+    if (limb.holdId !== null || limb.onFloor || (meta.isArm && !limb.poise) || state.cord?.key === key) return null;
     const anchor = state.body.anchors[key];
     const hold = findNearestHold(limb.x, limb.y, CONFIG.holdSnapRadius, key);
     if (!hold || (!limb.poise && occupantOf(hold.id, key)) || takesLastHand(key, hold.id)) return null;
@@ -1143,7 +1309,7 @@
     const bag = chalkBag();
     const toBag = dist(tx, ty, bag.x, bag.y);
     inp.hoveredBag = meta.isArm && toBag <= CONFIG.chalkSnapRadius &&
-      (!hold || toBag < dist(tx, ty, hold.x, hold.y));
+      (state.cord?.key === key || !hold || toBag < dist(tx, ty, hold.x, hold.y));
     if (!inp.hoveredBag) inp.chalkT = 0;
 
     if (inp.hoveredBag) {
@@ -1239,10 +1405,12 @@
     drawCrashMat();
     drawLabels();
     drawHolds();
+    drawBelays(false);
     if (!editing) drawReachAndAimOverlay();
     if (editing) drawSpawn();
     ctx.globalAlpha = editing ? 0.6 : 1;
     if (!editing || (test && state.mode === 'playing')) drawClimber();
+    drawBelays(true);
     ctx.globalAlpha = 1;
     if (!editing) drawPullStrainArcs();
     if (!editing) drawSweatAndChalk();
@@ -1830,13 +1998,15 @@
       let status = 'FREE';
       if (isActive && inp.mode === 'arming') status = 'DRAG → +';
       else if (isActive && inp.mode === 'aiming') {
-        status = inp.hoveredBag ? (inp.chalkT >= 1 ? 'DRY!' : 'CHALKING…') : inp.hoveredHold ? 'RELEASE!' : 'AIMING';
+        status = state.cord?.key === q.key ? 'TO WAIST'
+          : inp.hoveredBag ? (inp.chalkT >= 1 ? 'DRY!' : 'CHALKING…') : inp.hoveredHold ? 'RELEASE!' : 'AIMING';
       } else if (limb.pullStrain > 0.25) status = 'STRAIN!';
       else if (limb.fatigue > 0.72 && limb.holdId) status = 'SLIP RISK';
       else if (limb.holdId && state.offAngle?.[q.key] > 0.2) status = 'BAD ANGLE';
       else if (limb.sweat > 0.45) status = 'SWEATY';
       else if (limb.onFloor) status = 'FLOOR';
       else if (limb.holdId) status = 'HELD';
+      else if (state.cord?.key === q.key) status = 'HAS CORD';
       else if (limb.poise) status = limb.fatigue > 0.72 ? 'TIRING' : 'POISED';
 
       ctx.font = '700 10px system-ui, sans-serif';
@@ -2074,6 +2244,7 @@
       endOverlayEl.classList.add('hidden');
       hintBannerEl.classList.add('hidden');
       editing = on;
+      if (on) showBanner('');
       if (on) zoomTo(zoom, view.width / 2, view.wallHeightPx / 2);
       else view.scale = baseScale;
       // From a test, the climber stays on the wall as a reference while you edit
