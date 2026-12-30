@@ -3268,6 +3268,13 @@
     },
     select(index) { selected = index; },
     selectFixture(fixture) { picked = fixture; },
+    // Carry on where you are after switching between rope and auto belay
+    keepPlace() {
+      endOverlayEl.classList.add('hidden');
+      showBanner('');
+      if (state.mode === 'playing') regrip(); // on the wall or on the mat, stay put
+      else resetGame(state.mode === 'fallen' ? state.fallX : state.pelvisX);
+    },
     // Test the wall. A climber left there while editing carries on; otherwise one is dropped mid-view.
     startTest() {
       editing = false;

@@ -209,7 +209,7 @@
     select(-1);
     commit(level);
     refresh();
-    if (!open) game.restart();
+    if (!open) game.keepPlace();
   }
   $('ropeToggle').addEventListener('click', toggleRope);
   $('ropeBtn').addEventListener('click', toggleRope);

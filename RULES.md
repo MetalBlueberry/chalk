@@ -129,3 +129,4 @@ Note moves that feel wrong here, with what you did and what you expected.
 | B1 | A finish with no anchor or auto belay over it is the top of a boulder: no security. Touching it stops the clock. |
 | B2 | The route is sent once you are back on the mat alive. A top higher than `deadlyHeight` means climbing down first. |
 | B3 | With no rope or belay, **JUMP!** shows when every hand and foot is at or below `deadlyHeight`. A jump from low down lands softly; from higher it hurts your legs (D1). |
+| B4 | A boulder that has to be climbed down has a few big holds in another colour (white) beside it. Only the beginner boulder goes straight up. | 
