@@ -193,8 +193,7 @@
   // '' when every route has been climbed
   function warning(map, extra) {
     const { total, done } = status(map, extra);
-    if (!total) return 'This map has no finish hold, so nobody can prove it can be climbed.';
-    if (done === total) return '';
+    if (done === total) return ''; // also a wall with no finish: there is nothing to prove
     if (!done) return 'Nobody has made it to the top of this map yet. It may be impossible.';
     return `Nobody has made it to the top of ${total - done} of its ${total} routes yet. Those may be impossible.`;
   }
@@ -247,7 +246,7 @@
     if (!grounded) take.up = true;
     const landed = take.up && grounded;
 
-    const topped = now.hands.filter((h) => h.type === 'finish' && !take.reached.has(h.id));
+    const topped = now.tops.filter((h) => !take.reached.has(h.id));
     for (const hold of topped) {
       take.reached.set(hold.id, { hold, time: now.time, effort: now.effort, map: mapHash(global.ChalkMaps.mapAt(hold.x)), shift: global.ChalkMaps.shiftAt(hold.x) });
     }

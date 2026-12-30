@@ -9,7 +9,7 @@
   const panel = $('editorPanel');
 
   const COLORS = ['yellow', 'blue', 'red', 'green', 'purple', 'teal', 'white', 'black'];
-  const pick = { tool: 'hold', color: 'yellow', finish: false, kind: 'jug', big: false, both: false, dir: 0 };
+  const pick = { tool: 'hold', color: 'yellow', finish: false, start: 0, kind: 'jug', big: false, both: false, dir: 0 };
   const H = global.ChalkHolds;
   let selected = -1;
   let chosenFixture = null; // a selected bolt, anchor or belay: { list, index }
@@ -55,12 +55,14 @@
       const h = game.level.holds[index];
       pick.color = h.color;
       pick.finish = h.type === 'finish';
+      pick.start = h.start || 0;
       pick.kind = h.kind || 'jug';
       pick.big = Boolean(h.big);
       pick.dir = h.dir || 0;
       pick.both = Boolean(h.both);
     } else {
       pick.finish = false;
+      pick.start = 0;
     }
     refresh();
   }
@@ -77,6 +79,8 @@
     $('editNameBtn').querySelector('span').textContent = M.name;
     for (const b of panel.querySelectorAll('[data-tool]')) b.classList.toggle('on', b.dataset.tool === pick.tool);
     $('finishToggle').classList.toggle('on', pick.finish);
+    $('startToggle').classList.toggle('on', pick.start > 0);
+    $('startToggle').querySelector('span').textContent = ['Start', '1 hand', '2 hands'][pick.start];
     const rope = game.level.rope;
     $('ropeToggle').classList.toggle('on', rope);
     $('ropeBtn').classList.toggle('on', rope);
@@ -123,8 +127,10 @@
     delete hold.big;
     delete hold.dir;
     delete hold.both;
+    delete hold.start;
     if (pick.kind !== 'jug') hold.kind = pick.kind;
     if (pick.big) hold.big = true;
+    if (pick.start) hold.start = pick.start;
     if (pick.kind === 'edge' && pick.dir) hold.dir = pick.dir;
     if (pick.kind === 'edge' && pick.both) hold.both = true;
   }
@@ -133,7 +139,10 @@
     b.addEventListener('click', () => {
       pick.tool = 'hold';
       pick.kind = b.dataset.kind;
-      if (pick.kind === 'chip') pick.big = pick.finish = false; // hands cannot use it
+      if (pick.kind === 'chip') { // hands cannot use it
+        pick.big = pick.finish = false;
+        pick.start = 0;
+      }
       changeSelected((h) => {
         dress(h);
         h.shape = H.randomShape(pick.kind);
@@ -146,6 +155,7 @@
     pick.tool = 'hold';
     pick.big = !pick.big;
     if (pick.big && pick.kind === 'chip') pick.kind = 'jug';
+    if (!pick.big && pick.start === 2) pick.start = 1; // no room for both hands
     changeSelected(dress);
     refresh();
   });
@@ -201,9 +211,20 @@
   $('finishToggle').addEventListener('click', () => {
     pick.tool = 'hold';
     pick.finish = !pick.finish;
+    pick.start = 0;
     if (pick.finish && pick.kind === 'chip') pick.kind = 'jug';
     const finish = pick.finish;
     changeSelected((h) => { dress(h); if (finish) h.type = 'finish'; else delete h.type; });
+    refresh();
+  });
+  // Where a boulder starts: tap for one hand on this hold, again for both, and again for none
+  $('startToggle').addEventListener('click', () => {
+    pick.tool = 'hold';
+    pick.start = (pick.start + 1) % 3;
+    pick.finish = false;
+    if (pick.start && pick.kind === 'chip') pick.kind = 'jug';
+    if (pick.start === 2) pick.big = true;
+    changeSelected((h) => { dress(h); delete h.type; });
     refresh();
   });
   // Rope climbing, from the top bar or the editor. It only changes which gear you see and use.
@@ -276,6 +297,7 @@
       if (pick.finish) hold.type = 'finish';
       level.holds.push(hold);
       keepOneFinish(level, hold);
+      pick.start = 0; // the next one is an ordinary hold again
     }
     commit(level);
   }

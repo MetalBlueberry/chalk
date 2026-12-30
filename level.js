@@ -1,6 +1,7 @@
 /* Chalk — the wall layout. A level is plain JSON (metres); edits made in the game are saved in this browser.
  *   spawn:  where you stand on the floor. The board is sized to fit what is on it.
  *   holds:  x, y, color (palette name or #rrggbb), shape (variant), type "finish" to end a climb,
+ *           start 1 or 2: a boulder starts here, with that many hands on it (2 needs a big one),
  *           kind "sloper" / "edge" / "chip" (none = jug), big (takes two limbs), dir (edge, degrees), both (edge loads either way)
  *   belays: auto belay devices, x and y; the cord hangs below. A layout without the list gets one by each finish
  *   rope:   true for rope climbing: bolts (quickdraws hang on them) and anchors replace the belays
@@ -31,6 +32,7 @@
       if (hold.kind === 'edge' && num(h.dir, 0, 359)) hold.dir = h.dir;
       if (hold.kind === 'edge' && h.both) hold.both = true;
       if (h.type === 'finish') hold.type = 'finish';
+      else if ((h.start === 1 || h.start === 2) && hold.kind !== 'chip') hold.start = hold.big ? h.start : 1;
       return hold;
     });
     const labels = (Array.isArray(d.labels) ? d.labels : [])
@@ -75,7 +77,7 @@
   // Tells one map from another by everything you can climb on or clip. Names, labels, pictures, the start and
   // the order of things do not count. (FNV-1a)
   function mapHash(level) {
-    const list = (items, keys) => items.map((i) => JSON.stringify(keys.map((k) => i[k] ?? 0))).sort().join();
+    const list = (items, keys) => items.map((i) => JSON.stringify([...keys.map((k) => i[k] ?? 0), ...(i.start ? [i.start] : [])])).sort().join();
     const text = [
       list(level.holds, ['x', 'y', 'color', 'shape', 'kind', 'big', 'dir', 'both', 'type']),
       ...[level.belays, level.bolts, level.anchors].map((points) => list(points, ['x', 'y'])),

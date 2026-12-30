@@ -150,6 +150,7 @@
       effortLevel: { LH: 0, RH: 0, LF: 0, RF: 0 }, // last effort level sounded, per limb
       effortSince: 99,    // seconds since the last effort sound
       atBag: {},          // playback: which hands are in the chalk bag
+      launch: null,       // the start hold of the boulder you are on, once you started it properly
       say: null,          // what your partner is saying: { text, life, urgent }
       nagIn: 0,           // seconds until they warn you again about your knot
       isOnFloor: true,
@@ -320,8 +321,8 @@
     }
   }
 
-  function spawnFloater(x, y, text, color = '#ef4444') {
-    state.floaters.push({ x, y, text, color, life: 0.95, maxLife: 0.95 });
+  function spawnFloater(x, y, text, color = '#ef4444', life = 0.95) {
+    state.floaters.push({ x, y, text, color, life, maxLife: life });
   }
 
   function triggerHaptic(ms = 12) {
@@ -339,14 +340,27 @@
     return HOLDS.find((h) => h.id === id) || null;
   }
 
+  // Where a hold is grabbed: its middle, or for a big one either of two spots side by side
+  const SEAT = 0.085; // from the middle of a big hold to each of its spots (m)
+  const spotsOf = (hold) => (hold.big ? [-SEAT, SEAT] : [0]).map((dx) => ({ x: hold.x + dx, y: hold.y }));
+  const limbOn = (hold, spot, key) => LIMB_KEYS.find((k) =>
+    k !== key && state.limbs[k].holdId === hold.id && Math.abs(state.limbs[k].x - spot.x) < SEAT);
+
+  // The spot a limb at `from` gets: the closest. In between, rather a free one, and then the limb's own side
+  function spotFor(key, hold, from) {
+    const away = (spot) => dist(from.x, from.y, spot.x, spot.y) +
+      (limbOn(hold, spot, key) ? 0.04 : 0) + ((spot.x - hold.x) * LIMB_META[key].side < 0 ? 0.02 : 0);
+    return spotsOf(hold).reduce((a, b) => (away(b) < away(a) ? b : a));
+  }
+
   // The closest hold this limb can use: foot chips are no good to a hand
   function findNearestHold(x, y, radius, key) {
     let best = null;
     let bestD = radius;
     for (const h of HOLDS) {
       if (h.kind === 'chip' && LIMB_META[key].isArm) continue;
-      const d = dist(x, y, h.x, h.y);
-      if (d <= bestD + h.r * 0.35) {
+      const d = Math.min(...spotsOf(h).map((s) => dist(x, y, s.x, s.y)));
+      if (d <= bestD + (h.big ? 0.1 : h.r) * 0.35) {
         best = h;
         bestD = d;
       }
@@ -354,17 +368,14 @@
     return best;
   }
 
-  // Where a limb sits on a hold: a big one has a left and a right side
-  function seat(key, hold) {
-    if (!hold.big) return { x: hold.x, y: hold.y };
-    const other = LIMB_KEYS.find((k) => k !== key && state.limbs[k].holdId === hold.id);
-    const side = other ? (state.limbs[other].x > hold.x ? -1 : 1) : LIMB_META[key].side;
-    return { x: hold.x + side * 0.07, y: hold.y };
-  }
-
-  function take(key, hold) {
+  // Puts a limb on the spot closest to `from`. Whoever is there moves over to the other one
+  function take(key, hold, from = state.limbs[key]) {
     const limb = state.limbs[key];
-    Object.assign(limb, seat(key, hold));
+    const spot = spotFor(key, hold, from);
+    const there = limbOn(hold, spot, key);
+    if (there && hold.big) state.limbs[there].x = 2 * hold.x - spot.x;
+    limb.x = spot.x;
+    limb.y = spot.y;
     limb.holdId = hold.id;
     limb.onFloor = false;
     limb.pullStrain = 0;
@@ -519,7 +530,7 @@
     for (let i = state.floaters.length - 1; i >= 0; i--) {
       const f = state.floaters[i];
       f.life -= dt;
-      f.y += 0.48 * dt;
+      f.y += 0.48 * dt * (0.95 / f.maxLife);
       if (f.life <= 0) state.floaters.splice(i, 1);
     }
   }
@@ -610,8 +621,17 @@
     const bothFeetOnFloor = state.limbs.LF.onFloor && state.limbs.RF.onFloor;
     const anyOnHold = LIMB_KEYS.some((k) => state.limbs[k].holdId !== null);
     state.isOnFloor = bothFeetOnFloor && !anyOnHold;
-    // A climb starts when neither foot is on the floor, and ends when both are back on it
-    if (bothFeetOnFloor) {
+    // A boulder with marked holds starts once your hands are on them and both feet have left the mat, and is over back on the mat
+    if (state.launch && state.isOnFloor) {
+      if (!state.done) Object.assign(state, { effort: 0, elapsedTime: 0 });
+      state.launch = null;
+      state.started = false;
+    }
+    if (!state.launch) launchBoulder();
+    // Any other climb starts when neither foot is on the floor, and ends when both are back on it
+    if (state.launch) {
+      state.started = true;
+    } else if (bothFeetOnFloor) {
       // Down without having finished: the next go starts from nothing (a finished climb keeps its score)
       if (state.started && !state.done) Object.assign(state, { effort: 0, elapsedTime: 0 });
       if (state.isOnFloor && state.top && !state.done) { // topped but never clipped: that go is over
@@ -1046,16 +1066,54 @@
     LIMB_KEYS.some((k) => state.limbs[k].holdId !== null) &&
     Math.max(...LIMB_KEYS.map((k) => state.limbs[k].y)) <= CONFIG.deadlyHeight;
 
+  // A boulder is topped with both hands, if its last hold has room for them
+  const topHeld = (hold) => !isBoulder(hold) || !hold.big ||
+    (state.limbs.LH.holdId === hold.id && state.limbs.RH.holdId === hold.id);
+
+  // The marked hold you start from, if your hands are where the marks say: as many on each as it asks for.
+  // A hold for one hand usually has a partner; alone, the other hand is yours to put anywhere
+  function startHeld() {
+    const under = ['LH', 'RH'].map((k) => getHoldById(state.limbs[k].holdId)).filter((h) => h?.start);
+    if (!under.length || under.some((h) => under.filter((o) => o === h).length !== h.start)) return null;
+    const [hold] = under;
+    if (under.length === 2) return window.ChalkMaps.together(hold.x, under[1].x) ? hold : null;
+    return HOLDS.some((h) => h !== hold && h.start && dist(h.x, h.y, hold.x, hold.y) < 2) ? null : hold;
+  }
+
+  const START_LINES = ['Here we go!', 'Let’s do this!', 'OK, pulling on!', 'Come on!', 'I’ve got this!', 'Time to send it!', 'Right, focus.', 'This is the one!'];
+  let lastStart = '';
+  function launchBoulder() {
+    if (state.mode !== 'playing' || state.done || state.hooked !== null || state.rope.tied) return;
+    if (state.limbs.LF.onFloor || state.limbs.RF.onFloor) return;
+    const hold = startHeld();
+    if (!hold) return;
+    Object.assign(state, { launch: hold, top: null, effort: 0, elapsedTime: 0 });
+    showBanner('');
+    const lines = START_LINES.filter((text) => text !== lastStart);
+    lastStart = lines[Math.floor(Math.random() * lines.length)];
+    spawnFloater(state.pelvisX, state.pelvisY + 0.85, lastStart, '#facc15', 2.6);
+    triggerHaptic(30);
+  }
+
+  // Marked start holds on the map of this boulder that you did not start from
+  const skippedStart = (finish) => {
+    const { together } = window.ChalkMaps;
+    return !(state.launch && together(state.launch.x, finish.x)) && HOLDS.some((h) => h.start && together(h.x, finish.x));
+  };
+
   // A hand on a finish block: the time is shown, but the route is only done once you are clipped in
   function reachTop(hold) {
     if (state.top) return;
+    if (!topHeld(hold)) return spawnFloater(hold.x, hold.y + 0.18, 'BOTH HANDS!', '#f43f5e');
     state.top = snapshot();
     spawnFloater(hold.x, hold.y + 0.18, 'FINISH!', '#f43f5e');
     triggerHaptic(30);
     if (state.hooked !== null) completeRoute();
-    else if (isBoulder(hold)) {
+    else if (isBoulder(hold) && skippedStart(hold)) {
+      showBanner('TOP, but it does not count\nStart with your hands on the taped holds');
+    } else if (isBoulder(hold)) {
       // No rope gear: topping it counts, once you are back on the mat (RULES.md BL1-BL3)
-      state.boulderTop = true;
+      state.boulderTop = hold.id;
       state.done = state.top;
       showBanner(`BOULDER TOPPED in ${timeAndEffort(state.top)}\nClimb down until JUMP! shows`);
       triggerHaptic(45);
@@ -2001,7 +2059,7 @@
 
   // After a rope route you are still tied in and the quickdraws stay up: only the score starts over
   function newAttempt() {
-    Object.assign(state, { done: null, top: null, boulderTop: false, sent: false, started: false, elapsedTime: 0, effort: 0, slipCount: 0, snapCount: 0, maxHeight: 0 });
+    Object.assign(state, { done: null, top: null, boulderTop: false, launch: null, sent: false, started: false, elapsedTime: 0, effort: 0, slipCount: 0, snapCount: 0, maxHeight: 0 });
     endOverlayEl.classList.add('hidden');
     playAgainBtn.textContent = 'Climb Again';
   }
@@ -2353,11 +2411,12 @@
     inp.hadRope = state.rope.carry === inp.limbKey; // carried from an earlier touch
   }
 
-  // A hold takes one limb, a big one two. Returns the limb that has to leave to make room, if any.
-  function occupantOf(holdId, key) {
+  // A hold takes one limb, a big one two. Returns the limb that has to leave to make room, if any
+  function occupantOf(holdId, key, from = state.limbs[key]) {
+    const hold = getHoldById(holdId);
     const others = LIMB_KEYS.filter((k) => k !== key && state.limbs[k].holdId === holdId);
-    const room = getHoldById(holdId)?.big ? 2 : 1;
-    return others.length >= room ? state.limbs[others[0]] : null;
+    if (!hold || others.length < spotsOf(hold).length) return null;
+    return state.limbs[limbOn(hold, spotFor(key, hold, from), key) || others[0]];
   }
 
   // Feet never knock off the only hand on the wall
@@ -2369,14 +2428,14 @@
   }
 
   // Puts a limb on a hold; if it was full, the limb that was there lets go
-  function grabHold(key, hold) {
-    const replaced = occupantOf(hold.id, key);
+  function grabHold(key, hold, from) {
+    const replaced = occupantOf(hold.id, key, from);
     if (replaced) {
       replaced.holdId = null;
       replaced.pullStrain = 0;
       spawnFloater(hold.x, hold.y + 0.14, 'SWAP', '#0ea5e9');
     }
-    take(key, hold);
+    take(key, hold, from);
     spawnChalk(state.limbs[key].x, state.limbs[key].y, 11);
     triggerHaptic(16);
     if (hold.type === 'finish' && LIMB_META[key].isArm && state.mode === 'playing') reachTop(hold);
@@ -2392,7 +2451,8 @@
     const hold = findNearestHold(limb.x, limb.y, CONFIG.holdSnapRadius, key);
     if (!hold || (!limb.poise && occupantOf(hold.id, key)) || takesLastHand(key, hold.id)) return null;
     if (!meta.isArm && hold.y > anchor.y + CONFIG.footMaxAboveHip) return null;
-    return dist(anchor.x, anchor.y, hold.x, hold.y) <= meta.fullReach ? hold : null;
+    const spot = spotFor(key, hold, limb);
+    return dist(anchor.x, anchor.y, spot.x, spot.y) <= meta.fullReach ? hold : null;
   }
 
   // Letting go of the body control grabs what the free limbs are on (or plants a foot on the mat)
@@ -2456,7 +2516,8 @@
     const hold = findNearestHold(tx, ty, CONFIG.holdGrabRadius, key);
     const sighted = hold || findNearestHold(tx, ty, CONFIG.holdSnapRadius, key);
     inp.nearHold = null;
-    const grabbable = hold && hold.y <= maxY && dist(anchor.x, anchor.y, hold.x, hold.y) <= meta.fullReach * 1.08 &&
+    const at = hold && spotFor(key, hold, { x: tx, y: ty });
+    const grabbable = hold && hold.y <= maxY && dist(anchor.x, anchor.y, at.x, at.y) <= meta.fullReach * 1.08 &&
       !takesLastHand(key, hold.id) && !handFull(key);
     // Around the waist a hand can clip, tie, take a quickdraw or chalk up. With a hold there too,
     // lifting the finger grabs the hold and keeping it still does the other thing
@@ -2495,7 +2556,7 @@
       inp.hoveredHold = hold;
       // The hold you just left can be re-grabbed, but must not pull the limb back while you move
       const magnet = hold.id !== inp.originHoldId;
-      const spot = magnet ? seat(key, hold) : { x: tx, y: ty };
+      const spot = magnet ? at : { x: tx, y: ty };
       inp.aimTargetX = spot.x;
       inp.aimTargetY = spot.y;
     } else {
@@ -2544,7 +2605,7 @@
           if (!state.rope.tied) spawnFloater(limb.x, limb.y + 0.14, 'ROPE BACK', '#38bdf8');
         }
       } else if (inp.hoveredHold && !handFull(inp.limbKey) && !(inp.waistUsed && inp.atWaist)) {
-        grabHold(inp.limbKey, inp.hoveredHold);
+        grabHold(inp.limbKey, inp.hoveredHold, { x: inp.fingerX, y: inp.fingerY });
       } else if (!meta.isArm && limb.y <= CONFIG.floorSnapHeight && floorInReach(inp.limbKey, state.body.anchors[inp.limbKey], 1.08)) {
         limb.holdId = null;
         limb.onFloor = true;
@@ -2770,6 +2831,39 @@
   }
 
 
+  // Start tape, as in a gym: one strip for each hand the hold takes, pointing at it. Green once a hand is there
+  function drawTape(sx, sy, hold) {
+    const held = ['LH', 'RH'].filter((k) => state.limbs[k].holdId === hold.id).length;
+    const near = hold.r * 1.35 * view.scale;
+    const far = near + 0.15 * view.scale;
+    ctx.save();
+    ctx.lineCap = 'butt';
+    for (let hand = 0; hand < hold.start; hand++) {
+      const x = (hand ? 1 : -1) * 0.7; // from below, on the left and then on the right
+      const y = 0.7;
+      const strip = (color, width, pad) => {
+        ctx.strokeStyle = color;
+        ctx.lineWidth = width * view.scale;
+        ctx.beginPath();
+        ctx.moveTo(sx + x * (near - pad), sy + y * (near - pad));
+        ctx.lineTo(sx + x * (far + pad), sy + y * (far + pad));
+        ctx.stroke();
+      };
+      strip('#0f172a', 0.064, 0.009 * view.scale);
+      strip(hand < held ? '#22c55e' : paletteFor(hold.color).fill, 0.046, 0);
+    }
+    ctx.restore();
+  }
+
+  // The limbs on their way to a hold: the one being dragged, or those left in the air while the body moves
+  const reachingFrom = (key) => (state.input.mode === 'aiming' ? { x: state.input.fingerX, y: state.input.fingerY } : state.limbs[key]);
+  function comingTo(hold) {
+    const inp = state.input;
+    if (inp.mode === 'aiming') return [inp.hoveredHold, inp.nearHold].some((h) => h?.id === hold.id) ? [inp.limbKey] : [];
+    if (inp.mode !== 'body') return [];
+    return LIMB_KEYS.filter((k) => grabTarget(k)?.id === hold.id);
+  }
+
   function drawHolds() {
     // Holds that will be grabbed on release: the one being aimed at, or those under free limbs
     const ready = new Set(
@@ -2819,6 +2913,8 @@
         ctx.restore();
       }
 
+      if (h.start) drawTape(sx, sy, h);
+
       ctx.save();
       drawHold(ctx, sx, sy, rPx, h);
 
@@ -2852,7 +2948,17 @@
         ctx.setLineDash([]);
       }
 
-      if (isHovered) {
+      // Both spots of a big hold as soon as a limb comes near it, the one it would get filled in
+      const comers = h.big ? comingTo(h) : [];
+      if (comers.length) {
+        const taken = comers.map((k) => spotFor(k, h, reachingFrom(k)).x);
+        for (const spot of spotsOf(h)) {
+          const mine = isHovered && taken.some((x) => Math.abs(x - spot.x) < 0.001);
+          const r = (mine ? 0.075 + Math.sin(state.time * 12) * 0.005 : 0.065) * view.scale;
+          circle(worldToScreenX(spot.x), sy, r, mine ? 'rgba(56, 189, 248, 0.55)' : 'rgba(255, 255, 255, 0.25)', '#0f172a', 4);
+          circle(worldToScreenX(spot.x), sy, r, null, mine ? '#38bdf8' : '#f8fafc', 2);
+        }
+      } else if (isHovered) {
         const pulse = 1 + Math.sin(state.time * 12) * 0.08;
         ctx.strokeStyle = '#38bdf8';
         ctx.lineWidth = 3.5;
@@ -3404,7 +3510,7 @@
 
     ctx.textAlign = 'center';
     for (const f of state.floaters) {
-      const alpha = clamp(f.life / f.maxLife, 0, 1);
+      const alpha = clamp(f.life / 0.95, 0, 1); // the long ones stay solid until their last second
       ctx.globalAlpha = alpha;
       ctx.font = '900 13px system-ui, sans-serif';
       ctx.strokeStyle = 'rgba(15, 23, 42, 0.85)';
@@ -3787,7 +3893,7 @@
     for (const k of ['LH', 'RH']) {
       const limb = state.limbs[k];
       const holding = HOLDS.some((h) => Math.abs(h.y - limb.y) < 0.045 &&
-        (Math.abs(h.x - limb.x) < 0.045 || (h.big && Math.abs(Math.abs(h.x - limb.x) - 0.07) < 0.045)));
+        (Math.abs(h.x - limb.x) < 0.045 || (h.big && Math.abs(Math.abs(h.x - limb.x) - SEAT) < 0.045)));
       if (seconds < 0 || state.isOnFloor) dryHand(limb);
       else if (holding) wearHand(limb, seconds);
       const atBag = !state.isOnFloor && !holding && state.cord?.key !== k && state.rope.carry !== k &&
@@ -3930,6 +4036,7 @@
     // What a recording keeps of this instant; null when it would prove nothing
     sample() {
       if (editing || test || (state.mode === 'fallen' && state.deadly)) return null;
+      const hands = ['LH', 'RH'].map((k) => HOLDS.find((h) => h.id === state.limbs[k].holdId)).filter(Boolean);
       const spot = (p) => [p.x, p.y];
       const clip = (i) => (i >= ANCHOR ? [...spot(level.anchors[i - ANCHOR]), 1] : [...spot(level.bolts[i]), 0]);
       return {
@@ -3938,7 +4045,9 @@
         effort: state.effort,
         rope: level.rope,
         grounded: state.mode !== 'lowering' && state.limbs.LF.onFloor && state.limbs.RF.onFloor,
-        hands: ['LH', 'RH'].map((k) => HOLDS.find((h) => h.id === state.limbs[k].holdId)).filter(Boolean),
+        hands,
+        // Finishes a hand is on, once they count: a boulder has its own rules
+        tops: hands.filter((h) => h.type === 'finish' && (!isBoulder(h) || state.boulderTop === h.id)),
         frame: [
           state.pelvisX, state.pelvisY, state.tilt,
           ...LIMB_KEYS.flatMap((k) => spot(state.limbs[k])),

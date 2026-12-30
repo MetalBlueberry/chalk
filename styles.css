@@ -451,7 +451,8 @@ body {
 .map-name b.done { color: #4ade80; }
 .map-name b.part { color: #facc15; }
 .map-name b.todo { color: #fdba74; }
-.map-name b.bad { color: #fca5a5; }
+.map-name b.open { color: inherit; }
+.map-name i svg { width: 15px; height: 15px; margin-right: 5px; vertical-align: -3px; color: #fff; }
 .map-row .round { flex: none; display: grid; place-items: center; width: 34px; height: 34px; padding: 0; border-radius: 50%; background: rgba(255, 255, 255, 0.14); }
 .map-row .grip { flex: none; display: grid; place-items: center; width: 28px; height: 40px; padding: 0; opacity: 0.6; cursor: grab; touch-action: none; }
 .map-row .grip svg { stroke-width: 3; }

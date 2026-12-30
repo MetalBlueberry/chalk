@@ -121,7 +121,7 @@ A harder hold pushes the limb towards red, which also costs effort, tires it and
 | G2 | **Sloper:** nothing to hook, so a hand holds with less than half its strength, from any angle. Feet stand on it like a jug. | `SLOPER` |
 | G3 | **Edge:** loads one way (or both opposite ways), turned to any angle. What counts is the way you really pull or push on it: as good as a jug that way, poor across it, and only friction backwards. Fingers stay hooked, and can pull you in to the wall, only while you load it its own way. **Upside down it is easier below your head than above it:** full help below the shoulders, none from the top of the head up. Your body shifts weight to other limbs when it can. | `EDGE`, `HOOK`, `HOOK_LOW`, `PULL_OUT` |
 | G4 | **Foot chip:** feet only, drawn tiny. | |
-| G5 | **Big** (jug, sloper or edge): takes two limbs. Every other hold takes one (C5). | |
+| G5 | **Big** (jug, sloper or edge): has two grab points side by side, and takes a limb on each. Both show as you come near, and you get the closer one, whether you drag the limb there or bring it with the body. If a limb is already on that one, it moves over to the other; if both are taken, the one there lets go. Every other hold takes one (C5). | |
 
 ## Routes
 
@@ -141,7 +141,10 @@ Note moves that feel wrong here, with what you did and what you expected.
 
 | # | Rule |
 |---|---|
-| BL1 | A finish with no anchor or auto belay over it is the top of a boulder: no security. Touching it stops the clock. |
+| BL1 | A finish with no anchor or auto belay over it is the top of a boulder: no security. Both hands on it stop the clock; one is enough only if the hold is not Big, so has no room for two. Roped and auto belay climbs keep their own finish (F3, RP14). |
+| BL5 | Tape marks the start of a boulder: one strip for each hand the hold takes. Once your hands are on the taped holds (one on each, or both on a hold taped for two) and both feet have left the mat, the climb starts: time and effort count from zero and the climber says so. It ends with BL1. A hold taped for one hand with no other tape within 2 m leaves the other hand free. |
+| BL6 | On a map with start tape, a top without that start does not count and is not recorded. With no tape, a boulder starts when both feet leave the mat. |
+| BL7 | In the editor, **Start** marks a hold: one hand, both hands (which makes it Big), none. A foothold or a finish cannot be a start. |
 | BL2 | The route is sent once you are back on the mat alive. A top higher than `deadlyHeight` means climbing down first. |
 | BL3 | With no rope or belay, **JUMP!** shows when every hand and foot is at or below `deadlyHeight`. A jump from low down lands softly; from higher it hurts your legs (D1). |
 | BL4 | A boulder that has to be climbed down has a few big holds in another colour (white) beside it. Only the beginner boulder goes straight up. | 
@@ -151,7 +154,7 @@ Note moves that feel wrong here, with what you did and what you expected.
 | # | Rule |
 |---|---|
 | M1 | The wall is every loaded map side by side, in list order. The first one gives the start; the arrows travel between them, and restart goes to the start of the map you are on. |
-| M2 | Built-in maps (`maps/*.json`, one route each) are read-only and update with the game. To edit one you are asked to make your own copy; the built-in stays. They can be hidden from the wall and put in any order, but not deleted. In the list they are blue, yours are not. The list says which maps you have climbed: only climbs recorded on this device count, not the ones that came with the game or with a shared map. |
+| M2 | Built-in maps (`maps/*.json`, one route each) are read-only and update with the game. To edit one you are asked to make your own copy; the built-in stays. They can be hidden from the wall and put in any order, but not deleted. In the list they are blue, yours are not. The list says which maps you have climbed: only climbs recorded on this device count, not the ones that came with the game or with a shared map. Icons say how a map is climbed: rope if it has bolts, auto belay if it has belays, both if both, boulder if neither. A map needs no finish; it just cannot be completed. |
 | M3 | Your maps are saved in the browser. Add one blank, as a copy, from text, from a link to its JSON, or from a share link. While editing one, tap its name to rename it; recordings are kept. |
 | M4 | Every map carries both its auto belays and its bolts and anchors; rope or belay is your setting for what you see. |
 | M9 | On the mat with quickdraws up or the rope clipped, a CLEAN IT! button has your partner take them all down. |

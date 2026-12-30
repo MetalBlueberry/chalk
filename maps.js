@@ -242,6 +242,19 @@
     hide: '<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM4 20L20 4"/>',
     remove: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/>',
   };
+  // How a map is climbed, from the gear on it. Mixed ones show what they have
+  const STYLES = {
+    boulder: ['Boulder', '<path d="M3 19l3-9 6-5 6 3 3 11z"/><path d="M12 5l1 6 5 2"/>'],
+    rope: ['Rope', '<path d="M7 3c8 4-8 10 0 13s12-3 6-4-4 6 2 9"/>'],
+    belay: ['Auto belay', '<path d="M8 3h8v6H8zM12 9v6"/><circle cx="12" cy="18" r="3"/>'],
+  };
+  function styleIcons(map) {
+    const styles = [...(map.bolts.length ? ['rope'] : []), ...(map.belays.length ? ['belay'] : [])];
+    const icons = document.createElement('i');
+    icons.innerHTML = (styles.length ? styles : ['boulder'])
+      .map((s) => `<svg viewBox="0 0 24 24" role="img" aria-label="${STYLES[s][0]}"><title>${STYLES[s][0]}</title>${STYLES[s][1]}</svg>`).join('');
+    return icons;
+  }
   function iconButton(icon, label, action) {
     const b = document.createElement('button');
     b.type = 'button';
@@ -373,11 +386,13 @@
         const title = Object.assign(document.createElement('span'), { textContent: nameOf(entry) });
         const tag = document.createElement('small');
         // Only what you climbed yourself counts here, not the recordings that came with the map
-        const { total, done } = C.progress(mapOf(entry));
-        const [state, text] = !total ? ['bad', '⚠ no finish'] : done === total ? ['done', '✓ climbed']
+        const map = mapOf(entry);
+        const { total, done } = C.progress(map);
+        const [state, text] = !total ? ['open', 'no finish'] : done === total ? ['done', '✓ climbed']
           : done ? ['part', `${done}/${total} climbed`] : ['todo', 'not climbed yet'];
         const source = builtin ? 'built-in' : entry.kind === 'url' ? 'from a link' : entry.shared ? 'shared with you' : 'yours';
         tag.append(
+          styleIcons(map),
           Object.assign(document.createElement('b'), { className: state, textContent: text }),
           ` · ${source}${entry.hidden ? ' · hidden' : ''}`,
         );
@@ -707,6 +722,8 @@
       return index;
     },
     startOf: (index) => spans[index]?.start,
+    // Whether two places on the wall are on the same map
+    together: (a, b) => editing !== null || indexAt(a) === indexAt(b),
     startNear: (x) => spans[indexAt(x)]?.start,
     // For climbs: the map around x, in its own coordinates, and how far along the wall it sits
     mapAt: (x) => mapOf(list[indexAt(x)] || {}),
