@@ -357,13 +357,13 @@
       ], undefined, { belayer: 2.35 })] },
     { id: 'S9', title: 'Quickdraws: take one, hang it on a bolt',
       note: 'Each hand takes a quickdraw from its own side: hold it there for a moment. Took one by mistake? Move away and come back. ' +
-        'With a quickdraw in hand you cannot grab holds. Let go on a bolt, or carry your body there with the hand posed. ' +
+        'With a quickdraw in hand you cannot grab holds. It hangs the moment you pass it over a bolt, by hand or by carrying your body there. ' +
         'The next lessons clip the rope into it.',
       panes: [pane('', 0, [
         step('Quickdraws hang at your sides', 0, 1.4, [1.30, 0.80], [0, 0.96, 0.75], [0, 1.64, 0.75], [1.15, 0], [1.45, 0]),
         mark(step('Hold a hand there to take one', 0.8, 1.0, [1.30, 0.80], [0, 0.96, 0.75], [0, 1.51, 0.82], [1.15, 0], [1.45, 0]), { draw: 'RH' }),
         mark(step('Reach to a bolt', 1.4, 0.6, [1.30, 0.80], [0, 0.96, 0.75], [0, 1.62, 1.70], [1.15, 0], [1.45, 0]), { draw: 'RH' }),
-        mark(step('Let go: it hangs there', 0.1, 1.2, [1.30, 0.80], [0, 0.96, 0.75], [0, 1.62, 1.70], [1.15, 0], [1.45, 0]), { placed: true }),
+        mark(step('It hangs on contact', 0.1, 1.2, [1.30, 0.80], [0, 0.96, 0.75], [0, 1.62, 1.70], [1.15, 0], [1.45, 0]), { placed: true }),
         mark(step('Your hand is free again', 0.9, 1.6, [1.30, 0.80], [0, 0.96, 0.75], [0, 1.64, 0.75], [1.15, 0], [1.45, 0]), { placed: true }),
       ], undefined, { bolt: [1.62, 1.70], draws: true })] },
     { id: 'S10', title: 'Rope: clip, fall, take',
@@ -381,7 +381,7 @@
       ], undefined, { belayer: 2.35, bolt: [1.62, 1.70], draws: true })] },
     { id: 'S11', title: 'Rope: anchor, lower, clean',
       note: 'At the top, clip the rope straight into the anchor: that finishes the route. Press TAKE!, let go and press LOWER ME!. ' +
-        'STOP! holds you where you are, so you can climb again or clean: hold a free hand on a quickdraw for a moment to take it, ' +
+        'STOP! holds you where you are, so you can climb again or clean: hold a free hand on a quickdraw for two seconds to take it, ' +
         'then hold it at your side to hang it on your waist.',
       panes: [pane('', 0, [
         mark(step('Sit on the rope', 0, 1.2, [1.55, 0.95], [0, 1.25, 0.95], [0, 1.90, 0.95], [0, 1.45, 0.28], [0, 1.65, 0.28]), { rope: 'tied', placed: true, clipped: true, shout: 'LOWER ME!' }),

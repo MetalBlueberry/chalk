@@ -121,6 +121,7 @@
       hurt: 0,            // 1..0 crouch after landing a fall
       rope: freshRope(), // rope climbing: carry is the hand with the rope
       draws: { LH: false, RH: false }, // quickdraws in hand
+      boltLock: { LH: -1, RH: -1 }, // the bolt each hand just used: it has to move away before using it again
       placed: [],         // bolts that have a quickdraw
       clipped: [],        // quickdraws the rope runs through
       knot: null,         // drawing the figure 8: { points, failed, pointerId }
@@ -175,7 +176,6 @@
         hoveredBolt: -1,
         clipT: 0,          // 0..1 progress of clipping the rope into a quickdraw
         cleanT: 0,         // 0..1 progress of taking a quickdraw off its bolt
-        cleanLock: -1,     // the bolt the hand has to leave before it can clean or hang there
         chalkT: 0,         // 0..1 progress of chalking up
         centerPop: 0,
       },
@@ -920,6 +920,7 @@
     spawnFloater(hold.x, hold.y + 0.18, 'FINISH!', '#f43f5e');
     triggerHaptic(30);
     if (state.hooked !== null) completeRoute();
+    else if (level.rope && state.clipped.some((i) => i >= ANCHOR)) finishRope(); // a top rope: already through it
     else {
       showBanner(`TOP in ${timeAndEffort(state.top)}\n` + (level.rope ? 'Now clip the rope into the anchor' :
         (level.belays.length ? 'Not clipped in: the belay clip is at the bottom' : 'No auto belay here: add one with ✎')));
@@ -1091,6 +1092,7 @@
     if (state.mode !== 'playing') return;
     const inp = state.input;
     walkBelayer(dt);
+    hangDraws();
     const key = inp.mode === 'aiming' && inp.aimMoved && LIMB_META[inp.limbKey].isArm ? inp.limbKey : null;
     if (!key) return;
     const limb = state.limbs[key];
@@ -1145,7 +1147,7 @@
         const c = clipPoint(on);
         state.clipped.push(on);
         if (on >= ANCHOR) finishRope();
-        else inp.cleanLock = on; // resting on it must not take it straight back off
+        else state.boltLock[key] = on; // resting on it must not take it straight back off
         state.rope.carry = null;
         inp.clipT = 0;
         spawnFloater(c.x, c.y + 0.16, 'CLIPPED!', '#22c55e');
@@ -1273,10 +1275,7 @@
         Object.assign(state.limbs[k], { x: state.pelvisX + LIMB_META[k].side * 0.14, y: 0, onFloor: true });
       }
       spawnFloater(state.pelvisX, 1.3, 'DOWN', '#22c55e');
-      if (state.done) {
-        state.mode = 'down';
-        routeSent();
-      }
+      if (state.done) routeSent();
       return;
     }
     if (rope.lowering) return;
@@ -1291,6 +1290,22 @@
     }
   }
 
+  // A quickdraw goes on the moment a hand brings it to a free bolt, dragged there or carried by the body
+  function hangDraws() {
+    for (const key of ['LH', 'RH']) {
+      const limb = state.limbs[key];
+      const last = state.boltLock[key];
+      if (last >= 0 && (!level.bolts[last] || dist(limb.x, limb.y, drawMiddle(last).x, drawMiddle(last).y) > 0.25)) {
+        state.boltLock[key] = -1;
+      }
+      const bolt = state.draws[key] ? boltAt(limb.x, limb.y) : -1;
+      if (bolt < 0 || bolt === state.boltLock[key]) continue;
+      placeDraw(key, bolt);
+      state.boltLock[key] = bolt;
+      state.input.hoveredBolt = -1;
+    }
+  }
+
   // The middle of a quickdraw hanging on bolt i
   const drawMiddle = (i) => ({ x: level.bolts[i].x, y: level.bolts[i].y - CONFIG.drawLength / 2 });
 
@@ -1298,10 +1313,8 @@
   function cleanStep(dt, key) {
     const inp = state.input;
     const limb = state.limbs[key];
-    if (inp.cleanLock >= 0 && (!level.bolts[inp.cleanLock] ||
-      dist(limb.x, limb.y, drawMiddle(inp.cleanLock).x, drawMiddle(inp.cleanLock).y) > 0.25)) inp.cleanLock = -1;
     const on = state.draws[key] || state.rope.carry === key || inp.hoveredHold || inp.atWaist ? undefined
-      : state.placed.find((i) => i !== inp.cleanLock && !(ropeLocked() && state.rope.clip === i) &&
+      : state.placed.find((i) => i !== state.boltLock[key] && !(ropeLocked() && state.rope.clip === i) &&
         dist(limb.x, limb.y, drawMiddle(i).x, drawMiddle(i).y) <= CONFIG.boltSnapRadius);
     inp.cleanT = on === undefined ? 0 : inp.cleanT + dt / CONFIG.cleanTime;
     if (inp.cleanT < 1) return;
@@ -1309,7 +1322,7 @@
     state.clipped = state.clipped.filter((i) => i !== on);
     state.draws[key] = true;
     inp.cleanT = 0;
-    inp.cleanLock = on;
+    state.boltLock[key] = on;
     inp.hoveredBolt = -1;
     spawnFloater(limb.x, limb.y + 0.14, 'GOT THE QUICKDRAW', '#e2e8f0');
     triggerHaptic(25);
@@ -1601,11 +1614,19 @@
     }
   }
 
+  // After a rope route you are still tied in and the quickdraws stay up: only the score starts over
+  function newAttempt() {
+    Object.assign(state, { done: null, top: null, started: false, elapsedTime: 0, effort: 0, slipCount: 0, snapCount: 0, maxHeight: 0 });
+    endOverlayEl.classList.add('hidden');
+    playAgainBtn.textContent = 'Climb Again';
+  }
+
   function routeSent() {
     showBanner('');
     endBadgeEl.textContent = 'TOP!';
     endBadgeEl.classList.remove('fall');
     endTitleEl.textContent = 'Route Sent!';
+    playAgainBtn.textContent = level.rope ? 'Keep the rope on' : 'Climb Again';
     endStatsEl.textContent =
       `Top: ${timeAndEffort(state.top)}\nClipped in: ${timeAndEffort(state.done)}\nSlips: ${state.slipCount} · Snaps: ${state.snapCount}`;
     endOverlayEl.classList.remove('hidden');
@@ -1755,7 +1776,6 @@
     inp.hoveredBolt = -1;
     inp.clipT = 0;
     inp.cleanT = 0;
-    inp.cleanLock = -1;
 
     if (hit.type === 'center') {
       // Body control engages directly without releasing any limb
@@ -1959,10 +1979,7 @@
       const limb = state.limbs[k];
       const isArm = LIMB_META[k].isArm;
       const hold = grabTarget(k);
-      const bolt = state.draws[k] ? boltAt(limb.x, limb.y) : -1;
-      if (bolt >= 0) {
-        placeDraw(k, bolt);
-      } else if (hold && !grabbed.has(occupantOf(hold.id, k)?.key)) {
+      if (hold && !grabbed.has(occupantOf(hold.id, k)?.key)) {
         grabHold(k, hold);
         grabbed.add(k);
       } else if (!isArm && limb.holdId === null && !limb.onFloor && limb.y <= CONFIG.floorSnapHeight &&
@@ -2016,7 +2033,7 @@
     if (inp.atWaist !== 'chalk') inp.chalkT = 0;
     if (inp.atWaist !== 'draw' && inp.atWaist !== 'untie') inp.drawT = 0;
     const found = state.draws[key] && !inp.atWaist ? boltAt(tx, ty) : -1;
-    const bolt = found === inp.cleanLock ? -1 : found;
+    const bolt = found === state.boltLock[key] ? -1 : found;
     inp.hoveredBolt = bolt >= 0 && dist(anchor.x, anchor.y, level.bolts[bolt].x, level.bolts[bolt].y) <= meta.fullReach * 1.08 ? bolt : -1;
     // A rope end pulls a free hand in, and a rope in hand is pulled into a waiting quickdraw
     let spot = null;
@@ -2069,9 +2086,7 @@
       const limb = state.limbs[inp.limbKey];
       const meta = LIMB_META[inp.limbKey];
 
-      if (inp.hoveredBolt >= 0) {
-        placeDraw(inp.limbKey, inp.hoveredBolt);
-      } else if (state.rope.carry === inp.limbKey) {
+      if (state.rope.carry === inp.limbKey) {
         // The hand keeps the rope until it ties in, or takes it back to the belayer and lets go
         const end = ropeEnd();
         limb.poise = null;
@@ -2119,7 +2134,6 @@
     inp.hoveredBolt = -1;
     inp.clipT = 0;
     inp.cleanT = 0;
-    inp.cleanLock = -1;
   }
 
   canvas.addEventListener('pointerdown', onPointerDown);
@@ -2129,7 +2143,7 @@
 
   shoutBtn.addEventListener('pointerdown', shout);
   restartBtn.addEventListener('click', () => restart());
-  playAgainBtn.addEventListener('click', () => restart());
+  playAgainBtn.addEventListener('click', () => (level.rope && state.done && state.mode === 'playing' ? newAttempt() : restart()));
 
   // Position guide: the climb is paused while it is open
   const guideOverlayEl = document.getElementById('guideOverlay');

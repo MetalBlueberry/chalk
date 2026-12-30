@@ -67,7 +67,7 @@
     clipTime: 0.25,           // and how long it has to stay there (s)
     catchSlack: 0.3,          // you always drop at least this far before the rope holds (m)
     swingAngle: 0.6,          // hanging free, how far you can swing from straight below the clip (radians)
-    cleanTime: 1,             // hold a hand on a quickdraw this long to take it off the bolt (s)
+    cleanTime: 2,             // hold a hand on a quickdraw this long to take it off the bolt (s)
     belayerSpeed: 2.0,        // m/s along the mat
     chalkDrop: 0.04,         // the chalk bag sits this far below the hips...
     harnessRise: 0.13,        // ...and the belay clips on this far above them (m)

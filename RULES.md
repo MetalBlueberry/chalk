@@ -74,15 +74,15 @@ Turned on with the rope button in the top bar (or in the editor); it replaces th
 | RP4 | Untying only works standing on the mat: hold a free hand at your waist. | |
 | RP5 | Each hand takes a quickdraw from its own side of the waist by holding there. Come back to hang it up again. | `drawTakeTime`, `drawReturnTime` |
 | RP6 | A hand with a quickdraw or the rope cannot grab holds. | |
-| RP7 | A quickdraw hangs on a free bolt when released on it, by dragging the hand or the body. | `boltSnapRadius` |
+| RP7 | A quickdraw hangs on a free bolt the moment a hand brings it there, by dragging the hand or the body. | `boltSnapRadius` |
 | RP8 | Tied, with a quickdraw or anchor nearby, a free hand takes the rope at the waist. Holding it there clips it; lifting the finger lets go. | `clipTime` |
 | RP9 | With no hand on and no foot on the floor, the highest clip catches you. You drop at least a little, plus twice your height above the clip. With nothing clipped, or too much rope out, you hit the floor (D1). | `catchSlack` |
 | RP10 | A badly tied knot gives way as soon as it takes your weight; the fall follows D1. | |
 | RP11 | Sitting on the rope you rest fully: no effort, no slips. With nothing held you cannot pull yourself up: your weight stays at the end of the rope and you can only swing. Two holds, one of them a hand, take you back on the wall. | |
 | RP12 | **TAKE!** locks the rope if a clip is above your waist, and drops you if not. **SLACK!**, or climbing past the clip, releases it. | |
 | RP13 | Hanging, the button is **LOWER ME!**; on the way down it is **STOP!**. | `lowerSpeed` |
-| RP14 | Clipping the rope into an anchor finishes the route. Being lowered to the floor after that ends the climb. | |
-| RP15 | A free hand held on a quickdraw takes it off and frees the rope from it; hang it back on your waist (RP5). The one you are hanging on stays. | `cleanTime` |
+| RP14 | Clipping the rope into an anchor finishes the route. Being lowered to the floor after that shows your score. You stay tied in and the quickdraws stay up until you remove them yourself (RP4, RP15). | |
+| RP15 | A free hand held still on a quickdraw for a while takes it off and frees the rope from it; hang it back on your waist (RP5). The one you are hanging on stays. | `cleanTime` |
 
 ## Sweat and chalk
 
