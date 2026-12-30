@@ -1566,8 +1566,15 @@
     const offered = ropeEnd();
     const tail = [offered.x, offered.y];
     const rope = state.rope;
-    const guide = !rope.tied && !rope.carry ? tail : brake;
-    line([chest, [x + toward * 0.2, 1.05], guide], '#f1c29b', 0.055 * u);
+    // Holding the rope out, their arm points at its end but is only so long; the rope
+    // covers the rest
+    let hand = brake;
+    if (!rope.tied && !rope.carry) {
+      const d = dist(...chest, ...tail) || 1;
+      const reach = Math.min(1, 0.5 / d);
+      hand = [chest[0] + (tail[0] - chest[0]) * reach, chest[1] + (tail[1] - chest[1]) * reach];
+    }
+    line([chest, [(chest[0] + hand[0]) / 2 - toward * 0.02, (chest[1] + hand[1]) / 2 - 0.1], hand], '#f1c29b', 0.055 * u);
 
     // The rope lies in a heap at their feet
     for (let i = 0; i < 3; i++) {
@@ -1578,7 +1585,7 @@
       ctx.stroke();
     }
     // From the belayer up through the clipped quickdraws, then to your hand and harness
-    const points = [[x, 0.08], brake];
+    const points = [[x, 0.08], hand];
     for (const i of [...state.clipped].sort((a, b) => clipPoint(a).y - clipPoint(b).y)) {
       const c = clipPoint(i);
       points.push([c.x, c.y]);
