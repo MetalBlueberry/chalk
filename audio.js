@@ -1,4 +1,4 @@
-/* Chalk — faint sounds that confirm your input: the belay clip and the lowering clicks
+/* Chalk — faint sounds that confirm your input: a clip (belay, quickdraw, rope) and the lowering clicks
  *
  * Audio is lazy and fail-silent: if the files or the AudioContext are
  * unavailable, every call is a no-op and the game keeps working with
@@ -57,7 +57,7 @@
     return src;
   }
 
-  // Belay clip-in: one of three clicks, never the same twice in a row
+  // A carabiner closing (belay, quickdraw or rope): one of three clicks, never the same twice in a row
   function playClip() {
     try {
       if (!resume()) return;

@@ -1084,6 +1084,7 @@
     const b = level.bolts[index];
     state.limbs[key].poise = null;
     spawnFloater(b.x, b.y + 0.14, 'QUICKDRAW ON', '#22c55e');
+    window.ChalkAudio?.playClip();
     triggerHaptic(20);
   }
 
@@ -1162,6 +1163,7 @@
         state.rope.carry = null;
         inp.clipT = 0;
         spawnFloater(c.x, c.y + 0.16, 'CLIPPED!', '#22c55e');
+        window.ChalkAudio?.playClip();
         triggerHaptic(30);
       }
       return;
