@@ -67,6 +67,7 @@
   const playAgainBtn = document.getElementById('playAgainBtn');
   const topBannerEl = document.getElementById('topBanner');
   const shoutBtn = document.getElementById('shoutBtn');
+  const lowerBtn = document.getElementById('lowerBtn');
 
   let view = {
     width: 390,
@@ -1362,8 +1363,7 @@
     return state.rope.taking ? 'SLACK!' : 'TAKE!';
   }
 
-  function shout() {
-    const call = shoutLabel();
+  function shout(call) {
     if (!call) return;
     spawnFloater(state.pelvisX, state.pelvisY + 0.85, call, '#facc15');
     spawnFloater(state.belayer.x, 1.75, 'OK!', '#c4b5fd');
@@ -2170,7 +2170,8 @@
   window.addEventListener('pointerup', onPointerUp);
   window.addEventListener('pointercancel', onPointerUp);
 
-  shoutBtn.addEventListener('pointerdown', shout);
+  shoutBtn.addEventListener('pointerdown', () => shout(shoutLabel()));
+  lowerBtn.addEventListener('pointerdown', () => shout('LOWER ME!'));
   restartBtn.addEventListener('click', () => restart());
   playAgainBtn.addEventListener('click', () => (level.rope && state.done && state.mode === 'playing' ? newAttempt() : restart()));
 
@@ -3075,6 +3076,8 @@
   function updateHUD() {
     const call = shoutLabel();
     shoutBtn.classList.toggle('hidden', !call);
+    // Held tight but still on the wall, you can also ask to come down
+    lowerBtn.classList.toggle('hidden', !(ropeLocked() && (call === 'SLACK!' || call === 'TAKE!')));
     if (call && shoutBtn.textContent !== call) shoutBtn.textContent = call;
     effortValueEl.textContent = Math.round(state.effort);
     effortMeterEl.classList.toggle('straining', state.effortRate > 2.2);

@@ -389,6 +389,7 @@ body {
 .top-banner.hidden { display: none; }
 .shout { position: absolute; right: 10px; bottom: calc(43% + 8px); z-index: 4; padding: 10px 16px; border-radius: 999px; border: 2px solid #0f172a; background: #facc15; color: #0f172a; font: 900 13px system-ui, sans-serif; box-shadow: 0 3px 10px rgba(0, 0, 0, 0.35); touch-action: none; }
 .shout.hidden { display: none; }
+.shout.lower { bottom: calc(43% + 56px); }
 .test-bar:not(.hidden) ~ .top-banner { top: 100px; }
 
 /* Falling without the belay: the screen darkens and the words come up slowly, after you have seen the fall */
