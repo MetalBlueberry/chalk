@@ -1268,6 +1268,7 @@
     take(key, hold);
     spawnChalk(state.limbs[key].x, state.limbs[key].y, 11);
     triggerHaptic(16);
+    window.ChalkAudio?.playGrab(LIMB_META[key].isArm);
     if (hold.type === 'finish' && LIMB_META[key].isArm && state.mode === 'playing') reachTop(hold);
   }
 
@@ -1300,6 +1301,7 @@
         limb.onFloor = true;
         limb.y = 0;
         limb.poise = null;
+        window.ChalkAudio?.playGrab(false);
       }
     }
   }
@@ -1387,6 +1389,7 @@
         limb.y = 0;
         limb.poise = null;
         spawnChalk(limb.x, 0.02, 6, 'rgba(200,225,255,0.65)');
+        window.ChalkAudio?.playGrab(false);
       } else {
         // Released in the air: the limb keeps its shape. A hand leaving the chalk bag just hangs.
         limb.holdId = null;
