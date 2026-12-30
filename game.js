@@ -139,6 +139,8 @@
       tilt: 0,
       effort: 0,          // total spent on this climb; only ever goes up
       effortRate: 0,
+      effortLevel: { LH: 0, RH: 0, LF: 0, RF: 0 }, // last effort level sounded, per limb
+      effortCooldown: 0,  // seconds until the next effort sound may play
       isOnFloor: true,
 
       // Camera (world Y at bottom of top viewport)
@@ -484,6 +486,7 @@
   // ---------------------------------------------------------------------------
   function updatePhysicsAndEnergy(dt) {
     state.time += dt;
+    state.effortCooldown = Math.max(0, state.effortCooldown - dt);
 
     // Update particles & floating labels regardless of mode
     for (let i = state.particles.length - 1; i >= 0; i--) {
@@ -838,6 +841,26 @@
         spawnChalk(limb.x, limb.y, 14, 'rgba(254, 140, 140, 0.95)');
         spawnFloater(limb.x, limb.y + 0.14, 'SLIP!', '#ef4444');
         triggerHaptic(35);
+      }
+
+      // Human effort voice: sound only when a limb's effort level RISES,
+      // so a straining limb speaks once per step, not every frame.
+      // Level 1 light when stress first passes green into yellow (> 0.34),
+      // 2 medium into red (> 0.66), 3 hard when fatigue is close to a slip.
+      if (state.mode === 'playing' && !sandbox() && isAnchored) {
+        const stress = Math.max(limb.tension, limb.fatigue * 0.92);
+        const level = limb.fatigue >= 0.85 ? 3 : stress > CONFIG.yellowMax ? 2 : stress > CONFIG.restThreshold ? 1 : 0;
+        if (level > state.effortLevel[k]) {
+          if (state.effortCooldown <= 0) {
+            window.ChalkAudio?.playEffort(level);
+            state.effortLevel[k] = level;
+            state.effortCooldown = 1.5;
+          }
+          // On cooldown the stored level is left alone, so the rise
+          // still sounds once the cooldown has expired.
+        } else if (level < state.effortLevel[k]) {
+          state.effortLevel[k] = level; // recovered: can rise and sound again
+        }
       }
     }
 

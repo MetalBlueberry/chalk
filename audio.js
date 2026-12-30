@@ -1,4 +1,4 @@
-/* Chalk — faint sounds that confirm your input: a clip (belay, quickdraw, rope) and the lowering clicks
+/* Chalk — faint sounds that confirm your input: a clip, the lowering clicks and your own effort
  *
  * Audio is lazy and fail-silent: if the files or the AudioContext are
  * unavailable, every call is a no-op and the game keeps working with
@@ -11,13 +11,22 @@
   // A real climb makes hardly any noise, so keep these faint
   const CLIP_VOLUME = 0.15;
   const LOWERING_VOLUME = 0.08;
+  const EFFORT_VOLUME = 0.2;
 
   const CLIP_FILES = ['sounds/clip-1.mp3', 'sounds/clip-2.mp3', 'sounds/clip-3.mp3'];
   const LOWERING_FILE = 'sounds/belay-clicks.mp3'; // 1.8s, 16 clicks/s, loops cleanly
+  // The player's own recorded voice, trimmed from his voice notes:
+  // 3 takes per effort level, so it never sounds exactly the same twice
+  const EFFORT_FILES = {
+    1: ['sounds/effort-light-1.mp3', 'sounds/effort-light-2.mp3', 'sounds/effort-light-3.mp3'],
+    2: ['sounds/effort-medium-1.mp3', 'sounds/effort-medium-2.mp3', 'sounds/effort-medium-3.mp3'],
+    3: ['sounds/effort-hard-1.mp3', 'sounds/effort-hard-2.mp3', 'sounds/effort-hard-3.mp3'],
+  };
 
   let ctx = null;
   const loads = new Map(); // file -> promise of its AudioBuffer, or null
   let lastClip = -1;
+  let lastEffort = { 1: -1, 2: -1, 3: -1 }; // last variant played, per level
   let loweringSrc = null; // looping source while lowering
   let loweringWanted = false; // true between playLowering() and stopLowering()
 
@@ -75,6 +84,28 @@
     }
   }
 
+  // Human effort: the player's own voice. Level 1 = light (yellow),
+  // 2 = medium (red), 3 = hard (close to slipping). One of the level's
+  // three takes, never the same twice in a row, with a small random
+  // pitch and gain change so it never sounds exactly the same.
+  function playEffort(level) {
+    try {
+      const files = EFFORT_FILES[level];
+      if (!files || !resume()) return;
+      let i;
+      do { i = Math.floor(Math.random() * files.length); } while (i === lastEffort[level]);
+      lastEffort[level] = i;
+      load(files[i]).then((buffer) => {
+        if (!buffer) return;
+        const src = source(buffer, EFFORT_VOLUME * (0.85 + Math.random() * 0.15));
+        src.playbackRate.value = 0.92 + Math.random() * 0.16;
+        src.start();
+      }).catch(() => {});
+    } catch (_) {
+      // No sound must ever break the game.
+    }
+  }
+
   function playLowering() {
     try {
       loweringWanted = true;
@@ -113,5 +144,5 @@
     else if (ctx) resume();
   });
 
-  window.ChalkAudio = { playClip, playLowering, stopLowering };
+  window.ChalkAudio = { playClip, playEffort, playLowering, stopLowering };
 })();
