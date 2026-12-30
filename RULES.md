@@ -38,7 +38,7 @@ The **?** guide animates these (`SEQUENCES` in `guide.js`): step one foot up and
 | # | Rule |
 |---|---|
 | C1 | Drag a limb to the center and it follows the finger immediately, with no dead zone. The first movement releases it. Limbs only, not body control. |
-| C2 | Releasing the body control grabs: a free foot very close to a reachable hold or the mat plants, and a hand left in the air (C6) takes the hold it is on. A hand that is only dangling (slipped, snapped, out of the chalk bag) never grabs. Holds about to be grabbed light up while you drag. |
+| C2 | Releasing the body control grabs: a free foot very close to a reachable hold or the mat plants, and a limb left in the air (C6) takes the hold it is on, even a full one, which swaps it with the limb there (C5): you only pose a limb to grab something. A hand that is only dangling (slipped, snapped, out of the chalk bag) never grabs. Holds about to be grabbed light up while you drag. |
 | C3 | On the mat, dragging the body far sideways walks along the wall, faster the further you drag. |
 | C4 | Pulling the body up peels the first foot off easily. The last foot holds and stops you at the top of your reach; it only comes off with a much harder, deliberate pull (a pull-up). A foot pulled off is not replanted while you drag out of its reach. |
 | C5 | A hold takes one limb (a big one two, see G5). Grabbing one that is full, with a hand or a foot, releases whatever was there. |

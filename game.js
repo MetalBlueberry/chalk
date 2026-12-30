@@ -1048,30 +1048,44 @@
     return others.length >= room ? state.limbs[others[0]] : null;
   }
 
-  // The hold a free limb would take if the body control were let go now. Any foot plants;
-  // a hand only if you left it in the air on purpose.
+  // Puts a limb on a hold; if it was full, the limb that was there lets go
+  function grabHold(key, hold) {
+    const replaced = occupantOf(hold.id, key);
+    if (replaced) {
+      replaced.holdId = null;
+      replaced.pullStrain = 0;
+      spawnFloater(hold.x, hold.y + 0.14, 'SWAP', '#0ea5e9');
+    }
+    take(key, hold);
+    spawnChalk(state.limbs[key].x, state.limbs[key].y, 11);
+    triggerHaptic(16);
+    if (hold.type === 'finish' && LIMB_META[key].isArm && state.mode === 'playing') triggerWin(hold);
+  }
+
+  // The hold a free limb would take if the body control were let go now. A limb you left in the air
+  // was meant to grab, so it takes even a full hold; a dangling foot only plants on a free one.
   function grabTarget(key) {
     const limb = state.limbs[key];
     const meta = LIMB_META[key];
     if (limb.holdId !== null || limb.onFloor || (meta.isArm && !limb.poise)) return null;
     const anchor = state.body.anchors[key];
     const hold = findNearestHold(limb.x, limb.y, CONFIG.holdSnapRadius, key);
-    if (!hold || occupantOf(hold.id, key)) return null;
+    if (!hold || (!limb.poise && occupantOf(hold.id, key))) return null;
     if (!meta.isArm && hold.y > anchor.y + CONFIG.footMaxAboveHip) return null;
     return dist(anchor.x, anchor.y, hold.x, hold.y) <= meta.fullReach ? hold : null;
   }
 
   // Letting go of the body control grabs what the free limbs are on (or plants a foot on the mat)
   function grabOnBodyRelease() {
-    for (const k of LIMB_KEYS) {
+    const grabbed = new Set(); // two limbs on one hold must not knock each other off
+    // Poised limbs first: they outrank a foot that is only dangling
+    for (const k of [...LIMB_KEYS].sort((a, b) => !!state.limbs[b].poise - !!state.limbs[a].poise)) {
       const limb = state.limbs[k];
       const isArm = LIMB_META[k].isArm;
       const hold = grabTarget(k);
-      if (hold) {
-        take(k, hold);
-        spawnChalk(limb.x, limb.y, 11);
-        triggerHaptic(16);
-        if (isArm && hold.type === 'finish' && state.mode === 'playing') triggerWin(hold);
+      if (hold && !grabbed.has(occupantOf(hold.id, k)?.key)) {
+        grabHold(k, hold);
+        grabbed.add(k);
       } else if (!isArm && limb.holdId === null && !limb.onFloor && limb.y <= CONFIG.floorSnapHeight &&
         floorInReach(k, state.body.anchors[k])) {
         limb.onFloor = true;
@@ -1156,19 +1170,7 @@
       const meta = LIMB_META[inp.limbKey];
 
       if (inp.hoveredHold) {
-        const replaced = occupantOf(inp.hoveredHold.id, inp.limbKey);
-        if (replaced) {
-          replaced.holdId = null;
-          replaced.pullStrain = 0;
-          spawnFloater(inp.hoveredHold.x, inp.hoveredHold.y + 0.14, 'SWAP', '#0ea5e9');
-        }
-        take(inp.limbKey, inp.hoveredHold);
-        spawnChalk(limb.x, limb.y, 11);
-        triggerHaptic(16);
-
-        if (inp.hoveredHold.type === 'finish' && meta.isArm && state.mode === 'playing') {
-          triggerWin(inp.hoveredHold);
-        }
+        grabHold(inp.limbKey, inp.hoveredHold);
       } else if (!meta.isArm && limb.y <= CONFIG.floorSnapHeight) {
         limb.holdId = null;
         limb.onFloor = true;
