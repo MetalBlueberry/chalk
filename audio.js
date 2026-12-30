@@ -24,6 +24,7 @@
     'sounds/foot-brush-1.mp3',
     'sounds/foot-brush-2.mp3',
   ];
+  const HEART_FILE = 'sounds/heart-beat.mp3'; // one lub-dub; the code sets the rate
 
   let enabled = true;
   let ctx = null;
@@ -31,6 +32,12 @@
   let loading = null; // in-flight load promise, so files are fetched once
   let lastGrab = -1;
   let lastFoot = -1;
+
+  // Heartbeat: one lub-dub sample, replayed at the rate the game asks for.
+  let heartBuffer = null; // decoded heart-beat buffer, once loaded
+  let heartLoading = null; // in-flight load promise, so the file is fetched once
+  let heartBpm = 0; // 0 = silent
+  let heartTimer = null; // setTimeout id for the next beat
 
   function ensureContext() {
     if (ctx) return ctx;
@@ -104,6 +111,75 @@
 
   function setEnabled(value) {
     enabled = !!value;
+    if (!enabled) stopHeart();
+  }
+
+  // Heartbeat that quickens as limbs tire. bpm 0 (or null) stops it.
+  // The rate updates live: changing bpm re-times the next beat.
+  function loadHeart() {
+    if (heartBuffer) return Promise.resolve(heartBuffer);
+    if (heartLoading) return heartLoading;
+    const audioCtx = ensureContext();
+    if (!audioCtx) return Promise.resolve(null);
+    heartLoading = (async () => {
+      try {
+        const res = await fetch(HEART_FILE);
+        if (!res.ok) return null;
+        heartBuffer = await audioCtx.decodeAudioData(await res.arrayBuffer());
+        return heartBuffer;
+      } catch (_) {
+        return null;
+      }
+    })();
+    return heartLoading;
+  }
+
+  function playHeartBeat() {
+    heartTimer = null;
+    if (!enabled || !heartBpm) return;
+    try {
+      const audioCtx = ensureContext();
+      if (!audioCtx) {
+        // No context yet (no user gesture): keep the beat going so it
+        // starts once audio is allowed, instead of dying silently.
+        if (heartBpm) heartTimer = setTimeout(playHeartBeat, 60000 / heartBpm);
+        return;
+      }
+      if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+      loadHeart().then((buffer) => {
+        if (!buffer || !enabled || !heartBpm) return;
+        try {
+          const src = audioCtx.createBufferSource();
+          src.buffer = buffer;
+          const gain = audioCtx.createGain();
+          gain.gain.value = 0.9;
+          src.connect(gain).connect(audioCtx.destination);
+          src.start();
+        } catch (_) {
+          // A failed beat must never break the game.
+        }
+      }).catch(() => {});
+    } catch (_) {
+      // No sound must ever break the game.
+    }
+    // Schedule the next beat at the current rate, so a rate change
+    // takes effect from the next beat onwards.
+    if (heartBpm) heartTimer = setTimeout(playHeartBeat, 60000 / heartBpm);
+  }
+
+  function setHeartRate(bpm) {
+    const next = Math.max(0, Number(bpm) || 0);
+    if (next === heartBpm) return;
+    heartBpm = next;
+    if (heartTimer) { clearTimeout(heartTimer); heartTimer = null; }
+    if (!heartBpm || !enabled) return;
+    // First beat now, so the heart answers at once when tiredness rises.
+    playHeartBeat();
+  }
+
+  function stopHeart() {
+    heartBpm = 0;
+    if (heartTimer) { clearTimeout(heartTimer); heartTimer = null; }
   }
 
   // Resume the context on the first touch/click: browsers block audio
@@ -115,5 +191,5 @@
     } catch (_) {}
   }, { passive: true });
 
-  window.ChalkAudio = { playGrab, setEnabled };
+  window.ChalkAudio = { playGrab, setHeartRate, stopHeart, setEnabled };
 })();
