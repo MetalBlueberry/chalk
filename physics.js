@@ -70,6 +70,10 @@
     twoArmHangDrain: 2.5,     // extra core drain/sec hanging with no foot support
     oneArmHangDrain: 8,       // ...and when only one hand is on
     footMaxAboveHip: 0.10,    // highest a foot can be lifted, relative to the hip (m)
+    // A limb held in the air (see RULES.md C6): these are for one far out, scaled down nearer to hanging
+    poiseTireRate: 0.1,       // fatigue/sec: it drops after about 10 s
+    poiseEffortDrain: 0.5,    // effort/sec
+    poiseMinStrain: 0.25,     // share of both for a limb held close to where it would hang
     walkDragPx: 45,           // body drag beyond this (px) starts walking on the mat
     walkSpeed: 2.4,           // m/s with a short drag...
     walkBoost: 1.8,           // ...up to this many times that with a long one

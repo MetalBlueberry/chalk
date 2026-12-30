@@ -306,6 +306,27 @@
     limb.poise = null;
   }
 
+  // Where a free limb hangs when nothing holds it up
+  function hangSpot(key, anchor) {
+    const meta = LIMB_META[key];
+    return {
+      x: anchor.x + meta.side * (meta.isArm ? 0.15 : 0.06),
+      y: Math.max(0.02, anchor.y - (meta.isArm ? 0.50 : 0.68)),
+    };
+  }
+
+  // How much work holding a limb in the air is: little close to where it would hang, 1 far from there
+  function poiseStrain(key) {
+    const hang = hangSpot(key, state.body.anchors[key]);
+    const far = dist(state.limbs[key].x, state.limbs[key].y, hang.x, hang.y) / (LIMB_META[key].fullReach * 1.8);
+    return lerp(CONFIG.poiseMinStrain, 1, clamp(far, 0, 1));
+  }
+
+  // Whether the leg still reaches the mat below this foot from the given hip
+  function floorInReach(key, anchor) {
+    return dist(anchor.x, anchor.y, state.limbs[key].x, 0) <= LIMB_META[key].fullReach;
+  }
+
   // The physics needs to know what each limb is on
   function syncGrips() {
     for (const k of LIMB_KEYS) state.limbs[k].grip = getHoldById(state.limbs[k].holdId);
@@ -645,16 +666,18 @@
         const meta = LIMB_META[k];
         const anchor = body.anchors[k];
         const pose = limb.poise;
+        const hang = hangSpot(k, anchor);
         const toX = pose
           ? clamp(anchor.x + pose.x, bounds.left + 0.08, bounds.right - 0.08)
-          : anchor.x + meta.side * (meta.isArm ? 0.15 : 0.06);
+          : hang.x;
         const toY = pose
           ? Math.max(0, anchor.y + pose.y)
-          : Math.max(0.02, anchor.y - (meta.isArm ? 0.50 : 0.68));
+          : hang.y;
         const rate = Math.min(1, dt * (pose ? 24 : 6));
         limb.x = lerp(limb.x, toX, rate);
         limb.y = lerp(limb.y, toY, rate);
-        if (!meta.isArm && limb.y <= 0.05 && state.pelvisY < 0.88) {
+        // A foot just pulled off is still at mat height: only plant it if the leg reaches the floor from where you drag
+        if (!meta.isArm && limb.y <= 0.05 && state.pelvisY < 0.88 && floorInReach(k, prelimBody.anchors[k])) {
           limb.y = 0;
           limb.onFloor = true;
           limb.poise = null;
@@ -700,6 +723,7 @@
     );
     state.offAngle = evaluation.offAngle;
 
+    let poiseDrain = 0;
     for (const k of LIMB_KEYS) {
       const limb = state.limbs[k];
       const isAnchored = limb.holdId !== null || limb.onFloor;
@@ -709,7 +733,17 @@
       limb.tension = lerp(limb.tension, targetTension, Math.min(1, dt * 10));
 
       // Fatigue update: restores completely in green / unloaded positions!
-      if (!isAnchored || (state.isOnFloor && limb.onFloor)) {
+      if (limb.poise) {
+        // Held in the air: it tires slowly, and in the end drops to hanging
+        const strain = poiseStrain(k);
+        poiseDrain += strain * CONFIG.poiseEffortDrain;
+        limb.fatigue = Math.min(1, limb.fatigue + CONFIG.poiseTireRate * strain * dt);
+        if (limb.fatigue >= 1 && !sandbox()) {
+          limb.poise = null;
+          spawnFloater(limb.x, limb.y + 0.14, 'TIRED', '#f97316');
+          triggerHaptic(20);
+        }
+      } else if (!isAnchored || (state.isOnFloor && limb.onFloor)) {
         limb.fatigue = Math.max(0, limb.fatigue - CONFIG.freeRecoveryRate * dt);
       } else if (limb.tension <= CONFIG.restThreshold) {
         limb.fatigue = Math.max(0, limb.fatigue - CONFIG.holdRecoveryRate * dt);
@@ -745,7 +779,7 @@
     }
 
     if (onWall && state.started) {
-      const rate = evaluation.coreDrain;
+      const rate = evaluation.coreDrain + poiseDrain;
       state.effortRate = rate;
       state.effort += rate * dt;
     } else {
@@ -1038,7 +1072,8 @@
         spawnChalk(limb.x, limb.y, 11);
         triggerHaptic(16);
         if (isArm && hold.type === 'finish' && state.mode === 'playing') triggerWin(hold);
-      } else if (!isArm && limb.holdId === null && !limb.onFloor && limb.y <= CONFIG.floorSnapHeight) {
+      } else if (!isArm && limb.holdId === null && !limb.onFloor && limb.y <= CONFIG.floorSnapHeight &&
+        floorInReach(k, state.body.anchors[k])) {
         limb.onFloor = true;
         limb.y = 0;
         limb.poise = null;
@@ -1791,11 +1826,11 @@
       else if (limb.sweat > 0.45) status = 'SWEATY';
       else if (limb.onFloor) status = 'FLOOR';
       else if (limb.holdId) status = 'HELD';
-      else if (limb.poise) status = 'POISED';
+      else if (limb.poise) status = limb.fatigue > 0.72 ? 'TIRING' : 'POISED';
 
       ctx.font = '700 10px system-ui, sans-serif';
       ctx.fillStyle =
-        status === 'STRAIN!' || status === 'SLIP RISK' || status === 'BAD ANGLE'
+        status === 'STRAIN!' || status === 'SLIP RISK' || status === 'BAD ANGLE' || status === 'TIRING'
           ? '#fca5a5'
           : isActive
             ? '#bae6fd'

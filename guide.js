@@ -192,7 +192,7 @@
     { id: 'S6', title: 'Reach further with your body', panes: [pane('', 0.40, [
       step('The top hold is out of reach', 0, 1.4, [1.30, 1.05], [0.80, 2.02], [1.52, 2.00], [1.15, 0.60], [1.45, 0.60]),
       step('Drag the right hand up and let go in the air', 0.8, 1.2, [1.30, 1.05], [0.80, 2.02], [0, 1.545, 2.07], [1.15, 0.60], [1.45, 0.60]),
-      step('The arm stays up. Now drag your body up', 1.8, 0.8, [1.30, 1.36], [0.80, 2.02], [0, 1.545, 2.38], [1.15, 0.60], [1.45, 0.60]),
+      step('The arm stays up until it tires. Drag your body up', 1.8, 0.8, [1.30, 1.36], [0.80, 2.02], [0, 1.545, 2.38], [1.15, 0.60], [1.45, 0.60]),
       step('Let go of the body: the hand grabs', 0.3, 2.0, [1.30, 1.36], [0.80, 2.02], [1.56, 2.38], [1.15, 0.60], [1.45, 0.60]),
     ])] },
     { id: 'S1', title: 'Stand up on a straight arm', panes: [pane('', 0.40, [
