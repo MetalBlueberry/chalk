@@ -346,8 +346,8 @@
       ], [1.75, 2.25])] },
     { id: 'S8', title: 'Rope: tie in',
       note: 'In a rope wall your belayer follows you. Rest a free hand on the rope end they hold out, then bring it to your waist ' +
-        'and draw a figure 8 in one stroke. The hand keeps the rope when you lift your finger; take it back to the belayer and let go to return it. A bad knot says Not secure: you can try again, ' +
-        'or climb anyway, but it will not hold. To untie, stand on the mat and hold a free hand at your waist.',
+        'and draw a figure 8 in one stroke. The hand keeps the rope when you lift your finger; take it back to the belayer and let go to return it. A bad knot looks tied but will not hold, ' +
+        'so listen to your partner. To untie, stand on the mat and hold a free hand at your waist.',
       panes: [pane('', 0, [
         mark(step('Your belayer holds out the rope', 0, 1.4, [1.30, 0.80], [0, 0.96, 0.75], [0, 1.64, 0.75], [1.15, 0], [1.45, 0]), { rope: 'offer' }),
         mark(step('Rest a free hand on the end', 1.0, 0.8, [1.30, 0.80], [0, 0.96, 0.75], [0, 2.00, 1.05], [1.15, 0], [1.45, 0]), { rope: 'RH' }),

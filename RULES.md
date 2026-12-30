@@ -72,7 +72,7 @@ Turned on with the rope button in the top bar (or in the editor); it replaces th
 |---|---|---|
 | RP1 | The belayer keeps up with you along the mat, three quarters of the way across the screen (one quarter at the right edge of the wall). | `belayerSpeed` |
 | RP2 | A free hand takes the rope end from the belayer and keeps it; taking it back and letting go there returns it. Bringing it to your waist asks you to draw a figure 8 in one stroke. | `ropeReach` |
-| RP3 | A bad 8 says **Not secure**: draw again, or climb anyway. The rope then looks normal, but will not hold. | |
+| RP3 | A bad 8 gives no warning from the game: it looks tied, but will not hold. Untie (RP4) to draw it again. Your partner comments on every knot in the same speech bubble, approving or doubting it, and shouts about a bad one once you climb on it. | |
 | RP4 | Untying only works standing on the mat: hold a free hand at your waist. | |
 | RP5 | Each hand takes a quickdraw from its own side of the waist by holding there. Come back to hang it up again. | `drawTakeTime`, `drawReturnTime` |
 | RP6 | A hand with a quickdraw or the rope cannot grab holds. | |

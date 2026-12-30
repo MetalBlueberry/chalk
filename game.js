@@ -129,7 +129,7 @@
       boltLock: { LH: -1, RH: -1 }, // the bolt each hand just used: it has to move away before using it again
       placed: [],         // bolts that have a quickdraw
       clipped: [],        // quickdraws the rope runs through
-      knot: null,         // drawing the figure 8: { points, failed, pointerId }
+      knot: null,         // drawing the figure 8: { points, pointerId }
       belayer: { x: spawnX + 0.9, walk: 0 },
 
       // Climber core (relaxed upright athletic stance on mat with zero strain)
@@ -144,6 +144,8 @@
       effortLevel: { LH: 0, RH: 0, LF: 0, RF: 0 }, // last effort level sounded, per limb
       effortCooldown: 0,  // seconds until the next effort sound may play
       atBag: {},          // playback: which hands are in the chalk bag
+      say: null,          // what your partner is saying: { text, life, urgent }
+      nagIn: 0,           // seconds until they warn you again about your knot
       isOnFloor: true,
 
       // Camera (world Y at bottom of top viewport)
@@ -489,6 +491,7 @@
   // 3. Physics, Per-Limb Tension, Recovery, Pull-Off Snap & Effort
   // ---------------------------------------------------------------------------
   function ageEffects(dt) {
+    if (state.say && (state.say.life -= dt) <= 0) state.say = null;
     for (let i = state.particles.length - 1; i >= 0; i--) {
       const p = state.particles[i];
       p.life -= dt;
@@ -510,6 +513,7 @@
     state.effortCooldown = Math.max(0, state.effortCooldown - dt);
 
     ageEffects(dt); // particles & floating labels, regardless of mode
+    nagAboutKnot(dt);
     if (state.input.centerPop > 0) {
       state.input.centerPop = Math.max(0, state.input.centerPop - dt * 3.8);
     }
@@ -1224,6 +1228,7 @@
         inp.drawT = 0;
         inp.clipLock = true;
         inp.atWaist = null;
+        state.say = null;
         spawnFloater(spot.x, spot.y + 0.16, 'UNTIED', '#0ea5e9');
         triggerHaptic(30);
       }
@@ -1503,27 +1508,97 @@
     const limb = state.limbs[inp.limbKey];
     limb.poise = null;
     Object.assign(inp, { pointerId: null, mode: 'idle', limbKey: null, hoveredHold: null, atWaist: null, cordT: 0 });
-    state.knot = { points: [], failed: false, pointerId: null };
+    state.knot = { points: [], pointerId: null };
     triggerHaptic(20);
+  }
+
+  // What your partner says about a knot that is not right
+  const KNOT_DOUBTS = [
+    'Looks like that 8 is not well done. You should try again.',
+    'Are you sure the knot is correctly done?',
+    'Hmm… that does not look like a figure 8 to me.',
+    'Can I check your knot? Something looks off.',
+    'No rush. Have another go at that 8.',
+  ];
+  const KNOT_PRAISE = [
+    'Nice figure 8. You are good to go.',
+    'Knot checked. Looks perfect!',
+    'That is a clean 8. I have got you.',
+    'Good knot. Climb when you are ready.',
+    'All good on your knot. Have fun up there!',
+  ];
+  const KNOT_ALARMS = [
+    'You are going to die if you fall with that knot!',
+    'STOP! Your knot is wrong, it will not hold!',
+    'Come down! I cannot catch you on that knot!',
+    'Do NOT fall. That is not an 8!',
+  ];
+  function partnerSays(lines, urgent) {
+    const others = lines.filter((text) => text !== state.say?.text);
+    state.say = { text: others[Math.floor(Math.random() * others.length)], life: 4.5, urgent };
+  }
+
+  // Off the ground on a bad knot, they keep at it
+  function nagAboutKnot(dt) {
+    if (!level.rope || !state.rope.tied || state.rope.secure || state.isOnFloor || state.mode !== 'playing') {
+      state.nagIn = 0;
+      return;
+    }
+    state.nagIn -= dt;
+    if (state.nagIn > 0) return;
+    partnerSays(KNOT_ALARMS, true);
+    triggerHaptic(30);
+    state.nagIn = 7;
+  }
+
+  // A speech bubble along the bottom of the wall, on your partner's side, clear of the climbing
+  function drawSay() {
+    const say = state.say;
+    if (!say) return;
+    ctx.save();
+    ctx.font = `${say.urgent ? 900 : 700} 12px system-ui, sans-serif`;
+    const lines = [''];
+    for (const word of say.text.split(' ')) {
+      const next = `${lines[lines.length - 1]} ${word}`.trim();
+      if (ctx.measureText(next).width > 180 && lines[lines.length - 1]) lines.push(word);
+      else lines[lines.length - 1] = next;
+    }
+    const w = Math.max(...lines.map((t) => ctx.measureText(t).width)) + 20;
+    const h = lines.length * 15 + 12;
+    const at = worldToScreenX(state.belayer.x);
+    // The shout button sits in the bottom right corner: stay out of its way
+    const taken = shoutBtn.classList.contains('hidden') ? 0 : shoutBtn.offsetWidth + 10;
+    const x = clamp(at - w / 2, 8, Math.max(8, view.width - w - 8 - taken));
+    const y = view.wallHeightPx - h - 14;
+    const tail = clamp(at, x + 12, x + w - 12);
+    ctx.globalAlpha = Math.min(1, say.life * 2);
+    ctx.fillStyle = say.urgent ? '#fecaca' : '#f8fafc';
+    ctx.strokeStyle = say.urgent ? '#b91c1c' : '#0f172a';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, h, 12);
+    ctx.stroke();
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(tail - 6, y + h);
+    ctx.lineTo(tail, y + h + 9);
+    ctx.lineTo(tail + 6, y + h);
+    ctx.fill();
+    ctx.fillStyle = '#0f172a';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    lines.forEach((t, i) => ctx.fillText(t, x + w / 2, y + 13.5 + i * 15));
+    ctx.restore();
   }
 
   function tieIn(secure) {
     state.knot = null;
+    if (secure) partnerSays(KNOT_PRAISE, false); // same bubble either way: you have to read it
     state.rope = { ...freshRope(), tied: true, secure };
     const spot = harness();
     // A bad knot looks just like a good one from here on
     spawnFloater(spot.x, spot.y + 0.16, 'TIED IN', '#22c55e');
     triggerHaptic(30);
-  }
-
-  // The two buttons under a failed knot
-  function knotButtons() {
-    const w = Math.min(150, view.width * 0.4);
-    const y = view.padTop + view.padHeight * 0.62;
-    return [
-      { label: 'Retry', x: view.centerX - w - 8, y, w, h: 44, color: '#16a34a' },
-      { label: 'Climb anyway', x: view.centerX + 8, y, w, h: 44, color: '#475569' },
-    ];
   }
 
   function knotDown(e, pt) {
@@ -1532,12 +1607,6 @@
     if (pt.y < view.padTop) { // tapping the wall gives up: the rope goes back to the belayer
       state.knot = null;
       state.rope.carry = null;
-      return;
-    }
-    if (knot.failed) {
-      const hit = knotButtons().find((b) => pt.x >= b.x && pt.x <= b.x + b.w && pt.y >= b.y && pt.y <= b.y + b.h);
-      if (hit?.label === 'Retry') Object.assign(knot, { failed: false, points: [] });
-      else if (hit) tieIn(false);
       return;
     }
     canvas.setPointerCapture?.(e.pointerId);
@@ -1551,7 +1620,11 @@
     if (window.ChalkKnot.isFigure8(knot.points)) return tieIn(true);
     // A stray tap is not an attempt
     if (knot.points.length < 8) knot.points = [];
-    else knot.failed = true;
+    else {
+      // It looks tied either way: only your partner's doubts give it away
+      tieIn(false);
+      partnerSays(KNOT_DOUBTS, false);
+    }
   }
 
   function drawKnotPad() {
@@ -1562,32 +1635,19 @@
     ctx.fillRect(0, padTop, width, padHeight);
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillStyle = knot.failed ? '#fca5a5' : '#f1f5f9';
+    ctx.fillStyle = '#f1f5f9';
     ctx.font = '900 18px system-ui, sans-serif';
-    ctx.fillText(knot.failed ? 'NOT SECURE' : 'TIE IN: DRAW A FIGURE 8', centerX, padTop + 26);
+    ctx.fillText('TIE IN: DRAW A FIGURE 8', centerX, padTop + 26);
     ctx.font = '600 11px system-ui, sans-serif';
     ctx.fillStyle = 'rgba(203, 213, 225, 0.8)';
-    ctx.fillText(knot.failed ? 'That knot is not an 8' : 'One stroke, upright and large · tap the wall to cancel', centerX, padTop + 46);
+    ctx.fillText('One stroke, upright and large · tap the wall to cancel', centerX, padTop + 46);
     if (knot.points.length > 1) {
-      ctx.strokeStyle = knot.failed ? '#f87171' : '#38bdf8';
+      ctx.strokeStyle = '#38bdf8';
       ctx.lineWidth = 6;
       ctx.lineCap = ctx.lineJoin = 'round';
-      ctx.globalAlpha = knot.failed ? 0.35 : 1;
       ctx.beginPath();
       knot.points.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
       ctx.stroke();
-      ctx.globalAlpha = 1;
-    }
-    if (knot.failed) {
-      for (const b of knotButtons()) {
-        ctx.fillStyle = b.color;
-        ctx.beginPath();
-        ctx.roundRect(b.x, b.y, b.w, b.h, 12);
-        ctx.fill();
-        ctx.fillStyle = '#fff';
-        ctx.font = '800 14px system-ui, sans-serif';
-        ctx.fillText(b.label, b.x + b.w / 2, b.y + b.h / 2);
-      }
     }
     ctx.restore();
   }
@@ -2392,6 +2452,7 @@
     if (!editing && level.rope) drawQuickdraws();
     if (!editing) drawSweatAndChalk();
     drawParticlesAndFloaters();
+    if (!editing) drawSay();
 
     ctx.restore();
 
