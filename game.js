@@ -581,6 +581,10 @@
     if (bothFeetOnFloor) {
       // Down without having finished: the next go starts from nothing (a finished climb keeps its score)
       if (state.started && !state.done) Object.assign(state, { effort: 0, elapsedTime: 0 });
+      if (state.isOnFloor && state.top && !state.done) { // topped but never clipped: that go is over
+        state.top = null;
+        showBanner('');
+      }
       state.started = false;
     } else if (!state.started && !state.limbs.LF.onFloor && !state.limbs.RF.onFloor) {
       state.started = true;

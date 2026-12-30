@@ -64,7 +64,7 @@ The lessons (`tutorial.js`, T1) teach it by doing. The **?** screen keeps the ho
 
 | # | Rule | Tuning |
 |---|---|---|
-| F1 | A hand on a finish block shows the time and effort so far. The climb goes on: the route is not done yet. | |
+| F1 | A hand on a finish block shows the time and effort so far. The climb goes on: the route is not done yet. Back on the mat without having clipped, the message goes away and the next go starts fresh. | |
 | F2 | Each auto belay cord waits with its clip near the mat. A free hand takes it by resting on the clip for a moment; bringing it to the waist hooks you in, and you climb with it. Until you hook in, that hand keeps the cord and cannot grab a hold. To put it back, take it to where it waited and let go there. | `cordReach`, `cordDwell`, `belayClipY` |
 | F3 | The route is done, and time and effort stop, once you touch the finish clipped in. Clipping in after touching it does not count: it starts a new climb. The score shows once you are back on the mat, lowered or climbing down. | |
 | F4 | Hooked, nothing lets go by itself. When no hand holds and no foot is on the mat (you let go, or slip), the belay lowers you at once. Before the finish you land still hooked and carry on. Not hooked, your feet hold you as in E12, then you fall, and the screen says YOU DIED. | `lowerSpeed` |
