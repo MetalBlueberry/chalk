@@ -32,7 +32,7 @@
   const { paletteFor, radiusOf, drawHold } = window.ChalkHolds;
 
   // The wall layout (see level.js). The editor changes `level` and calls applyLevel().
-  let level = window.ChalkLevel.load();
+  let level = window.ChalkMaps.wall(); // every loaded map, side by side
   let HOLDS = [];
   let bounds = null;  // edges of the board, from what is on it
   let editing = false;
@@ -279,7 +279,7 @@
     if (test) placeClimber(test.x, test.y);
     else if (state.mode === 'fallen') resetGame(state.fallX); // back on the mat right below the fall
     else if (state.mode === 'down') resetGame(state.pelvisX); // stay where the belay put you
-    else resetGame();
+    else resetGame(window.ChalkMaps.startNear(state.pelvisX)); // the start of the map you are on
   }
 
   function spawnChalk(x, y, count = 10, color = 'rgba(250,252,255,0.88)') {
@@ -2274,7 +2274,8 @@
 
   // Position guide: the climb is paused while it is open
   const guideOverlayEl = document.getElementById('guideOverlay');
-  const guideIsOpen = () => !guideOverlayEl.classList.contains('hidden');
+  const guideIsOpen = () => !guideOverlayEl.classList.contains('hidden') ||
+    !document.getElementById('mapsOverlay').classList.contains('hidden'); // the maps list pauses too
   document.getElementById('guideBtn').addEventListener('click', () => {
     window.ChalkGuide.renderGuide(document.getElementById('guideGrid'));
     guideOverlayEl.classList.remove('hidden');
@@ -3267,6 +3268,14 @@
       applyLevel();
     },
     select(index) { selected = index; },
+    get x() { return state.pelvisX; },
+    // Quick travel: stand on the mat at x
+    travel(x) {
+      test = null;
+      endOverlayEl.classList.add('hidden');
+      showBanner('');
+      resetGame(x);
+    },
     selectFixture(fixture) { picked = fixture; },
     // Carry on where you are after switching between rope and auto belay
     keepPlace() {

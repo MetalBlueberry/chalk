@@ -130,3 +130,12 @@ Note moves that feel wrong here, with what you did and what you expected.
 | B2 | The route is sent once you are back on the mat alive. A top higher than `deadlyHeight` means climbing down first. |
 | B3 | With no rope or belay, **JUMP!** shows when every hand and foot is at or below `deadlyHeight`. A jump from low down lands softly; from higher it hurts your legs (D1). |
 | B4 | A boulder that has to be climbed down has a few big holds in another colour (white) beside it. Only the beginner boulder goes straight up. | 
+
+## Maps
+
+| # | Rule |
+|---|---|
+| M1 | The wall is every loaded map side by side, in list order. The first one gives the start; the arrows travel between them, and restart goes to the start of the map you are on. |
+| M2 | Built-in maps (`maps/*.json`, by grade: 5, 6, 7, 8 and boulders) are read-only and update with the game. Editing one turns it into your copy. |
+| M3 | Your maps are saved in the browser. Add one blank, as a copy, from text, from a link to its JSON, or from a share link. |
+| M4 | Every map carries both its auto belays and its bolts and anchors; rope or belay is your setting for what you see. |

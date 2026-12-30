@@ -41,6 +41,13 @@
         </div>
       </header>
 
+      <!-- Quick travel between the loaded maps -->
+      <div class="map-nav" id="mapNav">
+        <button type="button" id="mapPrevBtn" aria-label="Previous map">‹</button>
+        <button type="button" id="mapNameBtn">Maps</button>
+        <button type="button" id="mapNextBtn" aria-label="Next map">›</button>
+      </div>
+
       <!-- What makes noise -->
       <div class="sound-menu hidden" id="soundMenu">
         <label>Voice <input type="checkbox" id="voiceToggle" checked /></label>
@@ -99,6 +106,7 @@
         </div>
         <div class="editor-row editor-actions">
           <button type="button" class="tool" id="textBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 7l-5 5 5 5M16 7l5 5-5 5"/></svg><span>As text</span></button>
+          <button type="button" class="tool" id="mapsBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14M15 6v14"/></svg><span>Maps</span></button>
           <button type="button" class="tool danger" id="resetLevelBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3L2 20h20zM12 10v4M12 17h.01"/></svg><span>Restore</span></button>
           <button type="button" class="go test" id="testBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4l12 8-12 8z"/></svg><span>Test</span></button>
           <button type="button" class="go climb" id="editDoneBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20l7-12 4 6 2-3 5 9zM10 8V3l4 1.5-4 1.5"/></svg><span>Climb</span></button>
@@ -110,6 +118,25 @@
             <button type="button" id="layoutLoadBtn">Load this text</button>
             <button type="button" id="layoutCloseBtn">Close</button>
           </div>
+        </div>
+      </div>
+
+      <!-- The maps that make up the wall (pauses the climb) -->
+      <div class="overlay maps hidden" id="mapsOverlay" role="dialog" aria-modal="true" aria-label="Maps">
+        <div class="maps-panel">
+          <h2>Maps</h2>
+          <p>Your wall, from left to right.</p>
+          <div id="mapsList"></div>
+          <h3>Add a map</h3>
+          <div class="maps-add" id="mapsBuiltin"></div>
+          <div class="maps-add"><button type="button" id="mapBlankBtn">+ Blank map</button></div>
+          <div class="maps-add">
+            <input type="url" id="mapUrl" placeholder="https://…/map.json" aria-label="Map address" />
+            <button type="button" id="mapUrlBtn">+ From link</button>
+          </div>
+          <textarea id="mapsText" spellcheck="false" placeholder="Paste a map as text" aria-label="Map as text"></textarea>
+          <div class="maps-add"><button type="button" id="mapTextBtn">+ From text</button></div>
+          <button type="button" class="primary-btn" id="mapsCloseBtn">Back to the wall</button>
         </div>
       </div>
 
@@ -140,6 +167,7 @@
   <script src="physics.js"></script>
   <script src="holds.js"></script>
   <script src="level.js"></script>
+  <script src="maps.js"></script>
   <script src="guide.js"></script>
   <script src="knot.js"></script>
   <script src="audio.js"></script>

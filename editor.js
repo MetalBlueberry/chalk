@@ -3,6 +3,7 @@
   'use strict';
   const game = global.ChalkGame;
   const L = global.ChalkLevel;
+  const M = global.ChalkMaps;
   const $ = (id) => document.getElementById(id);
   const canvas = game.canvas;
   const panel = $('editorPanel');
@@ -27,17 +28,19 @@
   }
   function undo() {
     if (!history.length || drag) return;
-    game.setLevel(L.parse(history.pop()));
-    L.save(game.level);
+    game.setLevel({ ...L.parse(history.pop()), rope: M.rope });
+    M.save(game.level);
     $('undoBtn').disabled = !history.length;
     select(-1);
   }
 
   const commit = (level) => {
     const before = L.stringify(game.level);
+    level.rope = M.rope;
     game.setLevel(level);
-    L.save(level);
+    M.save(level);
     remember(before);
+    refresh();
   };
   const round = (v) => Math.round(v * 100) / 100;
 
@@ -70,6 +73,7 @@
   }
 
   function refresh() {
+    $('resetLevelBtn').classList.toggle('hidden', !M.original());
     for (const b of panel.querySelectorAll('[data-tool]')) b.classList.toggle('on', b.dataset.tool === pick.tool);
     $('finishToggle').classList.toggle('on', pick.finish);
     const rope = game.level.rope;
@@ -201,14 +205,12 @@
     changeSelected((h) => { dress(h); if (finish) h.type = 'finish'; else delete h.type; });
     refresh();
   });
-  // Rope climbing, from the top bar or the editor. Changing it starts the climb over.
+  // Rope climbing, from the top bar or the editor. It only changes which gear you see and use.
   function toggleRope() {
-    const level = copy();
-    level.rope = !level.rope;
+    M.setRope(!game.level.rope);
     pick.tool = 'hold';
+    game.setLevel({ ...copy(), rope: M.rope });
     select(-1);
-    commit(level);
-    refresh();
     if (!open) game.keepPlace();
   }
   $('ropeToggle').addEventListener('click', toggleRope);
@@ -405,8 +407,9 @@
     drag = null;
     if (moved) {
       if (level) {
-        L.save(level);
+        M.save(level);
         remember(before);
+        refresh();
       }
       return;
     }
@@ -420,7 +423,14 @@
   canvas.addEventListener('pointerup', end);
   canvas.addEventListener('pointercancel', end);
 
-  function setOpen(on) {
+  // Editing shows one map by itself: the one asked for, or the one you are standing on
+  function setOpen(on, index) {
+    if (on && M.editing === null) {
+      if (!M.edit(index ?? M.indexAt(game.x))) return maps.open(); // no maps to edit
+      history.length = 0;
+      $('undoBtn').disabled = true;
+      game.setLevel(M.wall());
+    }
     open = on;
     drag = null;
     touches.clear();
@@ -430,7 +440,10 @@
     $('editBtn').classList.toggle('on', on);
     $('layoutBox').classList.add('hidden');
     $('testBar').classList.add('hidden');
+    const edited = on ? null : M.endEdit();
+    if (!on) game.setLevel(M.wall());
     game.setEditing(on);
+    if (!on) game.travel(M.startOf(edited));
     select(-1);
   }
   $('editBtn').addEventListener('click', () => {
@@ -438,6 +451,7 @@
     else setOpen(!open);
   });
   $('editDoneBtn').addEventListener('click', () => setOpen(false));
+  $('mapsBtn').addEventListener('click', () => { setOpen(false); maps.open(); });
   $('testBackBtn').addEventListener('click', () => setOpen(true));
   function startTest() {
     open = false;
@@ -477,11 +491,9 @@
     }
   });
   $('resetLevelBtn').addEventListener('click', () => {
-    if (!global.confirm('Throw away your wall and restore the original routes?')) return;
-    const before = L.stringify(game.level);
-    game.setLevel(L.reset());
-    remember(before);
+    if (!global.confirm('Throw away your changes and go back to the built-in map?')) return;
     select(-1);
+    commit(L.parse(JSON.stringify(M.original())));
   });
 
   $('undoBtn').addEventListener('click', undo);
@@ -500,5 +512,6 @@
     }
   });
 
+  const maps = M.start({ edit: (index) => setOpen(true, index) });
   refresh();
 })(window);
