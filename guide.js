@@ -259,6 +259,76 @@
     return card;
   }
 
+  // How effort is worked out, with every number taken from strain.js
+  function effortCards() {
+    const S = global.ChalkStrain;
+    const percent = (v) => `${Math.round(v * 100)}%`;
+    const colourOf = (strain) => (strain <= S.GREEN ? 'green' : strain <= S.YELLOW ? 'yellow' : 'red');
+    const lasts = (strain) => {
+      const rate = S.tireRate(strain);
+      if (rate <= 0) return 'recovers';
+      const seconds = 1 / rate;
+      return seconds > 90 ? 'minutes' : `${Math.round(seconds)} s`;
+    };
+    const works = (strain) => `<td class="strain-${colourOf(strain)}">${percent(strain)}</td><td>${lasts(strain)}</td>`;
+    const table = (head, rows) => `<table class="rules"><tr>${head.map((h) => `<th>${h}</th>`).join('')}</tr>${rows.map((r) => `<tr>${r}</tr>`).join('')}</table>`;
+    const card = (title, html) => {
+      const el = document.createElement('article');
+      el.className = 'guide-card explained rules-card';
+      el.innerHTML = `<h3>${title}</h3>${html}`;
+      return el;
+    };
+
+    // The same body on different holds, standing on two good feet: with both hands at `y`, and with only the right one
+    const strainOn = (y, grip, both) => S.evaluate({
+      onWall: true, pelvisX: 1.3, pelvisY: 1, tilt: 0,
+      limbs: {
+        LH: { x: 1, y, anchored: both, grip: grip(-1) },
+        RH: { x: 1.6, y, anchored: true, grip: grip(1) },
+        LF: { x: 1.1, y: 0.2, anchored: true },
+        RF: { x: 1.5, y: 0.2, anchored: true },
+      },
+    }).strain.RH;
+    const tryHold = (name, y, grip) => {
+      const both = strainOn(y, grip, true);
+      return `<td>${name}</td><td class="strain-${colourOf(both)}">${percent(both)}</td>${works(strainOn(y, grip, false))}`;
+    };
+    const edge = (dir, turn = 0) => (side) => ({ kind: 'edge', dir: (dir + side * turn + 360) % 360 });
+    const high = 1.9;
+    const waist = 1.15;
+
+    const limits = (rows) => rows.map(([name, ...most]) => `<td>${name}</td>${most.map((v) => `<td>${v ? percent(v) : '–'}</td>`).join('')}`);
+    return [
+      card('1 · What a limb feels', `
+        <p>Your hands and feet share your weight in the way that costs you least. Each limb then works at a share of its full strength. Its <b>weakest part</b> decides: elbow or knee, shoulder or hip, or its grip on the hold.</p>
+        ${table(['Works at', 'Fresh limb slips after'], [0.15, 0.3, 0.4, 0.5, 0.6, 0.7].map(works))}
+        <p>Sweaty hands tire up to twice as fast: chalk up. A hand or foot off the wall recovers.</p>`),
+      card('2 · What each hold gives', `
+        <p>The most load, as a share of your weight, that keeps a <b>hand</b> green on a straight arm:</p>
+        ${table(['Hand on', 'Its way', 'Across', 'Backwards', 'Holding you in'], limits(S.LIMITS.hands))}
+        <p>Your body hangs a bit out from the wall, so your hands always have to <b>hold you in</b> as well. That is what makes slopers and edges tiring. The loads add up.</p>
+        <p>An edge only holds you in while you pull its own way at least as hard. If not, your fingers start to slip and the hand tires fast, <b>even when the dial is green</b>: the dial shows the angle, the colour of the hand shows the work.</p>
+        ${table(['Foot on', 'Its way', 'Across', 'Backwards'], limits(S.LIMITS.feet))}
+        <p>A foot can carry all your weight on any hold, unless it is an edge turned the wrong way. What tires a leg is its bent knee, or hips far from the foot.</p>`),
+      card('3 · Same body, different holds', `
+        <p>Standing tall on two good feet. When one hand lets go to reach, the other takes it all:</p>
+        ${table(['Hands on', 'Both on', 'One on', 'It slips after'], [
+          tryHold('Jugs, overhead', high, () => null),
+          tryHold('Edges, overhead', high, edge(0)),
+          tryHold('Slopers, overhead', high, () => ({ kind: 'sloper' })),
+          tryHold('Side pulls, overhead', high, edge(0, -90)),
+          tryHold('Edges to push out on, overhead', high, edge(0, 90)),
+          tryHold('Upside-down edges, overhead', high, edge(180)),
+          tryHold('Jugs, at the waist', waist, () => null),
+          tryHold('Upside-down edges, at the waist', waist, edge(180)),
+        ])}`),
+      card('4 · The effort score', `
+        <p>Every second adds the <b>square</b> of the work of each part of each limb, plus how far you are out of balance. So one limb at 80% costs as much as four at 40%: spread the load.</p>
+        <p>Standing tall is almost free. Holding a limb in the air costs a little, and so does each hand move with no foot on. The score only goes up; what makes you fall is a tired limb slipping.</p>
+        <p><b>To climb cheaply:</b> feet first, legs straight, arms long, hips over your feet, and be quick on slopers and thin edges.</p>`),
+    ];
+  }
+
   // A faint climber to copy, as a layout image (see level.js). `limbs` says where each hand and foot is;
   // one with `free` set is in the air
   function ghost(hips, limbs) {
@@ -302,6 +372,8 @@
     heading('Holds');
     for (const entry of HOLD_GUIDE) container.appendChild(holdCard(entry));
     container.appendChild(edgeCard());
+    heading('How effort is worked out');
+    for (const card of effortCards()) container.appendChild(card);
     heading('Positions (reference)');
     for (const { pose, ev, effort } of items) {
       const card = document.createElement('article');

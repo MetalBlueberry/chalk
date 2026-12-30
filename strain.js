@@ -68,6 +68,13 @@
     return P.lerp(yellowMax, 1, Math.min(1, (strain - YELLOW) / (1 - YELLOW)));
   }
 
+  // Fatigue per second at this strain, where 1 is a slip; below 0 it recovers
+  function tireRate(strain) {
+    return strain <= GREEN
+      ? -RECOVER * Math.min(1, 4 * (1 - strain / GREEN))
+      : Math.min(TIRE_MOST, TIRE * ((strain - GREEN) / (1 - GREEN)) ** TIRE_CURVE);
+  }
+
   // Solves a small set of linear equations, or null when there is no single answer
   function solve(rows) {
     const n = rows.length;
@@ -231,9 +238,7 @@
       result.strain[k] = strain;
       result.tensions[k] = colour(strain);
       result.bands[k] = P.stressToBand(result.tensions[k]);
-      result.tire[k] = strain <= GREEN
-        ? -RECOVER * Math.min(1, 4 * (1 - strain / GREEN))
-        : Math.min(TIRE_MOST, TIRE * ((strain - GREEN) / (1 - GREEN)) ** TIRE_CURVE);
+      result.tire[k] = tireRate(strain);
       if (!isArm) result.footSupport += f[1];
       const size = Math.hypot(...f);
       if (limbs[k].grip?.kind === 'edge' && size > 0.08) {
@@ -316,5 +321,20 @@
     return advice;
   }
 
-  global.ChalkStrain = { STRENGTH, evaluate, evaluatePose, advise };
+  // For the help screen: the most weight each hold takes and still leaves the limb green, in body weights.
+  // [name, its own way, across, backwards, pulling you in to the wall]
+  const easy = (strength) => strength * FITNESS * GREEN;
+  const LIMITS = {
+    hands: [
+      ['Jug', STRENGTH.grip, STRENGTH.grip, STRENGTH.grip, PULL_OUT.jug],
+      ['Edge', STRENGTH.grip, EDGE.hand.across, EDGE.hand.back, PULL_OUT.edge],
+      ['Sloper', SLOPER, SLOPER, SLOPER, PULL_OUT.sloper],
+    ].map(([name, ...most]) => [name, ...most.map(easy)]),
+    feet: [
+      ['Edge', STRENGTH.foot, EDGE.foot.across, EDGE.foot.back],
+      ['Any other', STRENGTH.foot, STRENGTH.footSide, null],
+    ].map(([name, ...most]) => [name, ...most.map((v) => v && easy(v))]),
+  };
+
+  global.ChalkStrain = { STRENGTH, GREEN, YELLOW, LIMITS, tireRate, evaluate, evaluatePose, advise };
 })(window);
