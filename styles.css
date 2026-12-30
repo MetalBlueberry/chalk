@@ -432,9 +432,10 @@ body {
 /* Recorded climbs */
 .map-nav #howBtn { margin-left: 4px; background: #a855f7; }
 .save-prompt { position: absolute; left: 50%; bottom: calc(43% + 56px); transform: translateX(-50%); z-index: 12; display: flex; align-items: center; gap: 6px; width: max-content; max-width: 94%; padding: 6px 6px 6px 12px; border-radius: 999px; background: rgba(15, 23, 42, 0.94); border: 1px solid #5eead4; color: #fff; font: 700 12px system-ui, sans-serif; }
+.save-prompt.inside { position: static; transform: none; flex-wrap: wrap; justify-content: center; max-width: 100%; margin: 0 auto 12px; border-radius: 14px; padding: 8px 12px; }
 .save-prompt button, .show-bar button { border: 0; border-radius: 999px; padding: 7px 12px; background: rgba(255, 255, 255, 0.14); color: #fff; font: 800 12px system-ui, sans-serif; }
 .save-prompt #saveYesBtn { background: #14b8a6; }
 .show-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 43%; z-index: 8; display: flex; align-items: center; justify-content: center; gap: 10px; background: rgba(15, 23, 42, 0.92); }
 .show-bar button { padding: 14px 18px; font-size: 14px; }
-.save-prompt.hidden, .show-bar.hidden { display: none; }
+.save-prompt.hidden, .save-prompt button.hidden, .show-bar.hidden { display: none; }
 body.watching .map-nav, body.watching .hud-right .icon-btn, body.watching .shout, body.watching .hint-banner { display: none; }

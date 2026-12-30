@@ -1,13 +1,13 @@
 /* Chalk — recorded climbs: the proof that a route can be done, and "show me how".
- * A climb is where the climber was, ten times a second, in its own map's coordinates, plus the holds it used.
+ * A climb is where the climber was, twenty times a second, in its own map's coordinates, plus the holds it used.
  * It counts for any map that still has those holds and that finish, so changing one route keeps the others.
  */
 (function (global) {
   'use strict';
 
   const KEY = 'chalk.climbs';
-  const FPS = 10;
-  const MAX = 6000;               // ten minutes of movement
+  const FPS = 20;
+  const MAX = 12000;              // ten minutes of movement
   const WIDTH = 16;               // numbers per frame: hips, tilt, four limbs, belayer, four stresses
   const XS = [0, 3, 5, 7, 9, 11]; // which of them are x positions
   const MOVES = 12;               // stresses alone do not make a new frame
@@ -28,13 +28,35 @@
     .filter((c) => fits(c.finish, finish) && proves(c, map))
     .sort((a, b) => a.time - b.time)[0];
 
+  // To travel, a climb is packed: each number's whole story together, which compresses far better than
+  // frame by frame. Every frame and position is kept; only the limb colours get coarser.
+  function slim(climb) {
+    const all = [];
+    for (let i = 0; i < climb.frames.length; i += WIDTH) {
+      const before = all[all.length - 1];
+      all.push(climb.frames.slice(i, i + WIDTH).map((v, j) => (before ? before[j] + v : v)));
+    }
+    const kept = all.map((f) => f.map((v, j) => (j < MOVES ? v : Math.round(v / 10) * 10)));
+    const frames = [];
+    for (let j = 0; j < WIDTH; j++) kept.forEach((f, i) => frames.push(f[j] - (i ? kept[i - 1][j] : 0)));
+    return { ...climb, cols: 1, frames };
+  }
+
+  // Back to frame by frame
+  function unslim(climb) {
+    if (!climb.cols) return climb;
+    const { cols, ...rest } = climb;
+    const n = climb.frames.length / WIDTH;
+    return { ...rest, frames: climb.frames.map((_, k) => climb.frames[(k % WIDTH) * n + Math.floor(k / WIDTH)]) };
+  }
+
   // Climbs come in from files and links, so nothing about them is taken on trust
   function clean(list) {
     const numbers = (a) => Array.isArray(a) && a.every(Number.isFinite);
     return (Array.isArray(list) ? list : []).filter((c) => c && typeof c.id === 'string' && c.id.length <= 40 &&
       Number.isFinite(c.time) && Array.isArray(c.finish) && Array.isArray(c.holds) && c.holds.every(Array.isArray) &&
       numbers(c.frames) && c.frames.length && c.frames.length % WIDTH === 0 && c.frames.length <= MAX * WIDTH &&
-      Array.isArray(c.gear) && c.gear.every((g) => Array.isArray(g) && Number.isInteger(g[0]) && g[1])).slice(0, 200);
+      Array.isArray(c.gear) && c.gear.every((g) => Array.isArray(g) && Number.isInteger(g[0]) && g[1])).slice(0, 200).map(unslim);
   }
 
   let saved = [];
@@ -54,9 +76,18 @@
     persist();
   }
 
-  // What goes along with a map when it is shared: the quickest climb of each route
-  const proof = (map, extra = []) => [...new Set(finishes(map)
-    .map((h) => proofOf(map, h, [...saved, ...clean(extra)])).filter(Boolean))];
+  // How it was climbed, from the gear it used
+  const style = (c) => (c.gear.some((g) => g[1].tied) ? 'rope' : c.gear.some((g) => g[1].hooked) ? 'auto belay' : 'no rope');
+  // When it was recorded. Older climbs only have the time their id starts with
+  const when = (c) => new Date(Number.isFinite(c.date) ? c.date : parseInt(c.id.slice(0, 8), 36))
+    .toLocaleString([], { dateStyle: 'short', timeStyle: 'short' });
+
+  // What goes along with a map when it is shared: the quickest climb of each route, on rope and without
+  function proof(map, extra = []) {
+    const all = [...saved, ...clean(extra)];
+    const kinds = [all.filter((c) => style(c) === 'rope'), all.filter((c) => style(c) !== 'rope')];
+    return [...new Set(finishes(map).flatMap((h) => kinds.map((climbs) => proofOf(map, h, climbs))).filter(Boolean))];
+  }
 
   function status(map, extra = []) {
     const all = [...saved, ...clean(extra)];
@@ -79,25 +110,54 @@
   let pending = [];  // topped, waiting to be saved
   let elapsed = 0;
 
-  // Only an attempt seen from the mat proves anything
-  const fresh = (now) => ({
-    state: now.state, top: now.top, rope: now.rope, frames: [], holds: new Set(), reached: new Set(), void: !now.onFloor,
-  });
+  // Quickdraws or a clipped rope on the wall
+  const hasDraws = ({ gear }) => gear.placed.length + gear.clipped.length > 0;
 
+  // Only an attempt seen from the mat proves anything
+  const fresh = (now) => ({ state: now.state, rope: now.rope, frames: [], holds: new Set(), reached: new Map(), up: false, void: !now.grounded, dirty: hasDraws(now) });
+
+  // The attempt is over: offer each finish it reached
+  function close() {
+    if (take && !take.void) {
+      if (!take.dirty) for (const top of take.reached.values()) keep(take, top);
+      else if (take.reached.size && !pending.length) {
+        showPrompt('Not recorded: quickdraws were already up. Restart or remove them first.', false);
+      }
+    }
+    take = null;
+  }
+
+  // An attempt runs from grabbing the cord, the rope or a first hold until you are back on the mat
   function record(dt) {
     const game = global.ChalkGame;
     const now = game.sample();
-    if (!now) { take = null; return; }
-    // Back on the mat by a restart, a fall or a new attempt: start over
-    if (!take || take.state !== now.state || take.rope !== now.rope || (take.top && !now.top)) take = fresh(now);
-    take.top = now.top;
+    if (!now) return close();
+    if (take && (take.state !== now.state || take.rope !== now.rope)) close();
+    const { gear: g, grounded } = now;
+    const engaged = !grounded || now.hands.length || g.hooked || g.cord || g.carry || g.tied ||
+      g.draws.some(Boolean) || hasDraws(now);
+    if (!take) {
+      if (!engaged) return;
+      take = fresh(now);
+    } else if (!engaged && !take.up) {
+      take = null; // put it back without leaving the mat
+      return;
+    }
+    // Cleaned off the wall before leaving the mat: the attempt starts from here
+    if (take.dirty && !take.up && !hasDraws(now)) Object.assign(take, { dirty: false, frames: [] });
+    if (!grounded) take.up = true;
+    const landed = take.up && grounded;
+
     for (const h of now.holds) take.holds.add(h);
     const topped = now.hands.filter((h) => h.type === 'finish' && !take.reached.has(h.id));
+    for (const hold of topped) {
+      take.reached.set(hold.id, { hold, time: now.time, shift: global.ChalkMaps.shiftAt(hold.x) });
+    }
 
     elapsed += dt;
-    if (elapsed >= 1 / FPS || topped.length) {
+    if (elapsed >= 1 / FPS || topped.length || landed) {
       elapsed = 0;
-      const gear = JSON.stringify(now.gear);
+      const gear = JSON.stringify(g);
       const last = take.frames[take.frames.length - 1];
       // Standing still is not recorded, so the playback has no thinking pauses
       if (!last || topped.length || last.gear !== gear || now.frame.some((v, i) => i < MOVES && v !== last.f[i])) {
@@ -105,15 +165,11 @@
         if (take.frames.length > MAX) take.void = true; // too long to keep
       }
     }
-    for (const hold of topped) {
-      take.reached.add(hold.id);
-      if (!take.void) keep(hold, now);
-    }
+    if (landed) close();
   }
 
   // Turns the attempt so far into a climb of the map the finish is on
-  function keep(hold, now) {
-    const shift = global.ChalkMaps.shiftAt(hold.x);
+  function keep(attempt, { hold, time, shift }) {
     const local = (x) => Math.round((x - shift) * 100) / 100;
     const holdSign = (h) => sign({ ...h, x: local(h.x) });
     const move = (p) => p && [local(p[0]), ...p.slice(1)];
@@ -121,7 +177,7 @@
     const gear = [];
     let before = null;
     let was = '';
-    take.frames.forEach(({ f, gear: g }, i) => {
+    attempt.frames.forEach(({ f, gear: g }, i) => {
       const own = f.map((v, j) => (XS.includes(j) ? v - Math.round(shift * 100) : v));
       frames.push(...own.map((v, j) => (before ? v - before[j] : v))); // only what changed, so it packs small
       before = own;
@@ -138,15 +194,34 @@
     });
     pending.push({
       id: `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`,
-      rope: now.rope,
-      time: Math.round(now.time * 10) / 10,
+      date: Date.now(),
+      rope: attempt.rope,
+      fps: FPS,
+      time: Math.round(time * 10) / 10,
       finish: holdSign(hold),
-      holds: [...take.holds].map(holdSign),
+      holds: [...attempt.holds].map(holdSign),
       gear,
       frames,
     });
-    $('saveText').textContent = `Topped in ${now.time.toFixed(1)}s. Save this climb?`;
+    showPrompt(`Topped in ${time.toFixed(1)}s. Save this climb?`, true);
+  }
+
+  // The little prompt after a climb
+  function showPrompt(text, canSave) {
+    $('saveText').textContent = text;
+    $('saveYesBtn').classList.toggle('hidden', !canSave);
     $('savePrompt').classList.remove('hidden');
+    placePrompt();
+  }
+
+  // While the end-of-climb dialog is up, the prompt is part of it; otherwise it floats over the wall
+  function placePrompt() {
+    const overlay = $('endOverlay');
+    const prompt = $('savePrompt');
+    const inside = !overlay.classList.contains('hidden');
+    if (inside) overlay.querySelector('.overlay-card').insertBefore(prompt, $('playAgainBtn'));
+    else $('phoneFrame').append(prompt);
+    prompt.classList.toggle('inside', inside);
   }
 
   // ---------------------------------------------------------------------------
@@ -173,8 +248,8 @@
       placed: (g.placed || []).map(at),
       clipped: (g.clipped || []).map(at),
     }]);
-    show = { frames, gear, t: 0, rest: 0, speed: 1, paused: false };
-    game.watch(Boolean(climb.rope), frames[0][0] / 100);
+    show = { frames, gear, fps: [5, 10, 20].includes(climb.fps) ? climb.fps : 10, t: 0, rest: 0, speed: 1, paused: false };
+    game.watch(style(climb) === 'rope', frames[0][0] / 100);
     document.body.classList.add('watching');
     $('showBar').classList.remove('hidden');
     $('showPauseBtn').textContent = '❚❚';
@@ -185,14 +260,19 @@
   function play(dt) {
     if (!show) return;
     const last = show.frames.length - 1;
-    if (!show.paused) show.t = Math.min(last, show.t + dt * FPS * show.speed);
-    if (show.t >= last && (show.rest += dt) > 2) { show.t = 0; show.rest = 0; } // and once more
+    if (!show.paused) show.t = Math.min(last, show.t + dt * show.fps * show.speed);
+    let again = false;
+    if (show.t >= last && (show.rest += dt) > 2) { show.t = 0; show.rest = 0; again = true; } // and once more
     const i = Math.floor(show.t);
     const a = show.frames[i];
     const b = show.frames[Math.min(last, i + 1)];
     const frame = a.map((v, j) => (v + (b[j] - v) * (show.t - i)) / 100);
     const gear = show.gear.filter(([from]) => from <= i).pop();
-    global.ChalkGame.pose(frame, gear && gear[1], dt);
+    // Where the climber is about to be, so whoever watches can stay out of the way
+    const xs = show.frames.slice(i, i + show.fps * 3).flatMap((f) => [0, 3, 5, 7, 9].map((j) => f[j] / 100));
+    const ahead = { lo: Math.min(...xs), hi: Math.max(...xs) };
+    // No sound while paused, or for the jump back to the start
+    global.ChalkGame.pose(frame, gear && gear[1], dt, dt > 0 && !show.paused && !again, ahead);
   }
 
   function stop() {
@@ -236,11 +316,17 @@
         const go = document.createElement('button');
         go.type = 'button';
         go.className = 'map-name';
-        go.textContent = `▶ ${climb.time}s · ${climb.rope ? 'rope' : 'no rope'}`;
+        go.textContent = `▶ ${climb.time}s · ${style(climb)}`;
+        go.append(Object.assign(document.createElement('small'), { textContent: when(climb) }));
         go.addEventListener('click', () => {
           $('howOverlay').classList.add('hidden');
           watch(climb);
         });
+        const share = document.createElement('button');
+        share.type = 'button';
+        share.textContent = '🔗';
+        share.setAttribute('aria-label', 'Share the map with this climb');
+        share.addEventListener('click', () => global.ChalkMaps.share(global.ChalkGame.x, climb));
         const remove = document.createElement('button');
         remove.type = 'button';
         remove.textContent = '✕';
@@ -251,7 +337,7 @@
           persist();
           ask();
         });
-        row.append(go, remove);
+        row.append(go, share, remove);
         rows.push(row);
       }
     }
@@ -261,6 +347,7 @@
   }
 
   function start() {
+    new MutationObserver(placePrompt).observe($('endOverlay'), { attributes: true, attributeFilter: ['class'] });
     const closePrompt = () => {
       pending = [];
       $('savePrompt').classList.add('hidden');
@@ -284,5 +371,5 @@
     $('showStopBtn').addEventListener('click', stop);
   }
 
-  global.ChalkClimbs = { start, record, play, stop, absorb, proof, status, warning, clean };
+  global.ChalkClimbs = { start, record, play, stop, absorb, proof, status, warning, clean, slim };
 })(window);

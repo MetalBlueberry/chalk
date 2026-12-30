@@ -995,7 +995,7 @@
   // Finish touched and clipped in: the score stops here, the climber stays on the wall
   function completeRoute() {
     state.done = snapshot();
-    showBanner(`ROUTE DONE: ${timeAndEffort(state.done)}\nLet go and the belay lowers you`);
+    showBanner(`ROUTE DONE: ${timeAndEffort(state.done)}\nJUMP! and the belay brings you down`);
     triggerHaptic(45);
   }
 
@@ -1440,6 +1440,8 @@
   function shoutLabel() {
     if (editing || state.knot || state.mode !== 'playing') return '';
     if (canJump()) return 'JUMP!';
+    // Topped and on the auto belay: let go without having to drag both hands off
+    if (state.hooked !== null && state.done && !state.isOnFloor) return 'JUMP!';
     if (!level.rope || !state.rope.tied) return '';
     if (state.rope.lowering) return 'STOP!';
     if (ropeLocked() && !supported()) return 'LOWER ME!';
@@ -1451,6 +1453,7 @@
   function shout(call) {
     if (!call) return;
     if (call === 'JUMP!') {
+      if (state.hooked !== null) return loseGrip(); // the auto belay takes you down
       const low = state.pelvisY < 2; // a short drop is landed properly
       triggerFall('Jumped');
       state.softLanding = low;
@@ -1717,6 +1720,52 @@
     ctx.stroke();
     if (!rope.tied) circle(...at(...points[points.length - 1]), 0.05 * u, '#38bdf8');
     ctx.restore();
+  }
+
+  // Watching a climb with no rope to hold: you, on the mat, looking up
+  function drawWatcher() {
+    const x = state.belayer.x;
+    const step = Math.sin(state.belayer.walk) * 0.05;
+    const look = x >= state.pelvisX ? -0.03 : 0.03;
+    const u = view.scale;
+    const at = (wx, wy) => [worldToScreenX(wx), worldToScreenY(wy)];
+    const line = (points, color, width) => {
+      ctx.beginPath();
+      points.forEach((p, i) => (i ? ctx.lineTo(...at(...p)) : ctx.moveTo(...at(...p))));
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = width + 3;
+      ctx.stroke();
+      ctx.strokeStyle = color;
+      ctx.lineWidth = width;
+      ctx.stroke();
+    };
+    ctx.save();
+    ctx.lineCap = ctx.lineJoin = 'round';
+    line([[x, 0.82], [x - 0.1 + step, 0.02]], '#334155', 0.09 * u);
+    line([[x, 0.82], [x + 0.1 - step, 0.02]], '#334155', 0.09 * u);
+    // Arms hanging relaxed from the shoulders, swinging a little when walking
+    for (const side of [-1, 1]) line([[x + side * 0.09, 1.25], [x + side * 0.15, 1.04], [x + side * (0.15 + step * side * 0.6), 0.82]], '#f1c29b', 0.055 * u);
+    line([[x, 0.82], [x, 1.28]], '#0ea5e9', 0.19 * u);
+    circle(...at(x + look, 1.48), 0.1 * u, '#f1c29b');
+    circle(...at(x + look, 1.53), 0.08 * u, '#1e293b');
+    ctx.restore();
+  }
+
+  // Keeps the watcher beside the line the climber is taking, and on screen
+  function stepAside(dt, ahead) {
+    const width = view.width / view.scale;
+    const left = cameraTargetX() + 0.25;
+    const right = left + width - 0.5;
+    const spot = (side) => (side > 0 ? Math.max(ahead.hi + 0.4, state.pelvisX + 1.1) : Math.min(ahead.lo - 0.4, state.pelvisX - 1.1));
+    const fits = (side) => spot(side) >= left && spot(side) <= right;
+    const bel = state.belayer;
+    const first = !state.side;
+    if (first) state.side = fits(1) ? 1 : -1;
+    else if (!fits(state.side) && fits(-state.side)) state.side = -state.side;
+    const target = clamp(spot(state.side), left, right);
+    const move = first ? target - bel.x : clamp(target - bel.x, -1.6 * dt, 1.6 * dt);
+    bel.x += move;
+    if (!first && Math.abs(move) > 0.001) bel.walk += dt * 9;
   }
 
   // Quickdraws on your waist and in your hands, over the climber
@@ -2308,6 +2357,7 @@
       if (!editing) drawBelayer();
     } else {
       drawBelays();
+      if (show) drawWatcher();
     }
     if (!editing) drawReachAndAimOverlay();
     if (editing) {
@@ -3204,17 +3254,37 @@
   // slip-warning threshold; a limb slips at 1.0). 0.72 -> 70 bpm,
   // 1.0 -> 130 bpm, linear in between.
   function updateHeartbeat() {
-    if (state.mode !== 'playing' || editing || guideIsOpen()) {
+    if (state.mode !== 'playing' || editing || guideIsOpen() || state.hushed) {
       window.ChalkAudio?.setHeartRate(0);
       return;
     }
     let worst = 0;
     for (const k of LIMB_KEYS) {
       const limb = state.limbs[k];
-      if (limb.holdId !== null || limb.onFloor) worst = Math.max(worst, limb.fatigue);
+      if (show || limb.holdId !== null || limb.onFloor) worst = Math.max(worst, limb.fatigue);
     }
     const bpm = worst <= 0.72 ? 0 : Math.round(70 + ((Math.min(1, worst) - 0.72) / 0.28) * 60);
     window.ChalkAudio?.setHeartRate(bpm);
+  }
+
+  // Watching a climb, the sounds come from what changes, by the same rules as when you do it
+  function showSounds(before, lowering) {
+    const audio = window.ChalkAudio;
+    const drew = state.draws.LH !== before.draws.LH || state.draws.RH !== before.draws.RH;
+    if ((state.hooked !== null && before.hooked === null) || state.clipped.length > before.clipped ||
+        state.placed.length > before.placed || (drew && state.placed.length === before.placed)) audio?.playClip();
+    if (lowering) audio?.playLowering();
+    else audio?.stopLowering();
+    for (const k of LIMB_KEYS) {
+      const stress = state.limbs[k].tension;
+      const effort = stress >= 0.8 ? 3 : stress > CONFIG.yellowMax ? 2 : stress > CONFIG.restThreshold ? 1 : 0;
+      if (effort > state.effortLevel[k]) {
+        if (state.effortCooldown > 0) continue;
+        audio?.playEffort(effort);
+        state.effortCooldown = 1.5;
+      }
+      state.effortLevel[k] = effort;
+    }
   }
 
   function frame(ts) {
@@ -3286,16 +3356,15 @@
     selectFixture(fixture) { picked = fixture; },
     // What a recording keeps of this instant; null when it would prove nothing
     sample() {
-      if (editing || test || state.mode === 'fallen') return null;
+      if (editing || test || (state.mode === 'fallen' && state.deadly)) return null;
       const held = (keys) => keys.map((k) => HOLDS.find((h) => h.id === state.limbs[k].holdId)).filter(Boolean);
       const spot = (p) => [p.x, p.y];
       const clip = (i) => (i >= ANCHOR ? [...spot(level.anchors[i - ANCHOR]), 1] : [...spot(level.bolts[i]), 0]);
       return {
         state,
-        top: state.top,
         time: state.elapsedTime,
         rope: level.rope,
-        onFloor: state.isOnFloor,
+        grounded: state.mode !== 'lowering' && state.limbs.LF.onFloor && state.limbs.RF.onFloor,
         holds: held(LIMB_KEYS),
         hands: held(['LH', 'RH']),
         frame: [
@@ -3313,6 +3382,7 @@
           placed: state.placed.map((i) => spot(level.bolts[i])),
           clipped: state.clipped.map(clip),
           draws: [state.draws.LH, state.draws.RH],
+          low: state.mode === 'lowering',
         },
       };
     },
@@ -3330,7 +3400,9 @@
       if (!show) return;
       const back = show;
       show = null;
+      window.ChalkAudio?.stopLowering();
       state = back.state;
+      if (state.mode === 'lowering') window.ChalkAudio?.playLowering();
       level = back.level;
       showBanner(back.banner);
       endOverlayEl.classList.toggle('hidden', !back.over);
@@ -3338,18 +3410,21 @@
       if (!state.hasInteracted) hintBannerEl.classList.remove('hidden');
     },
     // One frame of a recorded climb, in wall metres
-    pose(frame, gear, dt) {
+    pose(frame, gear, dt, audible, ahead) {
       const [px, py, tilt] = frame;
+      const before = { hooked: state.hooked, placed: state.placed.length, clipped: state.clipped.length, draws: { ...state.draws } };
       Object.assign(state, { pelvisX: px, pelvisY: py, desiredPelvisX: px, desiredPelvisY: py, tilt, isOnFloor: py < 0.75 });
       LIMB_KEYS.forEach((k, i) => {
         const limb = state.limbs[k];
         limb.x = frame[3 + i * 2];
         limb.y = frame[4 + i * 2];
-        limb.tension = frame[12 + i];
+        limb.tension = limb.fatigue = frame[12 + i];
         limb.onFloor = !LIMB_META[k].isArm && limb.y <= 0.02;
       });
-      state.belayer.walk += Math.abs(frame[11] - state.belayer.x) * 9;
-      state.belayer.x = frame[11];
+      if (level.rope) { // holding the rope, you stand where you did
+        state.belayer.walk += Math.abs(frame[11] - state.belayer.x) * 9;
+        state.belayer.x = frame[11];
+      } else stepAside(dt, ahead);
       if (gear) {
         // The gear was saved by where it is, so find it again on this wall
         const find = (items, p) => items.findIndex((b) => Math.hypot(b.x - p[0], b.y - p[1]) < 0.05);
@@ -3366,6 +3441,10 @@
           .map((c) => c.i + c.add);
         state.draws = { LH: Boolean(gear.draws?.[0]), RH: Boolean(gear.draws?.[1]) };
       }
+      state.hushed = !audible;
+      state.effortCooldown = Math.max(0, state.effortCooldown - dt);
+      if (audible) showSounds(before, gear?.low);
+      else window.ChalkAudio?.stopLowering();
       state.time += dt;
       updateIK(dt);
       updateCamera(dt);

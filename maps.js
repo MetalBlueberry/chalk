@@ -84,7 +84,8 @@
   }
 
   // A map as text or in a link: its layout and the climbs that prove it
-  const packed = (name, level) => ({ ...plain(level), ...(name ? { name } : {}), climbs: C.proof(level) });
+  const packed = (name, level, climbs = C.proof(level)) =>
+    ({ ...plain(level), ...(name ? { name } : {}), climbs: climbs.map(C.slim) });
 
   // ---------------------------------------------------------------------------
   // The editor works on one map
@@ -114,9 +115,20 @@
     return { ...plain(level), name: typeof data.name === 'string' ? data.name.slice(0, 40) : '', climbs: C.clean(data.climbs) };
   }
 
+  const shipped = new Set(); // climbs that come with the game, so links need not carry them
+
+  async function loadClimbs() {
+    try {
+      const data = await (await fetch('maps/climbs.json', { cache: 'no-cache' })).json();
+      const climbs = C.clean(data.climbs);
+      for (const c of climbs) shipped.add(c.id);
+      C.absorb(climbs);
+    } catch (_) { /* none to be had */ }
+  }
+
   async function updateBuiltins() {
     let changed = false;
-    await Promise.all(BUILTIN.map(async ({ id }) => {
+    await Promise.all([loadClimbs(), ...BUILTIN.map(async ({ id }) => {
       try {
         const data = await fetchMap(`maps/${id}.json`);
         if (JSON.stringify(data) === JSON.stringify(cache[id])) return;
@@ -124,7 +136,7 @@
         C.absorb(data.climbs);
         changed = true;
       } catch (_) { /* offline or opened as a file: keep what we had */ }
-    }));
+    })]);
     if (changed) write('chalk.builtins', cache);
     return changed;
   }
@@ -134,8 +146,8 @@
   // ---------------------------------------------------------------------------
   const through = (bytes, transform) => new Response(new Blob([bytes]).stream().pipeThrough(transform)).arrayBuffer();
 
-  async function shareLink(name, level) {
-    const text = JSON.stringify(packed(name, level));
+  async function shareLink(name, level, climbs) {
+    const text = JSON.stringify(packed(name, level, climbs));
     const bytes = new Uint8Array(await through(new TextEncoder().encode(text), new CompressionStream('deflate-raw')));
     const code = btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
     return `${global.location.origin}${global.location.pathname}#map=${code}`;
@@ -151,6 +163,8 @@
   // ---------------------------------------------------------------------------
   // The screen: the arrows to travel between maps, and the list of maps
   // ---------------------------------------------------------------------------
+  let shareOne = () => {}; // set up with the screen
+
   function start({ edit }) {
     const game = global.ChalkGame;
     const $ = (id) => document.getElementById(id);
@@ -249,13 +263,16 @@
     }
 
     // The phone's share sheet if there is one, otherwise the clipboard, otherwise a box to copy from
-    async function share(entry) {
+    async function share(entry, climbs) {
       let link = '';
       const warning = C.warning(mapOf(entry));
       if (warning && !global.confirm(`${warning}\n\nShare it anyway?`)) return;
       try {
 
-        link = await shareLink(nameOf(entry), mapOf(entry));
+        // Everyone has the built-in maps: naming one is enough, unless you have a climb to send along
+        const brief = entry.kind === 'builtin' && (climbs || C.proof(mapOf(entry))).every((c) => shipped.has(c.id));
+        link = brief ? `${global.location.origin}${global.location.pathname}#map=${entry.builtin}`
+          : await shareLink(nameOf(entry), mapOf(entry), climbs);
         if (navigator.share) return await navigator.share({ title: nameOf(entry), url: link });
         await navigator.clipboard.writeText(link);
         global.alert('Link copied.');
@@ -275,6 +292,13 @@
       global.history.replaceState(null, '', global.location.pathname); // so a reload does not ask again
       try {
         let entry;
+        const known = BUILTIN.find((b) => b.id === code);
+        if (known) {
+          const have = list.findIndex((e) => e.kind === 'builtin' && e.builtin === code);
+          if (have >= 0) return show(have);
+          if (global.confirm(`Add the map "${known.name}" to your wall?`)) add(builtinEntry(code));
+          return;
+        }
         if (code) {
           entry = { kind: 'own', ...await readLink(code) };
         } else {
@@ -293,11 +317,25 @@
       }
     }
 
+    // The map at x with just the one climb, so any of them can be sent
+    shareOne = (x, climb) => share(list[indexAt(x)], [climb]);
+
     function open() {
       $('mapsText').value = '';
       render();
       overlay.classList.remove('hidden');
     }
+
+    // Your best climbs of the built-in maps, as the file the game ships them in
+    $('mapClimbsBtn').addEventListener('click', () => {
+      const climbs = [...new Set(BUILTIN.flatMap((b) => C.proof(mapOf(builtinEntry(b.id)))))].map(C.slim);
+      if (!climbs.length) return global.alert('No saved climbs on the built-in maps yet.');
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([JSON.stringify({ climbs })], { type: 'application/json' }));
+      a.download = 'chalk-climbs.json';
+      a.click();
+      global.setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    });
 
     $('mapsCloseBtn').addEventListener('click', () => overlay.classList.add('hidden'));
     $('mapBlankBtn').addEventListener('click', () => {
@@ -366,6 +404,7 @@
     original,
     start,
     indexAt,
+    share: (x, climb) => shareOne(x, climb),
     get editing() { return editing; },
     get rope() { return rope; },
     setRope(on) { rope = on; write('chalk.rope', on); },
