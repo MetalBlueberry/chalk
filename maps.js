@@ -56,6 +56,7 @@
   }
 
   let editing = null; // index of the map in the editor, which then is the whole wall
+  let staked = [];    // your climbs that this edit can end
   let spans = [];     // where each map landed on the wall: { left, right, start }
 
   const nameOf = (e) => (e.kind === 'builtin' ? BUILTIN.find((b) => b.id === e.builtin)?.name || e.builtin : e.name);
@@ -110,6 +111,19 @@
     list[editing].data = plain(level);
     persist();
   }
+
+  // Your climbs that count for map `index` and for no other map there is: changing it can end them
+  function atStake(index) {
+    const others = [...list.filter((_, i) => i !== index), ...BUILTIN.map((b) => builtinEntry(b.id))].map(mapOf);
+    return C.yours(mapOf(list[index])).filter((c) => !others.some((map) => C.proves(c, map)));
+  }
+  const countOf = (climbs) => (climbs.length === 1 ? '1 recorded climb' : `${climbs.length} recorded climbs`);
+  // What to add when climbs that came in no longer count for any map here
+  const outdated = (climbs) => {
+    const maps = [...list, ...BUILTIN.map((b) => builtinEntry(b.id))].map(mapOf);
+    const old = climbs.filter((c) => !maps.some((map) => C.proves(c, map)));
+    return old.length ? `${countOf(old)} will not show: made on another version of the map.` : '';
+  };
 
   // The built-in map your copy started from, if it did
   const original = () => (editing !== null && list[editing].from ? cache[list[editing].from] : null);
@@ -352,7 +366,10 @@
           const shared = await readLink(code);
           if (shared.builtin) {
             C.absorb(shared.climbs);
-            return open(shared.builtin);
+            open(shared.builtin);
+            const old = outdated(shared.climbs);
+            if (old) global.alert(old);
+            return;
           }
           entry = { kind: 'own', ...shared };
         } else {
@@ -411,7 +428,7 @@
           C.absorb(climbs);
           const known = BUILTIN.find((b) => b.id === data.map);
           if (known && !list.some((e) => e.kind === 'builtin' && e.builtin === known.id)) return add(builtinEntry(known.id));
-          global.alert(`${climbs.length} climbs loaded.`);
+          global.alert(`${climbs.length} climbs loaded. ${outdated(climbs)}`.trim());
           return render();
         }
         const map = { ...plain(clean(data)), climbs: C.clean(data.climbs).map(C.slim) };
@@ -526,10 +543,27 @@
         list.splice(index, 0, { kind: 'own', name: `${nameOf(entry)} (mine)`, from: entry.builtin, data: plain(mapOf(entry)) });
         persist();
       }
+      staked = atStake(index);
+      if (staked.length && !global.confirm(`${countOf(staked)} of yours only exist${staked.length === 1 ? 's' : ''} for this map. ` +
+        'Moving or changing a hold, bolt, anchor or belay that a climb uses will delete that climb. Edit anyway?')) return null;
       editing = index;
       return true;
     },
-    endEdit() { const index = editing; editing = null; return index; },
+    // Climbs the changes have ended go only now, so undoing a change in the editor saves them
+    endEdit() {
+      const index = editing;
+      editing = null;
+      if (index !== null) {
+        const map = mapOf(list[index]);
+        const gone = staked.filter((c) => !C.proves(c, map));
+        staked = [];
+        if (gone.length) {
+          C.forget(gone);
+          global.alert(`${countOf(gone)} deleted: the map changed.`);
+        }
+      }
+      return index;
+    },
     startOf: (index) => spans[index]?.start,
     startNear: (x) => spans[indexAt(x)]?.start,
     // For climbs: the map around x, in its own coordinates, and how far along the wall it sits

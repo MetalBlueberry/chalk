@@ -1,6 +1,7 @@
 /* Chalk — recorded climbs: the proof that a route can be done, and "show me how".
  * A climb is where the climber was, twenty times a second, in its own map's coordinates, plus the holds it used.
- * It counts for any map that still has those holds and that finish, so changing one route keeps the others.
+ * It counts for any map that still has those holds, that finish, and the bolts, anchor and belay it used, so
+ * changing one route keeps the others.
  */
 (function (global) {
   'use strict';
@@ -22,8 +23,25 @@
     return near(s[0], t[0]) && near(s[1], t[1]) && s.every((v, i) => i < 2 || v === t[i]);
   };
   const finishes = (map) => map.holds.filter((h) => h.type === 'finish');
+  // The bolts, anchors and auto belays a climb used, each once: { bolts: [[x, y], ...], anchors, belays }
+  const gearOf = new WeakMap();
+  function usedGear(climb) {
+    if (!gearOf.has(climb)) {
+      const once = (points) => [...new Map(points.filter(Array.isArray).map((p) => [`${p[0]},${p[1]}`, p])).values()];
+      const all = climb.gear.map((g) => g[1]);
+      const clipped = all.flatMap((g) => g.clipped || []);
+      gearOf.set(climb, {
+        bolts: once([...all.flatMap((g) => g.placed || []), ...clipped.filter((p) => !p[2])]),
+        anchors: once(clipped.filter((p) => p[2])),
+        belays: once(all.map((g) => g.hooked)),
+      });
+    }
+    return gearOf.get(climb);
+  }
   const proves = (climb, map) =>
-    finishes(map).some((h) => fits(climb.finish, h)) && climb.holds.every((s) => map.holds.some((h) => fits(s, h)));
+    finishes(map).some((h) => fits(climb.finish, h)) && climb.holds.every((s) => map.holds.some((h) => fits(s, h))) &&
+    Object.entries(usedGear(climb)).every(([kind, points]) =>
+      points.every((p) => map[kind].some((o) => near(p[0], o.x) && near(p[1], o.y))));
   // Least effort first, then quickest. Older climbs did not note their effort, so they come last
   const effortOf = (c) => (Number.isFinite(c.effort) ? c.effort : Infinity);
   const better = (a, b) => effortOf(a) - effortOf(b) || a.time - b.time;
@@ -148,6 +166,13 @@
     const fresh = clean(list).filter((c) => !known().some((s) => s.id === c.id));
     if (!fresh.length) return;
     saved.push(...fresh);
+    persist();
+  }
+
+  // Your own climbs that count for a map, and throwing some away
+  const yours = (map) => saved.filter((c) => !isShipped(c) && proves(c, map));
+  function forget(climbs) {
+    saved = saved.filter((c) => !climbs.includes(c));
     persist();
   }
 
@@ -465,5 +490,5 @@
     $('showStopBtn').addEventListener('click', stop);
   }
 
-  global.ChalkClimbs = { start, record, play, stop, absorb, ship, isShipped, proof, status, warning, clean, slim };
+  global.ChalkClimbs = { start, record, play, stop, absorb, yours, forget, proves, ship, isShipped, proof, status, warning, clean, slim };
 })(window);
