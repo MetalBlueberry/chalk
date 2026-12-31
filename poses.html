@@ -139,6 +139,17 @@
       border-top: 1px solid var(--border);
       padding-top: 6px;
     }
+    .grips { max-width: 1500px; margin: 0 auto 28px; }
+    .grips h2 { margin: 0 0 4px; font-size: 18px; }
+    .grips .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 12px 0; font-size: 13px; }
+    .grips .bar button { padding: 8px 14px; border: 1px solid var(--border); border-radius: 999px; background: var(--card); color: var(--text); font: 700 13px system-ui, sans-serif; cursor: pointer; }
+    .grips .bar button[aria-pressed="true"] { background: #38bdf8; color: #0f172a; }
+    .grips .bar label { display: flex; align-items: center; gap: 8px; }
+    .grips .bar output { min-width: 40px; font-variant-numeric: tabular-nums; }
+    .grips .says { margin: 8px 0 18px; font-size: 14px; font-weight: 700; min-height: 20px; }
+    #tryWall { width: 100%; max-width: 1000px; aspect-ratio: 1000 / 460; border-radius: 12px; display: block; touch-action: none; cursor: crosshair; }
+    .grip-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); gap: 14px; }
+    .card .grip-pair { aspect-ratio: 280 / 160; }
     .mismatch {
       color: #fca5a5;
       font-size: 11px;
@@ -154,6 +165,18 @@
     </div>
     <div id="summary" class="summary">Checking poses…</div>
   </header>
+  <section class="grips">
+    <h2>How holds are grabbed</h2>
+    <p class="note">For review: the game still works as in "Now". The pink dot is the exact point that takes the hand or foot. "Now" it is the middle of the hold, whichever way the hold is turned; a big hold has two, always side by side. "Proposed" puts it where you would really hold on or stand, and it turns with the hold.</p>
+    <div class="bar">
+      <span id="gripLimb" role="group" aria-label="Limb"><button type="button" data-limb="hand" aria-pressed="true">Hand</button> <button type="button" data-limb="foot" aria-pressed="false">Foot</button></span>
+      <span id="gripRule" role="group" aria-label="Position"><button type="button" data-rule="now" aria-pressed="false">Now</button> <button type="button" data-rule="proposed" aria-pressed="true">Proposed</button></span>
+      <label>Turn the edges <input type="range" id="gripTurn" min="0" max="355" step="5" value="0" /> <output id="gripTurnValue">0°</output></label>
+    </div>
+    <canvas id="tryWall" aria-label="A wall to try it: move over the holds"></canvas>
+    <p class="says" id="gripSays">Move over the holds, or drag with a finger.</p>
+    <div class="grip-grid" id="gripGrid"></div>
+  </section>
   <div class="board">
     <main id="grid" class="grid"></main>
     <aside class="app">
@@ -167,6 +190,255 @@
   <script src="strain.js"></script>
   <script src="holds.js"></script>
   <script src="guide.js"></script>
+  <script>
+  // How holds are grabbed: what the game does now, next to a proposal. Nothing here changes the game
+  (() => {
+    const H = window.ChalkHolds;
+    const { holdGrabRadius: GRAB, holdSnapRadius: NEAR } = window.ChalkPhysics.CONFIG;
+    const SEAT = 0.085; // as in game.js: from the middle of a big hold to each of its spots (m)
+    const $ = (id) => document.getElementById(id);
+
+    // How far the outline of each shape (holds.js) reaches above its middle, in hold radii: left, middle and right.
+    // For an edge, its lip. The same order as SHAPES
+    const TOPS = {
+      jug: [[0.75, 0.86, 0.83], [0.86, 0.93, 0.81], [0.72, 0.72, 0.72], [0.33, 0.29, 0.33], [0.89, 0.96, 0.89]],
+      sloper: [[1.12, 1.2, 1.12], [1.13, 1.31, 1.13], [0.89, 1.03, 1.06], [1.15, 1.25, 1.17]],
+      edge: [[0.42, 0.42, 0.4], [0.25, 0.26, 0.27], [0.25, 0.24, 0.26], [0.58, 0.55, 0.47]],
+      chip: [[0.89, 1, 0.89], [0.65, 0.65, 0.65], [0.66, 1.1, 0.66]],
+    };
+    const BACKS = [0.41, 0.8, 0.42, 0.58]; // and how far the plain side of an edge reaches the other way
+    // Up from that line (m), or for a sloper a share of the way there
+    const PLACE = {
+      hand: { jug: -0.025, edge: 0, sloper: 0.5 },
+      foot: { jug: 0.02, edge: 0.02, sloper: 0.75, chip: 0.02 },
+    };
+    const RULES = {
+      now: (hold) => (hold.big ? [-SEAT, SEAT] : [0]).map((dx) => ({ x: hold.x + dx, y: hold.y, turn: 0 })),
+      proposed(hold, limb) {
+        const kind = hold.kind || 'jug';
+        const edge = kind === 'edge';
+        const r = H.radiusOf(hold) * (edge ? 1.15 : 1) * (hold.big ? (edge ? 0.7 : 0.92) : 1) * (edge && hold.both ? 1.5 : 1);
+        const tops = TOPS[kind][(hold.shape || 0) % TOPS[kind].length];
+        const by = PLACE[limb][kind];
+        // No foot stands under an edge: with the lip facing down, it goes on the plain side, which is then on top
+        if (edge && !hold.both && limb === 'foot' && Math.cos((hold.dir || 0) * Math.PI / 180) < -0.2) {
+          const turn = hold.dir + 180;
+          const a = turn * Math.PI / 180;
+          const up = BACKS[(hold.shape || 0) % BACKS.length] * r + by;
+          return (hold.big ? [-SEAT, SEAT] : [0]).map((along) => ({ x: hold.x + along * Math.cos(a) - up * Math.sin(a), y: hold.y + along * Math.sin(a) + up * Math.cos(a), turn }));
+        }
+        return (edge && hold.both ? [0, 180] : [0]).flatMap((flip) => {
+          const turn = (edge ? (hold.dir || 0) : 0) + flip;
+          const a = turn * Math.PI / 180;
+          // Turned over, the left of a shape is on the right; a two-way edge has the same lip mirrored underneath
+          return (hold.big ? [[-SEAT, flip ? 2 : 0], [SEAT, flip ? 0 : 2]] : [[0, 1]]).map(([along, i]) => {
+            const up = kind === 'sloper' ? tops[i] * r * by : tops[i] * r + by;
+            return { x: hold.x + along * Math.cos(a) - up * Math.sin(a), y: hold.y + along * Math.sin(a) + up * Math.cos(a), turn };
+          });
+        });
+      },
+    };
+
+    let limb = 'hand';
+    let rule = 'proposed';
+
+    function surface(canvas, w, h) {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = w * dpr;
+      canvas.height = h * dpr;
+      const ctx = canvas.getContext('2d');
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.fillStyle = '#e0d3bc';
+      ctx.fillRect(0, 0, w, h);
+      return ctx;
+    }
+    function ring(ctx, x, y, r, colour, width, dash = []) {
+      ctx.save();
+      ctx.setLineDash(dash);
+      ctx.strokeStyle = colour;
+      ctx.lineWidth = width;
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+    function dot(ctx, x, y) {
+      ctx.fillStyle = '#ec4899';
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(x, y, 4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    // The hand or shoe at (x, y) px, with a bit of the arm or leg coming from `from` degrees (0 below, 90 right).
+    // `real`: turned with the hold and with fingers, as proposed; otherwise as the game draws it
+    function drawTip(ctx, x, y, scale, { turn, from, real, faint }) {
+      const isHand = limb === 'hand';
+      const a = from * Math.PI / 180;
+      ctx.save();
+      if (faint) ctx.globalAlpha = 0.45;
+      ctx.lineCap = 'round';
+      for (const [style, extra] of [['#0f172a', 4], ['#22c55e', 0]]) {
+        ctx.strokeStyle = style;
+        ctx.lineWidth = (isHand ? 0.068 : 0.088) * scale + extra;
+        ctx.beginPath();
+        ctx.moveTo(x + Math.sin(a) * 0.05 * scale, y + Math.cos(a) * 0.05 * scale);
+        ctx.lineTo(x + Math.sin(a) * 0.2 * scale, y + Math.cos(a) * 0.2 * scale);
+        ctx.stroke();
+      }
+      ctx.translate(x, y);
+      if (real) ctx.rotate(-turn * Math.PI / 180);
+      ctx.fillStyle = isHand ? '#f1c29b' : '#1e293b';
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 2;
+      if (isHand && real) {
+        // Four fingers over the lip, and the back of the hand below it
+        for (const [style, w] of [['#0f172a', 0.022 * scale + 3], ['#f1c29b', 0.022 * scale]]) {
+          ctx.strokeStyle = style;
+          ctx.lineWidth = w;
+          for (const i of [-1.5, -0.5, 0.5, 1.5]) {
+            ctx.beginPath();
+            ctx.moveTo(i * 0.024 * scale, 0.02 * scale);
+            ctx.lineTo(i * 0.024 * scale, -(Math.abs(i) > 1 ? 0.018 : 0.026) * scale);
+            ctx.stroke();
+          }
+        }
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.ellipse(0, 0.04 * scale, 0.054 * scale, 0.038 * scale, 0, 0, Math.PI * 2);
+      } else {
+        ctx.beginPath();
+        if (isHand) ctx.arc(0, 0, 0.056 * scale, 0, Math.PI * 2);
+        else ctx.ellipse(0, 0, 0.076 * scale, 0.0475 * scale, 0, 0, Math.PI * 2);
+      }
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+    // The way the arm or leg comes in the pictures: you hang from a hand, and stand on a foot
+    const comesFrom = (turn) => (limb === 'hand' ? turn : turn + 180);
+
+    // ---- The wall to try it on ----
+    const W = 1000, HIGH = 460, SCALE = 400;
+    const wall = [
+      { x: 0.25, y: 0.82, color: 'yellow', shape: 0 },
+      { x: 0.7, y: 0.82, color: 'orange', kind: 'sloper', shape: 1 },
+      { x: 1.2, y: 0.82, color: 'blue', kind: 'edge', shape: 0, dir: 0 },
+      { x: 1.7, y: 0.82, color: 'blue', kind: 'edge', shape: 2, dir: 90 },
+      { x: 2.2, y: 0.82, color: 'blue', kind: 'edge', shape: 3, dir: 180 },
+      { x: 0.35, y: 0.3, color: 'yellow', shape: 2, big: true },
+      { x: 0.95, y: 0.3, color: 'red', kind: 'edge', shape: 0, dir: 0, big: true },
+      { x: 1.5, y: 0.3, color: 'green', kind: 'edge', shape: 1, dir: 0, both: true },
+      { x: 1.88, y: 0.3, color: 'teal', kind: 'chip', shape: 1 },
+      { x: 2.25, y: 0.3, color: 'orange', kind: 'sloper', shape: 0, big: true },
+    ];
+    let finger = null;
+    const turned = (hold) => (hold.kind === 'edge' ? { ...hold, dir: (hold.dir + Number($('gripTurn').value)) % 360 } : hold);
+    function drawWall() {
+      const ctx = surface($('tryWall'), W, HIGH);
+      const sx = (x) => x * SCALE;
+      const sy = (y) => HIGH - y * SCALE;
+      const holds = wall.map(turned);
+      let best = null;
+      for (const hold of holds) {
+        if (limb === 'hand' && hold.kind === 'chip') continue;
+        for (const spot of RULES[rule](hold, limb)) {
+          const d = finger ? Math.hypot(spot.x - finger.x, spot.y - finger.y) : Infinity;
+          if (d <= NEAR && (!best || d < best.d)) best = { hold, spot, d };
+        }
+      }
+      for (const hold of holds) H.drawHold(ctx, sx(hold.x), sy(hold.y), H.radiusOf(hold) * SCALE, hold);
+      const grabs = best && best.d <= GRAB;
+      if (best) {
+        // The help: a ring on the spot itself. Dashed while you come closer, and full when letting go would grab it
+        for (const spot of RULES[rule](best.hold, limb)) if (spot.x !== best.spot.x || spot.y !== best.spot.y) ring(ctx, sx(spot.x), sy(spot.y), 9, 'rgba(15, 23, 42, 0.45)', 2);
+        const { x, y, turn } = best.spot;
+        const close = Math.max(0, Math.min(1, (NEAR - best.d) / (NEAR - GRAB)));
+        const at = { turn, from: comesFrom(rule === 'proposed' ? turn : 0), real: rule === 'proposed' };
+        if (grabs) drawTip(ctx, sx(x), sy(y), SCALE, at);
+        const r = (grabs ? 0.085 : 0.15 - 0.05 * close) * SCALE;
+        ring(ctx, sx(x), sy(y), r, '#0f172a', grabs ? 7 : 5, grabs ? [] : [8, 7]);
+        ring(ctx, sx(x), sy(y), r, grabs ? '#22c55e' : '#38bdf8', grabs ? 4 : 2.5, grabs ? [] : [8, 7]);
+        dot(ctx, sx(x), sy(y));
+      }
+      if (finger && !grabs) drawTip(ctx, sx(finger.x), sy(finger.y), SCALE, { turn: 0, from: limb === 'hand' ? 0 : 180, real: rule === 'proposed', faint: true });
+      const name = limb === 'hand' ? 'hand' : 'foot';
+      $('gripSays').textContent = !finger ? 'Move over the holds, or drag with a finger.'
+        : grabs ? `Grabs: let go now and the ${name} is on.`
+          : best ? `Near: ${Math.round((best.d - GRAB) * 100) || 1} cm more and the ${name} grabs it.` : 'Too far from any hold.';
+    }
+
+    // ---- Every kind of hold, now and proposed ----
+    const edge = (shape, dir, more = {}) => ({ kind: 'edge', shape, dir, color: 'blue', ...more });
+    const CARDS = [
+      ...['Pebble', 'Knob', 'Bucket', 'Horns', 'Kidney'].map((name, shape) => [`Jug · ${name}`, { shape, color: 'yellow' }]),
+      ...['Round', 'Pear', 'Oval', 'Lump'].map((name, shape) => [`Sloper · ${name}`, { kind: 'sloper', shape, color: 'orange' }]),
+      ...['Rail', 'Flange', 'Wave', 'Chunk'].map((name, shape) => [`Edge · ${name}`, edge(shape, 0)]),
+      ...[45, 90, 135, 180, 270].map((dir) => [`Edge turned ${dir}°`, edge(0, dir)]),
+      ['Two-way edge', edge(1, 0, { both: true })],
+      ['Two-way edge turned 90°', edge(1, 90, { both: true })],
+      ['Big jug', { shape: 2, big: true, color: 'yellow' }],
+      ['Big sloper', { kind: 'sloper', shape: 0, big: true, color: 'orange' }],
+      ['Big edge', edge(0, 0, { big: true })],
+      ['Big edge turned 60°', edge(0, 60, { big: true })],
+      ['Big edge turned 90°', edge(0, 90, { big: true })],
+      ...['Round', 'Triangle', 'Diamond'].map((name, shape) => [`Foot chip · ${name}`, { kind: 'chip', shape, color: 'teal' }]),
+    ];
+    function drawCards() {
+      $('gripGrid').replaceChildren();
+      for (const [title, plain] of CARDS) {
+        if (limb === 'hand' && plain.kind === 'chip') continue;
+        const card = document.createElement('section');
+        card.className = 'card';
+        card.innerHTML = `<h2>${title}</h2><canvas class="grip-pair"></canvas>`;
+        $('gripGrid').append(card);
+        const ctx = surface(card.querySelector('canvas'), 280, 160);
+        const scale = plain.big ? 190 : 270;
+        ['now', 'proposed'].forEach((which, i) => {
+          const hold = { ...plain, x: 0, y: 0 };
+          const cx = 70 + i * 140;
+          const cy = 84;
+          ctx.save();
+          ctx.beginPath();
+          ctx.rect(i * 140, 0, 140, 160);
+          ctx.clip();
+          H.drawHold(ctx, cx, cy, H.radiusOf(hold) * scale, hold);
+          const spots = RULES[which](hold, limb);
+          const [first] = spots;
+          drawTip(ctx, cx + first.x * scale, cy - first.y * scale, scale, { turn: first.turn, from: comesFrom(RULES.proposed(hold, limb)[0].turn), real: which === 'proposed' });
+          for (const spot of spots) dot(ctx, cx + spot.x * scale, cy - spot.y * scale);
+          ctx.restore();
+          ctx.fillStyle = '#0f172a';
+          ctx.font = '800 11px system-ui, sans-serif';
+          ctx.textAlign = 'left';
+          ctx.fillText(which === 'now' ? 'NOW' : 'PROPOSED', i * 140 + 8, 16);
+        });
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.35)';
+        ctx.fillRect(139, 0, 2, 160);
+      }
+    }
+
+    const press = (group, attribute, value) => {
+      for (const b of $(group).querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset[attribute] === value));
+    };
+    for (const b of $('gripLimb').querySelectorAll('button')) b.addEventListener('click', () => { limb = b.dataset.limb; press('gripLimb', 'limb', limb); drawWall(); drawCards(); });
+    for (const b of $('gripRule').querySelectorAll('button')) b.addEventListener('click', () => { rule = b.dataset.rule; press('gripRule', 'rule', rule); drawWall(); });
+    $('gripTurn').addEventListener('input', () => { $('gripTurnValue').textContent = `${$('gripTurn').value}°`; drawWall(); });
+    const follow = (e) => {
+      const box = $('tryWall').getBoundingClientRect();
+      finger = { x: (e.clientX - box.left) / box.width * W / SCALE, y: (1 - (e.clientY - box.top) / box.height) * HIGH / SCALE };
+      drawWall();
+    };
+    $('tryWall').addEventListener('pointerdown', follow);
+    $('tryWall').addEventListener('pointermove', follow);
+    $('tryWall').addEventListener('pointerleave', () => { finger = null; drawWall(); });
+    drawWall();
+    drawCards();
+  })();
+  </script>
   <script>
     const P = window.ChalkPhysics;
     const grid = document.getElementById('grid');
