@@ -30,6 +30,6 @@ for (; Date.now() < until; n++) {
   else why[go.why] = (why[go.why] || 0) + 1;
   if (better(go, best)) best = { ...go, n };
 }
-console.log(map.name.padEnd(24), `${topped}/${n} topped`, best.ok
+console.log((map.name || name.split('/').pop()).padEnd(24), `${topped}/${n} topped`, best.ok
   ? `best: go ${best.n}, ${best.time.toFixed(0)}s, effort ${best.effort.toFixed(0)}, ${best.slips} slips`
   : `highest ${best.height.toFixed(2)} m`, `film ${best.climb ? 'yes' : 'NO'}`, JSON.stringify(why));

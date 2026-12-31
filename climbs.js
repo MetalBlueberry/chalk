@@ -445,8 +445,16 @@
   // ---------------------------------------------------------------------------
   const $ = (id) => document.getElementById(id);
 
-  // "First Steps · 3" if there is a label under the route, else its colour
+  // Routes that would be called the same are told apart by number, from left to right
   function routeName(map, finish) {
+    const name = plainName(map, finish);
+    const same = finishes(map).filter((h) => plainName(map, h) === name).sort((a, b) => a.x - b.x || a.y - b.y);
+    if (same.length < 2) return name;
+    return `${name}, finish ${same.findIndex((h) => h.x === finish.x && h.y === finish.y) + 1}`;
+  }
+
+  // "First Steps · 3" if there is a label under the route, else its colour
+  function plainName(map, finish) {
     const label = map.labels
       .filter((l) => Math.abs(l.x - finish.x) < 1.2)
       .sort((a, b) => Math.abs(a.x - finish.x) - Math.abs(b.x - finish.x) || a.y - b.y)[0];

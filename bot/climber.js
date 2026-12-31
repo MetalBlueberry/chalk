@@ -373,9 +373,19 @@
       pause(0.35);
     }
 
-    const tape = holds.filter((h) => h.start).sort((a, b) => a.x - b.x);
+    const tape = startOf(holds, end);
     const mean = (list) => list.reduce((sum, h) => sum + h.x, 0) / list.length;
     const lowest = () => [...holds].sort((a, b) => (a.y + Math.abs(a.x - end.x) * 0.7) - (b.y + Math.abs(b.x - end.x) * 0.7)).slice(0, 3);
+
+    // A map can have many boulders: the marks nearest to this finish, its own colour before others
+    function startOf(all, finish) {
+      const far = (h) => Math.abs(h.x - finish.x) + (h.color === finish.color ? 0 : 1);
+      const [first, ...rest] = all.filter((h) => h.start).sort((a, b) => far(a) - far(b));
+      if (!first || first.start === 2) return first ? [first] : [];
+      const gap = (h) => hypot(h.x - first.x, h.y - first.y);
+      const [partner] = rest.filter((h) => h.start === 1 && gap(h) < 2).sort((a, b) => gap(a) - gap(b));
+      return partner ? [first, partner].sort((a, b) => a.x - b.x) : [first];
+    }
 
     // A taped start: hands on the marks, then the feet leave the mat
     function pullOn() {

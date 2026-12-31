@@ -129,8 +129,8 @@
           <button type="button" data-tab="map">Map</button>
         </div>
         <div class="editor-body">
-          <p class="editor-help" id="editorHelp"></p>
-          <div class="editor-row" id="editorKinds" data-page="holds">
+          <p class="editor-help" id="editorHelp" role="status"></p>
+          <div class="editor-row stacked" id="editorKinds" data-page="holds">
             <button type="button" data-kind="jug">Jug</button>
             <button type="button" data-kind="sloper">Sloper</button>
             <button type="button" data-kind="edge">Edge</button>
@@ -142,16 +142,16 @@
             <button type="button" data-tool="bolt"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M12 12v8M9 20h6"/></svg><span>Bolt</span></button>
             <button type="button" data-tool="anchor"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="7" r="3"/><circle cx="18" cy="7" r="3"/><path d="M6 10l6 9 6-9"/></svg><span>Anchor</span></button>
           </div>
-          <div class="editor-row" data-page="map">
+          <div class="editor-row stacked" data-page="map">
+            <button type="button" data-tool="first"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="14" cy="9" r="5"/><path d="M9 14l-6 6"/></svg><span>Start</span></button>
+            <button type="button" data-tool="finish"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V4M5 4h13l-3 4.5 3 4.5H5"/></svg><span>Finish</span></button>
             <button type="button" data-tool="label"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12V4h8l10 10-8 8z"/><path d="M7.5 8.5h.01"/></svg><span>Label</span></button>
-            <button type="button" data-tool="start"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="6" r="2.5"/><path d="M12 9v7M8 21l4-5 4 5M7 12h10"/></svg><span>Start spot</span></button>
+            <button type="button" data-tool="start"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="6" r="2.5"/><path d="M12 9v7M8 21l4-5 4 5M7 12h10"/></svg><span>Stand here</span></button>
           </div>
           <div class="editor-row" id="editorColors" role="group" aria-label="Colour"></div>
-          <div class="editor-row" data-page="holds">
-            <button type="button" id="finishToggle"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V4M5 4h13l-3 4.5 3 4.5H5"/></svg><span>Finish</span></button>
-            <button type="button" id="startToggle" title="Boulder start: one hand, both hands, or none"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="14" cy="9" r="5"/><path d="M9 14l-6 6"/></svg><span>Start</span></button>
-            <button type="button" class="edge-only" id="bothBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M7 8l5-5 5 5M7 16l5 5 5-5"/></svg><span>2-way</span></button>
-            <button type="button" class="edge-only" id="turnBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.6-5.9M20 3v5h-5"/></svg><span>Turn</span></button>
+          <div class="editor-row edge-only" data-page="holds">
+            <button type="button" id="bothBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M7 8l5-5 5 5M7 16l5 5 5-5"/></svg><span>2-way</span></button>
+            <button type="button" id="turnBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.6-5.9M20 3v5h-5"/></svg><span>Turn</span></button>
           </div>
           <div class="editor-row" data-page="map">
             <button type="button" id="mapsBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14M15 6v14"/></svg><span>All maps</span></button>

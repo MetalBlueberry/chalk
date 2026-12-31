@@ -327,7 +327,7 @@ body {
 .editor-row { display: flex; gap: 7px; }
 .editor button { flex: 1 1 0; min-width: 0; min-height: 38px; display: flex; align-items: center; justify-content: center; gap: 6px; padding: 4px; font-size: 13px; white-space: nowrap; cursor: pointer; }
 .editor svg, .edit-tools svg { flex: none; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.editor #editorKinds button { flex-direction: column; gap: 2px; font-size: 12px; }
+.editor .stacked button { flex-direction: column; gap: 2px; font-size: 12px; }
 .kind-icon { width: 34px; height: 24px; border-radius: 8px; pointer-events: none; }
 .editor #editorColors { justify-content: space-between; gap: 4px; padding: 0 2px; }
 .editor button.swatch { flex: none; width: 34px; height: 34px; min-height: 0; padding: 0; border-radius: 50%; }

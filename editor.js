@@ -9,9 +9,10 @@
   const panel = $('editorPanel');
 
   const COLORS = ['yellow', 'blue', 'red', 'green', 'purple', 'teal', 'white', 'black'];
-  const pick = { tool: 'hold', color: 'yellow', finish: false, start: 0, kind: 'jug', big: false, both: false, dir: 0 };
+  const pick = { tool: 'hold', color: 'yellow', start: 0, kind: 'jug', big: false, both: false, dir: 0 };
   const H = global.ChalkHolds;
   let tab = 'holds'; // the page of the panel: holds, gear or map. With tool 'none' a tap on empty wall adds nothing
+  let note = null;   // what the last tap did, or why it did nothing: { text, bad }
   let selected = -1;
   let chosenFixture = null; // a selected bolt, anchor or belay: { list, index }
   let open = false;
@@ -49,6 +50,7 @@
 
   function select(index) {
     selected = index;
+    note = null;
     game.select(index);
     chosenFixture = null;
     game.selectFixture(null);
@@ -57,14 +59,12 @@
       pick.tool = 'hold';
       const h = game.level.holds[index];
       pick.color = h.color;
-      pick.finish = h.type === 'finish';
       pick.start = h.start || 0;
       pick.kind = h.kind || 'jug';
       pick.big = Boolean(h.big);
       pick.dir = h.dir || 0;
       pick.both = Boolean(h.both);
     } else {
-      pick.finish = false;
       pick.start = 0;
     }
     refresh();
@@ -84,15 +84,18 @@
 
   // One line for what you are doing now
   function help() {
+    if (note) return note.text;
     if (selected >= 0) return `Drag anywhere to move it${pick.kind === 'edge' ? ', or its arrow to turn it' : ''}. Tap away to let go.`;
     if (chosenFixture) return 'Drag anywhere to move it. Tap away to let go.';
     return {
       hold: 'Tap the wall to add a hold, or a hold to change it.',
       belay: 'Tap where the auto belay hangs, above the finish.',
       bolt: 'Tap where a bolt goes, for your quickdraws.',
-      anchor: 'Tap where the rope route ends, by the finish.',
+      anchor: 'Tap where a rope route ends, by its finish. A map can have many.',
       label: 'Tap where the label goes, or a label to change it.',
-      start: 'Tap where the climber starts.',
+      first: 'Tap the holds a boulder starts from, one for each hand. A Big one can take both.',
+      finish: 'Tap the hold where a route ends. A map can have many.',
+      start: 'Tap where the climber stands at first.',
       none: 'Your changes are saved as you make them.',
     }[pick.tool];
   }
@@ -110,14 +113,12 @@
     for (const row of panel.querySelectorAll('[data-page]')) row.classList.toggle('hidden', row.dataset.page !== tab);
     $('editorColors').classList.toggle('hidden', tab !== 'holds' && pick.tool !== 'label');
     $('editorHelp').textContent = help();
+    $('editorHelp').classList.toggle('bad', Boolean(note?.bad));
     $('resetLevelBtn').classList.toggle('hidden', !M.original());
     $('editNameBtn').querySelector('span').textContent = M.name;
     for (const b of panel.querySelectorAll('[data-tool]')) mark(b, b.dataset.tool === pick.tool);
-    mark($('finishToggle'), pick.finish);
-    mark($('startToggle'), pick.start > 0);
-    $('startToggle').querySelector('span').textContent = ['Start', '1 hand', '2 hands'][pick.start];
     mark($('bigToggle'), pick.big);
-    for (const b of panel.querySelectorAll('.edge-only')) b.classList.toggle('hidden', pick.kind !== 'edge');
+    for (const b of panel.querySelectorAll('.edge-only')) b.classList.toggle('hidden', tab !== 'holds' || pick.kind !== 'edge');
     mark($('bothBtn'), pick.kind === 'edge' && pick.both);
     drawIcons();
     for (const b of panel.querySelectorAll('[data-kind]')) mark(b, b.dataset.kind === pick.kind);
@@ -125,20 +126,12 @@
     for (const b of panel.querySelectorAll('[data-color]')) mark(b, b.dataset.color === pick.color);
   }
 
-  // There is one finish block per colour: the newest one wins, so placing another moves it
-  function keepOneFinish(level, keep) {
-    if (keep.type === 'finish') {
-      level.holds = level.holds.filter((h) => h === keep || h.type !== 'finish' || h.color !== keep.color);
-    }
-  }
-
-  // Recolour the selected block, or turn it into (or back from) a finish
+  // Changes the selected block, if there is one
   function changeSelected(change) {
     if (selected < 0) return;
     const level = copy();
     const hold = level.holds[selected];
     change(hold);
-    keepOneFinish(level, hold);
     commit(level);
     select(level.holds.indexOf(hold));
   }
@@ -169,7 +162,7 @@
       pick.tool = 'hold';
       pick.kind = b.dataset.kind;
       if (pick.kind === 'chip') { // hands cannot use it
-        pick.big = pick.finish = false;
+        pick.big = false;
         pick.start = 0;
       }
       changeSelected((h) => {
@@ -238,25 +231,6 @@
     });
   }
   for (const b of panel.querySelectorAll('[data-tab]')) b.addEventListener('click', () => setTab(b.dataset.tab));
-  $('finishToggle').addEventListener('click', () => {
-    pick.tool = 'hold';
-    pick.finish = !pick.finish;
-    pick.start = 0;
-    if (pick.finish && pick.kind === 'chip') pick.kind = 'jug';
-    const finish = pick.finish;
-    changeSelected((h) => { dress(h); if (finish) h.type = 'finish'; else delete h.type; });
-    refresh();
-  });
-  // Where a boulder starts: tap for one hand on this hold, again for both, and again for none
-  $('startToggle').addEventListener('click', () => {
-    pick.tool = 'hold';
-    pick.start = (pick.start + 1) % 3;
-    pick.finish = false;
-    if (pick.start && pick.kind === 'chip') pick.kind = 'jug';
-    if (pick.start === 2) pick.big = true;
-    changeSelected((h) => { dress(h); delete h.type; });
-    refresh();
-  });
   $('deleteBtn').addEventListener('click', () => {
     if (chosenFixture) {
       removeFixture(chosenFixture);
@@ -298,6 +272,41 @@
     commit(level);
   }
 
+  panel.addEventListener('click', () => { note = null; }, true); // a button is something new
+  function say(text, bad = false) {
+    note = { text, bad };
+    refresh();
+  }
+
+  // Marks the hold at (x, y) as the finish or a start, or takes the mark off
+  function markHold(x, y) {
+    const finish = pick.tool === 'finish';
+    const index = blockAt(x, y);
+    const level = copy();
+    const hold = level.holds[index];
+    if (!hold) return say(`There is no hold there. Tap the hold where a ${finish ? 'route ends' : 'boulder starts'}.`, true);
+    if (hold.kind === 'chip') return say(`That is a foothold: hands cannot use it, so it cannot be a ${finish ? 'finish' : 'start'}.`, true);
+    if (finish && hold.start) return say('That hold is a start. Take that off with Start before making it the finish.', true);
+    if (!finish && hold.type === 'finish') return say('That hold is the finish. Take that off with Finish before making it a start.', true);
+    if (finish) {
+      if (hold.type === 'finish') delete hold.type;
+      else hold.type = 'finish';
+      commit(level);
+      return say(!hold.type ? 'It is an ordinary hold again.'
+        : 'A route ends here. Tap it again to take that off.');
+    }
+    // Only a Big hold has room for both hands
+    const hands = ((hold.start || 0) + 1) % (hold.big ? 3 : 2);
+    if (hands) hold.start = hands;
+    else delete hold.start;
+    commit(level);
+    if (!hold.big) {
+      return say(hands ? 'One hand starts here. There is no room for both: that needs a Big hold.'
+        : 'It is an ordinary hold again. Both hands need a Big hold.');
+    }
+    say(['It is an ordinary hold again.', 'One hand starts here. Tap it again for both hands.', 'Both hands start here. Tap it again to take that off.'][hands]);
+  }
+
   // A tap on empty wall at (x, y) does whatever the selected tool does
   function tap(x, y) {
     // With something selected, tapping elsewhere only lets go of it
@@ -315,13 +324,10 @@
       if (!text || !text.trim()) return;
       level.labels.push({ x: px, y: round(Math.max(-0.2, y)), text: text.trim().slice(0, 60), color: pick.color });
     } else {
-      if (y < 0.1) return;
+      if (y < 0.1) return say('That is too low: the mat is there.', true);
       const hold = { x: px, y: round(y), color: pick.color, shape: H.randomShape(pick.kind) };
       dress(hold);
-      if (pick.finish) hold.type = 'finish';
       level.holds.push(hold);
-      keepOneFinish(level, hold);
-      pick.start = 0; // the next one is an ordinary hold again
     }
     commit(level);
   }
@@ -455,6 +461,9 @@
       return;
     }
     if (e.type !== 'pointerup' || !world) return;
+    note = null;
+    // These are for holds only, so an anchor or a label beside one is not in the way
+    if (['first', 'finish'].includes(pick.tool) && selected < 0 && !chosenFixture) return markHold(world.x, world.y);
     const gap = (o) => Math.hypot(o.x - world.x, o.y - world.y);
     if (fixture && (block < 0 || gap(game.level[fixture.list][fixture.index]) <= gap(game.level.holds[block]))) return selectFixture(fixture);
     if (block >= 0 && ['hold', 'none'].includes(pick.tool)) select(block);

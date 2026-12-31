@@ -79,6 +79,7 @@
 /* The wall editor: a board under the wall, and keys on it. What is chosen is teal */
 .editor { border-top: 3px solid var(--ink); }
 .editor-help { color: var(--light); font-weight: 600; }
+.editor-help.bad { padding: 4px 8px; border: 2px solid var(--ink); border-radius: 10px; background: #fde68a; color: var(--ink); font-weight: 700; }
 .editor button, .edit-tools button, .edit-name {
   border: 2.5px solid var(--ink);
   border-radius: 14px;
