@@ -340,23 +340,22 @@
     return advice;
   }
 
-  // For the help screen: the most weight each hold takes and still leaves the limb green, in body weights.
-  // [name, its own way, across, backwards, pulling you in to the wall]
-  const easy = (strength) => strength * FITNESS * GREEN;
-  const LIMITS = {
+  // For the help screen: how many times harder each kind of hold is. A hand's against a jug: loaded its own way, across,
+  // backwards, and pulling you in to the wall. A foot's against a normal hold: under your weight, sideways, and backwards
+  const HARDER = {
     hands: [
       ['Jug', STRENGTH.grip, STRENGTH.grip, STRENGTH.grip, PULL_OUT.jug],
       ['Edge', STRENGTH.grip, EDGE.hand.across, EDGE.hand.back, PULL_OUT.edge],
       ['Sloper', SLOPER, SLOPER, SLOPER, PULL_OUT.sloper],
-      ['Sloper edge', SLOPER, EDGE.hand.across * SLICK.hand, EDGE.hand.back * SLICK.hand, PULL_OUT.sloper],
-    ].map(([name, ...most]) => [name, ...most.map(easy)]),
+      ['Sloping edge', SLOPER, EDGE.hand.across * SLICK.hand, EDGE.hand.back * SLICK.hand, PULL_OUT.sloper],
+    ].map(([name, way, across, back, inwards]) => [name, STRENGTH.grip / way, STRENGTH.grip / across, STRENGTH.grip / back, PULL_OUT.jug / inwards]),
     feet: [
+      ['Jug, foot chip', STRENGTH.foot, STRENGTH.footSide, STRENGTH.footSide],
       ['Edge', STRENGTH.foot, EDGE.foot.across, EDGE.foot.back],
-      ['Sloper edge', STRENGTH.foot, EDGE.foot.across * SLICK.foot, EDGE.foot.back * SLICK.foot],
-      ['Sloper', STRENGTH.foot, STRENGTH.footSide * SLICK.foot, null],
-      ['Any other', STRENGTH.foot, STRENGTH.footSide, null],
-    ].map(([name, ...most]) => [name, ...most.map((v) => v && easy(v))]),
+      ['Sloper, sloping chip', STRENGTH.foot, STRENGTH.footSide * SLICK.foot, STRENGTH.footSide * SLICK.foot],
+      ['Sloping edge', STRENGTH.foot, EDGE.foot.across * SLICK.foot, EDGE.foot.back * SLICK.foot],
+    ].map(([name, down, side, back]) => [name, STRENGTH.foot / down, STRENGTH.footSide / side, STRENGTH.footSide / back]),
   };
 
-  global.ChalkStrain = { LEVELS, GREEN, STEADY, FULL, HALF, TIRE_MOST, LIMITS, anglesOf, colour, tireRate, evaluate, evaluatePose, advise };
+  global.ChalkStrain = { LEVELS, GREEN, STEADY, FULL, HALF, TIRE_MOST, RECOVER, ANGLES, HARDER, anglesOf, colour, tireRate, evaluate, evaluatePose, advise };
 })(window);

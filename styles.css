@@ -297,9 +297,20 @@ body {
 
 .guide-panel > * { flex-shrink: 0; }
 .guide-panel > #guideCloseBtn { position: sticky; bottom: 0; }
-.coach-picture { position: absolute; top: 96px; left: 10px; z-index: 6; width: min(160px, 42%); border-radius: 14px; background: #232b35; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35); color: #fff; }
+.coach-picture { position: absolute; top: 96px; left: 10px; z-index: 6; width: min(216px, calc(100% - 130px)); border-radius: 14px; background: #232b35; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35); color: #fff; }
 .coach-picture.hidden { display: none; }
-.coach-picture .note, .coach-picture h3 { display: none; }
+/* A low strip above where the climber reaches, next to Next, so it never covers the climb */
+.coach-picture .guide-card.tip-card { padding: 6px; }
+.coach-picture :is(h3, .tip-card > p) { display: none; }
+.coach-picture :is(.hold-row, .three) { font-size: 10.5px; }
+.coach-picture .three { max-width: 172px; margin: 0 auto; }
+.coach-picture.folded { width: auto; max-width: calc(100% - 130px); }
+.coach-picture.folded .guide-card { padding: 4px 10px; }
+.coach-picture.folded .guide-card > :not(h3) { display: none; }
+.coach-picture.folded h3 { display: block; margin: 0; font-size: 12px; }
+.coach-picture.folded h3::after { content: ' ▸'; }
+.coach-picture .hold-row { padding: 0; border: 0; }
+.coach-picture .hold-row button b { display: none; }
 
 .guide-panel h2 { margin: 0; font-size: 20px; text-align: center; }
 .guide-intro { margin: 0; font-size: 12px; text-align: center; color: rgba(255, 255, 255, 0.72); }

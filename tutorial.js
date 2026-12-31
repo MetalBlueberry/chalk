@@ -87,8 +87,8 @@
       say: (s) => (s.input.mode === 'body' ? 'Push up… higher… then lift your finger.'
         : 'Your legs do the work. Drag the + itself upwards to stand up.'),
       goal: () => null,
-      lift: 1.0, // where the hips should end up
-      done: (s) => s.pelvisY >= 0.96,
+      lift: 1.05, // where the hips should end up
+      done: (s) => s.pelvisY >= 0.92,
     },
     place('LH', HOLD.LH2, 'Keep going up: a hand first.', 'Onto the ringed hold.'),
     place('RH', HOLD.RH2, 'Then the other.', 'Onto the ringed hold.'),
@@ -259,8 +259,8 @@
   // ---------------------------------------------------------------------------
   // Lesson 3: swapping, posing and moving the body, on a low boulder: no rope
   // ---------------------------------------------------------------------------
-  const HANDS = [-2.4, -1.6, -0.8, 0].map((x) => ({ x, y: 1.5 }));
-  const FEET = [-2.5, -1.5, -0.5, -0.05].map((x) => ({ x, y: 0.35 }));
+  const HANDS = [-2.4, -1.6, -0.8, 0].map((x) => ({ x, y: 1.44 }));
+  const FEET = [-2.5, -1.5, -0.5, -0.05].map((x) => ({ x, y: 0.24 }));
   const MOVE_WALL = {
     version: 1,
     spawn: { x: -1.9 },
@@ -343,7 +343,7 @@
       ...swap('LH', 'RH', HANDS[1], 'A traverse. Try reaching the next hold with your right hand: too far! So swap: left hand onto the right one.'),
       goal: (s) => (reaching(s, 'RH') ? HANDS[2] : HANDS[1]),
     },
-    { ...aim(HANDS[2], 'Now your right hand is free. Aim it at the next hold, even though you cannot reach:'), ghost: { hips: { x: -1.9, y: 0.9 }, limbs: { LH: HANDS[1], RH: { x: -1.13, y: 1.45, free: true }, LF: FEET[0], RF: FEET[1] } } },
+    aim(HANDS[2], 'Now your right hand is free. Aim it at the next hold, even though you cannot reach:'),
     catchIt(HANDS[2], -1.5, 'Now drag the + to the right. Your foot lets go, and your aimed hand grabs when you lift your finger.'),
     {
       ...swap('LF', 'RF', FEET[1], 'Got it! Now your feet. Swap: left foot onto the right one.'),
@@ -353,13 +353,16 @@
     foot('RF', FEET[2], 'Right foot onto the next hold.'),
     swap('LH', 'RH', HANDS[2], 'Again, on your own. Swap hands:'),
     aim(HANDS[3], 'Aim your right hand at the last hold.'),
-    catchIt(HANDS[3], -0.65, 'And move your body until it catches.'),
+    catchIt(HANDS[3], -0.76, 'And move your body until it catches.'),
     swap('LF', 'RF', FEET[2], 'Swap your feet.'),
     foot('RF', FEET[3], 'And bring your right foot in.'),
-    move('Traverse done! Straight arms save strength: drag the + down and hang low.', 0.6, null, (s) => {
-      const shoulder = s.body.anchors.LH;
-      return Math.hypot(s.limbs.LH.x - shoulder.x, s.limbs.LH.y - shoulder.y) >= 0.42;
-    }),
+    {
+      ...move('Traverse done! Straight arms save strength: drag the + down, between your hands, and hang low.', 0.66, null, (s) => {
+        const shoulder = s.body.anchors.LH;
+        return Math.hypot(s.limbs.LH.x - shoulder.x, s.limbs.LH.y - shoulder.y) >= 0.42;
+      }),
+      hips: { x: -0.4, y: 0.66 },
+    },
     {
       ...move('Pulling your body away lets limbs go. Drag the + far up, until a foot comes off.', 1.45, null,
         (s) => s.limbs.LF.holdId === null || s.limbs.RF.holdId === null),
@@ -399,11 +402,11 @@
     ];
     const holds = [];
     let n = 0;
-    for (let row = 0; row < 8; row++) {
+    for (let row = 0; row < 7; row++) {
       for (let col = 0; col < 5; col++, n++) {
-        const x = -1.15 + col * 0.52 + (row % 2) * 0.22 + Math.sin(n * 7.3) * 0.05;
-        const y = 0.3 + row * 0.42 + Math.cos(n * 3.1) * 0.05;
-        if (Object.values(GRIP).some((g) => Math.hypot(g.x - x, g.y - y) < 0.3)) continue;
+        const x = -1.25 + col * 0.58 + (row % 2) * 0.24 + Math.sin(n * 7.3) * 0.05;
+        const y = 0.3 + row * 0.47 + Math.cos(n * 3.1) * 0.05;
+        if (Object.values(GRIP).some((g) => Math.hypot(g.x - x, g.y - y) < (g.big ? 0.42 : 0.34))) continue;
         holds.push({ x: Math.round(x * 100) / 100, y: Math.round(y * 100) / 100, shape: n % 3, ...kinds[(n * 3 + row) % kinds.length] });
       }
     }
@@ -421,31 +424,26 @@
   // Nothing to get right and nobody moves you: hear it, try it for as long as you like, then Next
   const tryIt = (text, ...rings) => ({ use: '*', manual: true, say: () => text, goal: () => rings, done: () => false });
 
-  // The position to copy, drawn on the wall
-  const like = (x, y, limbs = {}) => ({ hips: { x, y }, limbs: { LH: GRIP.left, RH: GRIP.right, LF: GRIP.lfoot, RF: GRIP.rfoot, ...limbs } });
-  const shown = (step, ghost) => ({ ...step, ghost });
+  const withCard = (picture, step) => ({ ...step, picture }); // a card of ChalkGuide.lessonCards
 
   const BALANCE = [
-    shown(tryIt('Climb on until you look like the drawing. Use any holds on the way. You can fall here: it only hurts your legs. Press Next when you are there.',
-      GRIP.left, GRIP.right), like(0, 0.98)),
-    shown(tryIt('Bent arms and bent knees together are what costs. Try it, then rest either way: straight arms like the drawing, or stand up on straight legs.'), like(0, 0.98)),
-    shown(tryIt('Hips: move far to one side and see which arm and leg pay. Then come back between your feet, as drawn.'), like(0, 1.0)),
+    tryIt('Climb on, any way you like: hands on the two ringed holds. You can slip and fall here, and JUMP! brings you down. Press Next when you are up.',
+      GRIP.left, GRIP.right),
+    tryIt('*green* recovers, *yellow* holds, *orange* tires, *red* slips soon. Bend your arms and knees, then straighten them.'),
+    tryIt('Hips: move far to one side and see which arm and leg pay. Then come back between your feet.'),
     tryIt('Feet: take one off and leave it in the air. Your arms make up for it. Put it back and compare.'),
-    {
-      ...shown(tryIt('The teal edge has its slot on the right. A hand hooks it with the elbow to the left; a foot pushes into it with the knee to the right. Try both.',
-        GRIP.sidepull), like(-0.18, 1.02, { RH: GRIP.sidepull })),
-      picture: true,
-    },
-    shown(tryIt('This edge has a slot on both sides, so it works either way. Put your right hand on it and swing your hips from left to right: compare it with the one above.',
-      GRIP.twoway), like(0.1, 1.0, { RH: GRIP.twoway })),
-    shown(tryIt('The orange sloper has nothing to hook: it works your hand from any angle. Compare it with a yellow jug.',
-      GRIP.sloper), like(-0.15, 1.05, { LH: GRIP.sloper })),
-    shown(tryIt('The tiny white chip is for feet only. Try a foot on it, then a hand.', GRIP.chip), like(0, 1.05, { RF: GRIP.chip })),
-    shown(tryIt('The big green hold takes both hands. Try it.', GRIP.jughead), like(0, 1.0, { LH: GRIP.jughead, RH: GRIP.jughead })),
+    withCard('edge', tryIt('This teal edge has its lip on the right: lean left to pull on it. The line shows how you load it: move your hips until it is green.',
+      GRIP.sidepull)),
+    withCard('twoway', tryIt('This edge has a lip on both sides, so it works either way. Put your right hand on it, swing your hips from side to side and watch the line.',
+      GRIP.twoway)),
+    withCard('sloper', tryIt('The orange sloper has nothing to hook: it is twice as hard for a hand, from any angle. A foot must stand right over it. Compare it with a yellow jug.',
+      GRIP.sloper)),
+    tryIt('The tiny white chip is for feet only. Try a foot on it, then a hand.', GRIP.chip),
+    tryIt('The big green hold takes both hands. Try it.', GRIP.jughead),
     {
       use: '*',
       last: true,
-      say: () => 'Your wall now: try every hold. Yellow jugs are easy, teal edges want the right side, orange slopers never rest. Finish when you like.',
+      say: () => 'Your wall now: try every hold. Yellow jugs are easy, teal edges want the right side, orange slopers are hard for hands. Finish when you like.',
     },
   ];
 
@@ -477,7 +475,6 @@
     s.wasLowered = false;
     step.enter?.(s);
     show(step.picture);
-    practice.images(step.ghost ? [global.ChalkGuide.ghost(step.ghost.hips, step.ghost.limbs)] : []);
     $('coachRetryBtn').classList.toggle('hidden', Boolean(step.last && !step.use));
     run.checkpoint = practice.snapshot();
     $('coachExitBtn').textContent = step.last ? 'Finish ✓' : `Exit lesson · ${index + 1}/${run.steps.length - 1}`;
@@ -519,6 +516,7 @@
     // Over the wall: a ring on the place to go to
     drawWall(ctx) {
       const s = practice.state;
+      clearTheClimb(s);
       if (run.id === 'rope') drawInReach(ctx, s);
       const r = practice.view.scale * 0.13 * (1 + 0.12 * Math.sin(s.time * 6));
       ctx.save();
@@ -673,12 +671,30 @@
     ctx.restore();
   }
 
-  // The small drawing of how to load an edge. Tapping it puts it away
-  function show(on) {
+  // The help card that goes with a step, if it has one. Tapping it folds it to its title and back
+  let opened = false; // by hand: it may stay over the climb until you touch the controls
+  function show(name) {
     const box = $('coachPicture');
+    box.classList.remove('folded');
+    opened = false;
     box.textContent = '';
-    box.classList.toggle('hidden', !on);
-    if (on) box.appendChild(global.ChalkGuide.edgeCard());
+    box.classList.toggle('hidden', !name);
+    if (name) box.appendChild(global.ChalkGuide.lessonCards[name]());
+  }
+
+  // It folds by itself when it is over a limb, or over a hold to go to
+  function clearTheClimb(s) {
+    const box = $('coachPicture');
+    if (s.input.mode !== 'idle') opened = false;
+    if (opened || box.classList.contains('hidden') || box.classList.contains('folded')) return;
+    const step = run.steps[run.index];
+    const spots = [...Object.values(s.limbs), ...[step.goal?.(s) || []].flat()];
+    const room = practice.view.scale * 0.12;
+    if (spots.some((spot) => {
+      const at = practice.toScreen(spot.x, spot.y);
+      return at.x > box.offsetLeft - room && at.x < box.offsetLeft + box.offsetWidth + room &&
+        at.y > box.offsetTop - room && at.y < box.offsetTop + box.offsetHeight + room;
+    })) box.classList.add('folded');
   }
 
   function begin(id) {
@@ -717,7 +733,7 @@
   }
 
   $('coachExitBtn').addEventListener('click', end);
-  $('coachPicture').addEventListener('click', () => show(null));
+  $('coachPicture').addEventListener('click', () => { opened = $('coachPicture').classList.toggle('folded') === false; });
   $('coachNextBtn').addEventListener('click', () => enter(run.index + 1));
   $('coachRetryBtn').addEventListener('click', () => practice.restore(run.checkpoint));
   for (const [id, lesson] of Object.entries(LESSONS)) $(lesson.button).addEventListener('click', () => begin(id));

@@ -27,6 +27,7 @@
     floorSnapHeight: 0.24,
     // Allow crisp full extension (100%) before pull-off strain begins
     softStretchRatio: 1.01,
+    grabStretch: 1.08,        // how far past its reach a limb still grabs, let go of itself or left in the air when you let go of the body
     snapStretchRatio: 1.22,
     lastFootStretchRatio: 1.8, // the last foot on holds out much longer, so a pull-up has to be deliberate
     lastHandStretchRatio: 1.5,  // ...and so does the last hand

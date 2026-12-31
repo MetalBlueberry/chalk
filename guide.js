@@ -160,202 +160,150 @@
   const byId = (a, b) => 'PHT'.indexOf(a.id[0]) - 'PHT'.indexOf(b.id[0]) || a.id.slice(1) - b.id.slice(1);
   const titleOf = (pose) => `${pose.id} · ${pose.guide ? pose.guide.title : pose.name}`;
 
-  const HOLD_GUIDE = [
-    { title: 'Jug', tip: 'A thick lip rolled over the top, with a scoop under it. Easy from any direction.', hold: {} },
-    { title: 'Edge', tip: 'A ledge with a shadowed slot along one side. Pull or stand into the slot: hang below a slot on top, or stand right over it. The further you load it from that way, the worse it gets, hands and feet.', hold: { kind: 'edge' }, variants: [0, 45, 90, 180].map((dir, shape) => ({ kind: 'edge', shape, dir })) },
-    { title: 'Two-way edge', tip: 'A slot on both opposite sides: top and bottom, or left and right. Load it into whichever suits you.', hold: { kind: 'edge', both: true }, variants: [0, 90, 45].map((dir, shape) => ({ kind: 'edge', shape, dir, both: true })) },
-    { title: 'Foot chip', tip: 'Tiny. Only feet can use it.', hold: { kind: 'chip' } },
-    { title: 'Slopers', tip: 'Any hold can be one. A lip is a normal hold; smooth all over is a sloper. A hand holds about half as much, and a foot slips if it pushes sideways: stand right over it.', hold: { sloper: true }, variants: [{ sloper: true }, { sloper: true, shape: 1 }, { sloper: true, kind: 'edge' }, { sloper: true, kind: 'chip' }] },
-    { title: 'Big', tip: 'Jugs and edges can be big: two limbs fit, so you can match hands or share with a foot. A big two-way edge takes two on each side.', hold: { big: true }, variants: [{ big: true, shape: 5 }, { big: true, sloper: true }, { big: true, kind: 'edge' }] },
-  ];
+  // The colours a limb can have, as the wall shows them
+  const SHADES = Object.fromEntries([['green', 0], ['yellow', 0.3], ['orange', 0.5], ['red', 1]]
+    .map(([name, strain]) => [name, P.stressToColor(global.ChalkStrain.colour(strain))]));
 
-  function holdCard({ title, tip, hold, variants }) {
-    const H = global.ChalkHolds;
-    const list = variants || H.designsOf(hold).map((_, shape) => ({ ...hold, shape, dir: 0 }));
-    const card = document.createElement('article');
-    card.className = 'guide-card hold-card';
-    card.innerHTML = `<canvas></canvas><h3>${title}</h3><p>${tip}</p>`;
-    const canvas = card.querySelector('canvas');
+  // A canvas of w by h, sharp on any screen
+  function surface(canvas, w, h) {
     const dpr = Math.min(global.devicePixelRatio || 1, 2);
-    const w = 240, h = 70;
     canvas.width = w * dpr;
     canvas.height = h * dpr;
     const ctx = canvas.getContext('2d');
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.fillStyle = '#e0d3bc';
-    ctx.fillRect(0, 0, w, h);
-    const step = w / list.length;
-    list.forEach((o, i) => {
-      // True relative sizes, scaled up to be readable
-      H.drawHold(ctx, step * (i + 0.5), h / 2 - (o.kind === 'edge' ? 4 : 0), H.radiusOf(o) * Math.min(140, step * 3.7), { ...o, color: 'teal' });
+    return ctx;
+  }
+
+  const tipCard = (title, html) => {
+    const card = document.createElement('article');
+    card.className = 'guide-card tip-card';
+    card.innerHTML = `<h3>${title}</h3>${html}`;
+    return card;
+  };
+
+  function colourCard() {
+    const S = global.ChalkStrain;
+    const says = { green: 'Recovers', yellow: 'Holds steady', orange: 'Tires', red: `Slips in ${Math.round(1 / S.tireRate(1))} s` };
+    return tipCard('The colour of a limb', `
+      <div class="colours">${Object.entries(says).map(([name, what]) =>
+        `<div><i style="background:${SHADES[name]}"></i><b>${name[0].toUpperCase()}${name.slice(1)}</b>${what}</div>`).join('')}</div>
+      <p>Shaking means it is almost spent. A sweaty hand tires faster: chalk up.</p>`);
+  }
+
+  // [name, the hold, for a hand, for a foot], each with the colour it feels like
+  const HOLDS = [
+    ['Jug', { color: 'yellow' }, ['green', 'Easy, any way'], ['green', 'Easy']],
+    ['Edge', { kind: 'edge', color: 'blue' }, ['yellow', 'Easy its own way, hard sideways'], ['yellow', 'The same']],
+    ['Foot chip', { kind: 'chip', color: 'teal' }, ['red', 'Not for hands'], ['green', 'Easy']],
+  ];
+  const SLOPING = [
+    ['Sloper', { sloper: true, color: 'orange' }, ['orange', 'Twice as hard'], ['yellow', 'Stand right over it']],
+    ['Sloping edge', { kind: 'edge', sloper: true, color: 'orange' }, ['red', 'Twice as hard as an edge'], ['yellow', 'Stand right over it']],
+    ['Sloping chip', { kind: 'chip', sloper: true, color: 'orange' }, ['red', 'Not for hands'], ['yellow', 'Stand right over it']],
+  ];
+
+  // One kind of hold. Tapping its picture shows the next design
+  function holdRow([name, hold, hand, foot]) {
+    const H = global.ChalkHolds;
+    const row = document.createElement('div');
+    row.className = 'hold-row';
+    const word = ([colour, text]) => `<span class="dot" style="--c:${SHADES[colour]}">${text}</span>`;
+    row.innerHTML = `<button type="button" aria-label="${name}: show another design"><canvas></canvas><b>${name}</b></button>${word(hand)}${word(foot)}`;
+    const canvas = row.querySelector('canvas');
+    let shape = 0;
+    const draw = () => H.drawHold(surface(canvas, 78, 44), 39, 22, H.radiusOf(hold) * (hold.kind ? 190 : 140), { ...hold, shape, dir: 0 });
+    draw();
+    row.querySelector('button').addEventListener('click', () => {
+      shape = (shape + 1) % H.designsOf(hold).length;
+      draw();
+    });
+    return row;
+  }
+
+  function holdsCard() {
+    const card = tipCard('Holds', '<div class="hold-row head"><span>Tap to see others</span><span>Hand</span><span>Foot</span></div>');
+    const note = (html) => {
+      const p = document.createElement('p');
+      p.innerHTML = html;
+      card.append(p);
+    };
+    card.append(...HOLDS.map(holdRow));
+    note('<b>Any of them can be sloping:</b> smooth and round, with no lip to hold on to.');
+    card.append(...SLOPING.map(holdRow));
+    note('Big holds have room for two. An edge with a lip on both sides works either way.');
+    return card;
+  }
+
+  // A hand on an edge, loaded in a few ways: [words, the way it pulls, in degrees: 0 is down, 90 is to the right]
+  function lineCard(edge = { color: 'blue' }, ways = [['Good', 10], ['Poor', 62], ['Backwards', 135]]) {
+    const H = global.ChalkHolds;
+    const card = tipCard('The line on an edge', `
+      <div class="three">${ways.map(([words]) => `<div><canvas></canvas><b>${words}</b></div>`).join('')}</div>
+      <p>It is the way you load the hold. <b>Move your hips until it is green.</b> A foot on a sloper has one too: stand right over it.</p>`);
+    const scale = 170;
+    const hold = { kind: 'edge', shape: 0, dir: 0, ...edge, x: 0, y: 0 };
+    card.querySelectorAll('canvas').forEach((canvas, i) => {
+      const ctx = surface(canvas, 110, 110);
+      ctx.fillStyle = '#e0d3bc';
+      ctx.fillRect(0, 0, 110, 110);
+      const turn = ways[i][1] * Math.PI / 180;
+      const way = [Math.sin(turn), -Math.cos(turn)];
+      // An edge with two lips is held by the one that suits the pull, as on the wall
+      const fits = (spot) => Math.cos(turn - spot.turn * Math.PI / 180);
+      const spot = H.spotsOf(hold, 'hand').sort((a, b) => fits(b) - fits(a))[0];
+      const [x, y] = [55, 52 - spot.y * scale];
+      const dial = { dir: spot.turn, angles: global.ChalkStrain.ANGLES.edge, way };
+      H.drawHold(ctx, 55 - spot.x * scale, 52, H.radiusOf(hold) * scale, hold);
+      H.drawDialArc(ctx, x, y, scale, dial);
+      H.drawTip(ctx, x, y, scale, { isHand: true, turn: spot.turn });
+      H.drawDialLine(ctx, x, y, scale, dial);
     });
     return card;
   }
 
-  // Which way to load an edge: a hand hooks the slot and pulls away, a foot pushes into it
-  function drawEdge(canvas) {
-    const H = global.ChalkHolds;
-    const dpr = Math.min(global.devicePixelRatio || 1, 2);
-    const w = 240, h = 200;
-    canvas.width = w * dpr;
-    canvas.height = h * dpr;
-    const ctx = canvas.getContext('2d');
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.fillStyle = '#e0d3bc';
-    ctx.fillRect(0, 0, w, h);
-    ctx.fillStyle = 'rgba(92,72,48,0.3)';
-    ctx.fillRect(w / 2, 6, 1, h - 12);
-    ctx.fillRect(6, h / 2, w - 12, 1);
-    ctx.textAlign = 'center';
-    // [panel x, panel y, slot direction, hold, body part, its name, words]
-    const panels = [
-      [0, 0, 0, [60, 28], [60, 68], 'elbow', 'Hand: hang below'],
-      [120, 0, 0, [60, 60], [60, 22], 'knee', 'Foot: stand over'],
-      [0, 100, 270, [82, 34], [30, 58], 'elbow', 'Hand: pull away'],
-      [120, 100, 270, [38, 56], [86, 30], 'knee', 'Foot: push into'],
-    ];
-    for (const [px, py, dir, [hx, hy], [bx, by], part, words] of panels) {
-      const hand = part === 'elbow';
-      ctx.save();
-      ctx.translate(px, py);
-      H.drawHold(ctx, hx, hy, H.radiusOf({}) * 170, { kind: 'edge', shape: 0, dir, color: 'teal' });
-      ctx.lineCap = 'round';
-      ctx.strokeStyle = '#0f172a';
-      ctx.lineWidth = 4;
-      ctx.beginPath();
-      ctx.moveTo(bx, by);
-      ctx.lineTo(hx, hy);
-      ctx.stroke();
-      ctx.fillStyle = '#0ea5e9';
-      ctx.beginPath();
-      ctx.arc(bx, by, 6, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.lineWidth = 2;
-      ctx.stroke();
-      // The force on the hold: a hand pulls towards the elbow, a foot pushes away from the knee
-      const angle = hand ? Math.atan2(by - hy, bx - hx) : Math.atan2(hy - by, hx - bx);
-      const tip = hand ? 26 : -12;
-      const at = [hx + Math.cos(angle) * tip, hy + Math.sin(angle) * tip];
-      ctx.fillStyle = '#dc2626';
-      ctx.beginPath();
-      ctx.moveTo(at[0] + Math.cos(angle) * 9, at[1] + Math.sin(angle) * 9);
-      for (const turn of [2.4, -2.4]) ctx.lineTo(at[0] + Math.cos(angle + turn) * 8, at[1] + Math.sin(angle + turn) * 8);
-      ctx.closePath();
-      ctx.fill();
-      ctx.fillStyle = '#0f172a';
-      ctx.font = '700 9px system-ui, sans-serif';
-      ctx.fillText(part, bx + (dir ? 0 : 30), by + (dir ? (by > hy ? 17 : -11) : 3));
-      ctx.font = '900 11px system-ui, sans-serif';
-      ctx.fillText(words, 60, 93);
-      ctx.restore();
-    }
-  }
+  const tipsCard = () => tipCard('Climb with less effort', `
+    <ul class="tips">
+      <li><b>Feet first.</b> Legs are stronger than arms.</li>
+      <li><b>Arms long, legs straight.</b> Bent ones tire.</li>
+      <li><b>Hips over your feet.</b></li>
+      <li><b>Spread the load.</b> One limb working hard costs more than four working a little.</li>
+    </ul>`);
 
-  function edgeCard() {
+  // Folded away, for who wants them: every number comes from strain.js
+  function numbersCard() {
+    const S = global.ChalkStrain;
+    const percent = (v) => `${Math.round(v * 100)}%`;
+    const seconds = (strain) => `${Math.round(1 / S.tireRate(strain))} s`;
+    const table = (head, rows) => `<table class="rules"><tr>${head.map((h) => `<th>${h}</th>`).join('')}</tr>${rows.map((r) => `<tr>${r}</tr>`).join('')}</table>`;
+    const times = (rows) => rows.map(([name, ...all]) => `<td>${name}</td>${all.map((v) =>
+      `<td class="strain-${v < 1.05 ? 'green' : v < 1.8 ? 'yellow' : v < 3.5 ? 'orange' : 'red'}">×${Number(v.toFixed(1))}</td>`).join('')}`);
     const card = document.createElement('article');
-    card.className = 'guide-card explained';
-    card.innerHTML = '<h3>How to load an edge</h3><div class="panes"><div class="pane"><canvas style="aspect-ratio: 240 / 200"></canvas></div></div>' +
-      '<p class="note">A hand hooks the slot and pulls away from it. A foot pushes into it, with your knee on the slot side. What counts is your forearm or shin.</p>';
-    drawEdge(card.querySelector('canvas'));
+    card.className = 'guide-card tip-card';
+    card.innerHTML = `<details><summary>The numbers</summary>
+      ${table(['Colour', 'Of its strength', 'A fresh limb'], [
+        `<td class="strain-green">Green</td><td>up to ${percent(S.GREEN)}</td><td>recovers in ${Math.round(1 / S.RECOVER)} s or more</td>`,
+        `<td class="strain-yellow">Yellow</td><td>up to ${percent(S.STEADY)}</td><td>stays as it is</td>`,
+        `<td class="strain-orange">Orange</td><td>up to ${percent(S.FULL)}</td><td>slips after ${seconds(0.4)} at 40%, ${seconds(0.6)} at 60%</td>`,
+        `<td class="strain-red">Red</td><td>above that</td><td>slips after ${seconds(1)}</td>`,
+      ])}
+      <p>How many times harder than a jug, for a hand:</p>
+      ${table(['', 'Its way', 'Sideways', 'Backwards', 'Pulling you in'], times(S.HARDER.hands))}
+      <p>And for a foot, than on a jug or a foot chip:</p>
+      ${table(['', 'Standing', 'Sideways', 'Backwards'], times(S.HARDER.feet))}</details>`;
     return card;
   }
 
-  // How effort is worked out, with every number taken from strain.js
-  function effortCards() {
-    const S = global.ChalkStrain;
-    const percent = (v) => `${Math.round(v * 100)}%`;
-    const colourOf = (strain) => P.stressToBand(S.colour(strain));
-    const lasts = (strain) => {
-      const rate = S.tireRate(strain);
-      if (rate <= 0) return rate ? 'recovers' : 'holds steady';
-      const seconds = 1 / rate;
-      return seconds > 90 ? 'minutes' : `${Math.round(seconds)} s`;
-    };
-    const works = (strain) => `<td class="strain-${colourOf(strain)}">${percent(strain)}</td><td>${lasts(strain)}</td>`;
-    const table = (head, rows) => `<table class="rules"><tr>${head.map((h) => `<th>${h}</th>`).join('')}</tr>${rows.map((r) => `<tr>${r}</tr>`).join('')}</table>`;
-    const card = (title, html) => {
-      const el = document.createElement('article');
-      el.className = 'guide-card explained rules-card';
-      el.innerHTML = `<h3>${title}</h3>${html}`;
-      return el;
-    };
-
-    // The same body on different holds, standing on two good feet: with both hands at `y`, and with only the right one
-    const strainOn = (y, grip, both) => S.evaluate({
-      onWall: true, pelvisX: 1.3, pelvisY: 1, tilt: 0,
-      limbs: {
-        LH: { x: 1, y, anchored: both, grip: grip(-1) },
-        RH: { x: 1.6, y, anchored: true, grip: grip(1) },
-        LF: { x: 1.1, y: 0.2, anchored: true },
-        RF: { x: 1.5, y: 0.2, anchored: true },
-      },
-    }).strain.RH;
-    const tryHold = (name, y, grip) => {
-      const both = strainOn(y, grip, true);
-      return `<td>${name}</td><td class="strain-${colourOf(both)}">${percent(both)}</td>${works(strainOn(y, grip, false))}`;
-    };
-    const edge = (dir, turn = 0) => (side) => ({ kind: 'edge', dir: (dir + side * turn + 360) % 360 });
-    const high = 1.9;
-    const waist = 1.15;
-
-    const limits = (rows) => rows.map(([name, ...most]) => `<td>${name}</td>${most.map((v) => `<td>${v ? percent(v) : '–'}</td>`).join('')}`);
-    return [
-      card('1 · What a limb feels', `
-        <p>Your hands and feet share your weight in the way that costs you least. Each limb then works at a share of its full strength. Its <b>weakest part</b> decides: elbow or knee, shoulder or hip, or its grip on the hold.</p>
-        ${table(['Works at', 'Fresh limb slips after'], [0.15, 0.3, 0.4, 0.5, 0.6, 0.7].map(works))}
-        <p><b>Green</b> recovers, <b>yellow</b> holds steady, <b>orange</b> tires, and <b>red</b> tires as fast as it can.</p>
-        <p>Sweaty hands tire up to twice as fast: chalk up. A hand or foot off the wall recovers.</p>`),
-      card('2 · What each hold gives', `
-        <p>The most load, as a share of your weight, that keeps a <b>hand</b> green on a straight arm:</p>
-        ${table(['Hand on', 'Its way', 'Across', 'Backwards', 'Holding you in'], limits(S.LIMITS.hands))}
-        <p>Your body hangs a bit out from the wall, so your hands always have to <b>hold you in</b> as well. That is what makes slopers and edges tiring. The loads add up.</p>
-        <p>An edge only holds you in while you pull its own way at least as hard. If not, your fingers start to slip and the hand tires fast, <b>even when the line is green</b>: the line shows the angle, the colour of the hand shows the work.</p>
-        <p><b>Upside-down edges</b> are best below your shoulders: your fingers curl up behind them, so they need about a third of that pull and hold you in as well as a jug. Above your head they lose that.</p>
-        ${table(['Foot on', 'Its way', 'Across', 'Backwards'], limits(S.LIMITS.feet))}
-        <p>A foot can carry all your weight on any hold, unless it is an edge turned the wrong way. What tires a leg is its bent knee, or hips far from the foot.</p>`),
-      card('3 · Same body, different holds', `
-        <p>Standing tall on two good feet. When one hand lets go to reach, the other takes it all:</p>
-        ${table(['Hands on', 'Both on', 'One on', 'It slips after'], [
-          tryHold('Jugs, overhead', high, () => null),
-          tryHold('Edges, overhead', high, edge(0)),
-          tryHold('Slopers, overhead', high, () => ({ sloper: true })),
-          tryHold('Side pulls, overhead', high, edge(0, -90)),
-          tryHold('Edges to push out on, overhead', high, edge(0, 90)),
-          tryHold('Upside-down edges, overhead', high, edge(180)),
-          tryHold('Jugs, at the waist', waist, () => null),
-          tryHold('Upside-down edges, at the waist', waist, edge(180)),
-        ])}`),
-      card('4 · The effort score', `
-        <p>Every second adds the <b>square</b> of the work of each part of each limb, plus how far you are out of balance. So one limb at 80% costs as much as four at 40%: spread the load.</p>
-        <p>Standing tall is almost free. Holding a limb in the air costs a little, and so does each hand move with no foot on. The score only goes up; what makes you fall is a tired limb slipping.</p>
-        <p><b>To climb cheaply:</b> feet first, legs straight, arms long, hips over your feet, and be quick on slopers and thin edges.</p>`),
-    ];
-  }
-
-  // A faint climber to copy, as a layout image (see level.js). `limbs` says where each hand and foot is;
-  // one with `free` set is in the air
-  function ghost(hips, limbs) {
-    const all = {};
-    for (const k of P.LIMB_KEYS) all[k] = { x: limbs[k].x, y: limbs[k].y, anchored: !limbs[k].free };
-    const { body, ik } = P.computeSkeleton(hips.x, hips.y, 0, all);
-    const head = P.CONFIG.headRadius;
-    const points = [[body.headX, body.headY + head]];
-    for (const k of P.LIMB_KEYS) points.push([body.anchors[k].x, body.anchors[k].y], [ik[k].jointX, ik[k].jointY], [all[k].x, all[k].y]);
-    const pad = 0.12;
-    const left = Math.min(...points.map((p) => p[0])) - pad;
-    const right = Math.max(...points.map((p) => p[0])) + pad;
-    const bottom = Math.min(...points.map((p) => p[1])) - pad;
-    const top = Math.max(...points.map((p) => p[1])) + pad;
-    const px = 200; // per metre
-    const at = (x, y) => `${((x - left) * px).toFixed(1)},${((top - y) * px).toFixed(1)}`;
-    const lines = P.LIMB_KEYS.map((k) => `<polyline points="${at(body.anchors[k].x, body.anchors[k].y)} ${at(ik[k].jointX, ik[k].jointY)} ${at(all[k].x, all[k].y)}"/>`);
-    const torso = ['LF', 'RF', 'RH', 'LH'].map((k) => at(body.anchors[k].x, body.anchors[k].y)).join(' ');
-    const [hx, hy] = at(body.headX, body.headY).split(',');
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${Math.round((right - left) * px)}" height="${Math.round((top - bottom) * px)}">` +
-      `<g opacity="0.4" fill="none" stroke="#0f172a" stroke-width="13" stroke-linecap="round" stroke-linejoin="round">${lines.join('')}` +
-      `<polygon points="${torso}" fill="#0f172a"/><circle cx="${hx}" cy="${hy}" r="${head * px - 6}" fill="#0f172a"/></g></svg>`;
-    return { x: (left + right) / 2, y: (top + bottom) / 2, w: right - left, src: `data:image/svg+xml,${encodeURIComponent(svg)}` };
-  }
+  // The small cards a lesson can show next to the climb (tutorial.js)
+  const lessonCards = {
+    // The edges of lesson 2: a lip on the right, and one on both sides
+    edge: () => lineCard({ dir: 270, color: 'teal' }, [['Lean left', 280], ['Hang', 350], ['Lean right', 90]]),
+    twoway: () => lineCard({ dir: 90, both: true, color: 'teal' }, [['Lean left', 280], ['Hang', 8], ['Lean right', 80]]),
+    sloper() {
+      const card = tipCard('Sloper', '<div class="hold-row head"><span></span><span>Hand</span><span>Foot</span></div>');
+      card.append(holdRow(SLOPING[0]));
+      return card;
+    },
+  };
 
   function renderGuide(container) {
     const items = P.BENCHMARK_POSES.filter((pose) => pose.id[0] === 'P')
@@ -372,11 +320,7 @@
       h.textContent = text;
       container.appendChild(h);
     };
-    heading('Holds');
-    for (const entry of HOLD_GUIDE) container.appendChild(holdCard(entry));
-    container.appendChild(edgeCard());
-    heading('How effort is worked out');
-    for (const card of effortCards()) container.appendChild(card);
+    container.append(colourCard(), holdsCard(), lineCard(), tipsCard(), numbersCard());
     heading('Positions (reference)');
     for (const { pose, ev, effort } of items) {
       const card = document.createElement('article');
@@ -391,5 +335,5 @@
     }
   }
 
-  global.ChalkGuide = { drawPose, renderGuide, byId, titleOf, edgeCard, ghost };
+  global.ChalkGuide = { drawPose, renderGuide, byId, titleOf, lessonCards };
 })(window);
