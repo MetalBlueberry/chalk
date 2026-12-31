@@ -275,18 +275,27 @@
     labels: [{ x: 0.6, y: -0.14, text: 'Practice' }],
   };
 
-  // Stretch a hand towards a hold too far to take, and leave it there
+  // Nobody has to do the traverse exactly as told: getting as far as a step asks, or further, is enough
+  const reached = (s, limb, at) => s.limbs[limb].holdId !== null && s.limbs[limb].x >= at.x - 0.15;
+  const handAt = (s, at) => reached(s, 'LH', at) || reached(s, 'RH', at);
+  const footAt = (s, at) => reached(s, 'LF', at) || reached(s, 'RF', at);
+
+  // A hand or foot onto a hold; the other one there will do
+  const hand = (limb, at, first) => ({ ...place(limb, at, first, 'Onto the ringed hold, then lift.'), done: (s) => handAt(s, at) });
+  const foot = (limb, at, first) => ({ ...place(limb, at, first, 'Step on the ringed hold.'), done: (s) => footAt(s, at) });
+
+  // Stretch a hand towards a hold too far to take, and leave it there. Holding it already is fine too
   const aim = (at, first) => ({
     use: 'RH',
     say: (s) => (reaching(s, 'RH') ? 'Stretch towards the ring and lift your finger. The arm stays aimed there.'
       : `${first} ${take('RH')}.`),
     goal: () => at,
-    done: (s) => Boolean(s.limbs.RH.poise) && s.limbs.RH.poise.x > 0.45,
+    done: (s) => handAt(s, at) || (Boolean(s.limbs.RH.poise) && s.limbs.RH.poise.x > 0.45),
   });
 
   // Move your body until the aimed hand catches its hold
   const catchIt = (at, hips, say) => ({
-    ...move(say, 0.9, at, (s) => on(s, 'RH', at)),
+    ...move(say, 0.9, at, (s) => handAt(s, at)),
     loose: true,
     hips: { x: hips, y: 0.9 },
   });
@@ -302,7 +311,7 @@
 
   // Shift the hips along the traverse
   const shift = (x, say) => ({
-    ...move(say, 0.9, null, (s) => Math.abs(s.pelvisX - x) <= 0.14),
+    ...move(say, 0.9, null, (s) => s.pelvisX >= x - 0.14),
     loose: true,
     hips: { x, y: 0.9 },
   });
@@ -310,17 +319,34 @@
     use: limb,
     say: (s) => (reaching(s, limb) ? 'Right onto the same hold, then lift.' : `${say} ${take(limb)}.`),
     goal: () => at,
-    done: (s) => on(s, limb, at) && s.limbs[other].holdId === null,
+    // Nothing to swap once the other one has gone on to the next hold
+    done: (s) => reached(s, limb, at) || reached(s, other, { x: at.x + 0.45 }),
   });
 
   const MOVES = [
+    // Posing first, standing on the mat
+    {
+      use: 'RH',
+      say: (s) => (reaching(s, 'RH') ? 'Leave it in mid air, in the ring, and lift your finger.'
+        : `First, posing: a hand stays where you leave it, even in mid air. ${take('RH')}.`),
+      goal: () => ({ x: -1.25, y: 1.25 }),
+      done: (s) => Boolean(s.limbs.RH.poise) || handAt(s, HANDS[0]),
+    },
+    {
+      use: 'RH',
+      tap: true,
+      say: () => 'It stays posed, and slowly tires. To release it and let it hang, tap its card: STOP POSE.',
+      done: (s) => !s.limbs.RH.poise,
+    },
+    // Then onto the wall
+    hand('LH', HANDS[0], 'You will use that on the wall. Climb on.'),
+    hand('RH', HANDS[1], 'Other hand.'),
+    foot('LF', FEET[0], 'Now your feet.'),
+    foot('RF', FEET[1], 'And the other foot.'),
+    move('Stand up a little: drag the + upwards.', 0.9, null, (s) => s.pelvisY >= 0.85),
     {
       ...swap('LH', 'RH', HANDS[1], 'A traverse. Try reaching the next hold with your right hand: too far! So swap: left hand onto the right one.'),
       goal: (s) => (reaching(s, 'RH') ? HANDS[2] : HANDS[1]),
-      // You start on the wall
-      enter: () => {
-        practice.pose({ x: -1.9, y: 0.9 }, { LH: HANDS[0], RH: HANDS[1], LF: FEET[0], RF: FEET[1] });
-      },
     },
     { ...aim(HANDS[2], 'Now your right hand is free. Aim it at the next hold, even though you cannot reach:'), ghost: { hips: { x: -1.9, y: 0.9 }, limbs: { LH: HANDS[1], RH: { x: -1.13, y: 1.45, free: true }, LF: FEET[0], RF: FEET[1] } } },
     catchIt(HANDS[2], -1.5, 'Now drag the + to the right. Your foot lets go, and your aimed hand grabs when you lift your finger.'),
@@ -329,29 +355,16 @@
       goal: () => FEET[1],
     },
     shift(-1.1, 'Get your hips over: drag the + to the right.'),
-    place('RF', FEET[2], 'Right foot onto the next hold.', 'Step on the ringed hold.'),
+    foot('RF', FEET[2], 'Right foot onto the next hold.'),
     swap('LH', 'RH', HANDS[2], 'Again, on your own. Swap hands:'),
     aim(HANDS[3], 'Aim your right hand at the last hold.'),
     catchIt(HANDS[3], -0.65, 'And move your body until it catches.'),
     swap('LF', 'RF', FEET[2], 'Swap your feet.'),
-    place('RF', FEET[3], 'And bring your right foot in.', 'Step on the ringed hold.'),
+    foot('RF', FEET[3], 'And bring your right foot in.'),
     move('Traverse done! Straight arms save strength: drag the + down and hang low.', 0.6, null, (s) => {
       const shoulder = s.body.anchors.LH;
       return Math.hypot(s.limbs.LH.x - shoulder.x, s.limbs.LH.y - shoulder.y) >= 0.42;
     }),
-    {
-      use: 'RH',
-      say: (s) => (reaching(s, 'RH') ? 'Leave it in mid air and lift your finger.'
-        : `You can also pose a hand just to hold it somewhere. ${take('RH')}.`),
-      goal: () => ({ x: HANDS[3].x + 0.3, y: 1.7 }),
-      done: (s) => Boolean(s.limbs.RH.poise),
-    },
-    {
-      use: 'RH',
-      tap: true,
-      say: () => 'It stays posed, and slowly tires. To release it and let it hang, tap its card: STOP POSE.',
-      done: (s) => !s.limbs.RH.poise,
-    },
     {
       ...move('Pulling your body away lets limbs go. Drag the + far up, until a foot comes off.', 1.45, null,
         (s) => s.limbs.LF.holdId === null || s.limbs.RF.holdId === null),

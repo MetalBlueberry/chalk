@@ -4020,19 +4020,6 @@
       state = structuredClone(saved);
       state.belayer = partner;
     },
-    // Sets you on the wall with each limb on the hold at the given spot
-    pose(hips, limbs) {
-      Object.assign(state, {
-        pelvisX: hips.x, pelvisY: hips.y, desiredPelvisX: hips.x, desiredPelvisY: hips.y,
-        pelvisVelY: 0, tilt: 0, isOnFloor: false,
-      });
-      for (const [key, at] of Object.entries(limbs)) {
-        Object.assign(state.limbs[key], {
-          holdId: lessonAccess.holdAt(at.x, at.y), x: at.x, y: at.y, onFloor: false, poise: null, pullStrain: 0, fatigue: 0,
-        });
-      }
-      updateIK();
-    },
     toScreen: (x, y) => ({ x: worldToScreenX(x), y: worldToScreenY(y) }),
     holdAt: (x, y) => HOLDS.find((h) => dist(h.x, h.y, x, y) < 0.01)?.id,
     harness: () => harness(),
