@@ -150,24 +150,7 @@
     return 'red';
   }
 
-  function stressToColor(value) {
-    const t = clamp(value, 0, 1);
-    let r, g, b;
-    if (t < 0.5) {
-      const k = t / 0.5;
-      r = lerp(34, 250, k);
-      g = lerp(197, 204, k);
-      b = lerp(94, 21, k);
-    } else {
-      const k = (t - 0.5) / 0.5;
-      r = lerp(250, 239, k);
-      g = lerp(204, 68, k);
-      b = lerp(21, 68, k);
-    }
-    return `rgb(${Math.round(r)}, ${Math.round(g)}, ${Math.round(b)})`;
-  }
-
-  function stressToRGBA(value, alpha) {
+  function stressToColor(value, alpha = 1) {
     const t = clamp(value, 0, 1);
     let r, g, b;
     if (t < 0.5) {
@@ -248,7 +231,6 @@
       endX: onTarget ? targetX : rootX + nx * d,
       endY: onTarget ? targetY : rootY + ny * d,
       rawDist,
-      straightness: clamp(rawDist / fullLen, 0, 1),
       jointAngleDeg: straight ? 180 : radToDeg(Math.acos(cosInterior)),
       bend,
       bendBlend,
@@ -875,7 +857,6 @@
     dist,
     stressToBand,
     stressToColor,
-    stressToRGBA,
     solveTwoBoneIK,
     minLimbDist,
     getBodyAnchors,

@@ -168,9 +168,9 @@
     { title: 'Big', tip: 'Any of jug, sloper or edge can be big: two limbs fit, so you can match hands or share with a foot.', hold: { big: true }, variants: [{ big: true }, { big: true, kind: 'sloper' }, { big: true, kind: 'edge' }] },
   ];
 
-  function holdCard({ title, tip, hold, turns, variants }) {
+  function holdCard({ title, tip, hold, variants }) {
     const H = global.ChalkHolds;
-    const list = variants || H.SHAPES[hold.kind || 'jug'].map((_, shape) => ({ ...hold, shape, dir: turns ? turns[shape % turns.length] : 0 }));
+    const list = variants || H.SHAPES[hold.kind || 'jug'].map((_, shape) => ({ ...hold, shape, dir: 0 }));
     const card = document.createElement('article');
     card.className = 'guide-card hold-card';
     card.innerHTML = `<canvas></canvas><h3>${title}</h3><p>${tip}</p>`;

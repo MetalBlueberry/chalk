@@ -168,7 +168,6 @@
       return reaching(s, 'RH') ? 'Keep your finger still on the quickdraw until it comes off.' : `${first} ${take('RH')}.`;
     },
     goal: (s) => (s.draws.RH ? practice.holster('RH') : practice.draw(i)),
-    keep: (s) => s.draws.RH,
     done: (s) => !s.placed.includes(i) && !s.draws.RH,
   });
 
@@ -203,7 +202,6 @@
         if (s.placed.length) return practice.harness();
         return s.draws.RH ? practice.bolt(0) : practice.holster('RH');
       },
-      keep: (s) => s.draws.RH || s.placed.length > 0,
       done: (s) => s.clipped.includes(0),
     },
     {
@@ -221,7 +219,6 @@
     {
       // Try it: every limb is free while the rope has you
       use: ['SLACK!', 'LH', 'RH', 'LF', 'RF', 'body'],
-      loose: true,
       say: (s) => (s.limbs.LH.holdId === null && s.limbs.RH.holdId === null
         ? 'See? The rope has you. Shake out, then grab a hold again.'
         : 'The rope holds you: let go and move your arms around. When you are ready, tap SLACK!'),
@@ -296,7 +293,6 @@
   // Move your body until the aimed hand catches its hold
   const catchIt = (at, hips, say) => ({
     ...move(say, 0.9, at, (s) => handAt(s, at)),
-    loose: true,
     hips: { x: hips, y: 0.9 },
   });
 
@@ -312,7 +308,6 @@
   // Shift the hips along the traverse
   const shift = (x, say) => ({
     ...move(say, 0.9, null, (s) => s.pelvisX >= x - 0.14),
-    loose: true,
     hips: { x, y: 0.9 },
   });
   const swap = (limb, other, at, say) => ({
@@ -368,12 +363,10 @@
     {
       ...move('Pulling your body away lets limbs go. Drag the + far up, until a foot comes off.', 1.45, null,
         (s) => s.limbs.LF.holdId === null || s.limbs.RF.holdId === null),
-      loose: true,
     },
     {
       ...move('Your last foot holds on much harder, and so does your last hand. Pull further up to peel the foot.', 1.8, null,
         (s) => s.limbs.LF.holdId === null && s.limbs.RF.holdId === null),
-      loose: true,
     },
     { say: () => 'That is it: swap, pose, and let your body do the reaching. Posing works with a quickdraw or the rope in your hand too.', last: true },
   ];
@@ -469,7 +462,7 @@
   // ---------------------------------------------------------------------------
   // Running a lesson
   // ---------------------------------------------------------------------------
-  let run = null; // { steps, index, checkpoint, released, wrong, from }
+  let run = null; // { steps, index, checkpoint, wrong, from }
 
   function speak(text) {
     const s = practice.state;
@@ -479,11 +472,9 @@
   function enter(index) {
     const s = practice.state;
     run.index = index;
-    run.released = false;
     run.wrong = 0;
     const step = run.steps[index];
     s.wasLowered = false;
-    s.dragged = false;
     step.enter?.(s);
     show(step.picture);
     practice.images(step.ghost ? [global.ChalkGuide.ghost(step.ghost.hips, step.ghost.limbs)] : []);
@@ -499,17 +490,13 @@
   }
 
   const coach = {
-    // Nothing is blocked: the lesson only shows the way
-    allows: () => true,
     get risky() { return Boolean(run?.risky); }, // real falls and slips: see LESSONS
-    released() { run.released = true; },
     tick(dt) {
       let s = practice.state;
       // Lowered after topping: you are on the mat and can carry on
       if (s.mode === 'down') s.mode = 'playing';
       if (!run.risky) for (const limb of Object.values(s.limbs)) limb.fatigue = Math.min(limb.fatigue, 0.3);
       if (s.rope.lowering) s.wasLowered = true;
-      if (s.input.mode === 'body') s.dragged = true;
       if (run.follow) {
         // Your partner walks along with you
         s.belayer.x += (s.pelvisX + 1 - s.belayer.x) * Math.min(1, dt * 2);
@@ -552,7 +539,7 @@
       ctx.restore();
     },
 
-    // Over the control pad: dim what is blocked, light what to use, and show the finger moving
+    // Over the control pad: light what to use, and show the finger moving
     drawPad(ctx) {
       const s = practice.state;
       const step = run.steps[run.index];
@@ -732,10 +719,7 @@
   $('coachExitBtn').addEventListener('click', end);
   $('coachPicture').addEventListener('click', () => show(null));
   $('coachNextBtn').addEventListener('click', () => enter(run.index + 1));
-  $('coachRetryBtn').addEventListener('click', () => {
-    practice.restore(run.checkpoint);
-    run.released = false;
-  });
+  $('coachRetryBtn').addEventListener('click', () => practice.restore(run.checkpoint));
   for (const [id, lesson] of Object.entries(LESSONS)) $(lesson.button).addEventListener('click', () => begin(id));
   $('lessonResetBtn').addEventListener('click', () => {
     write(null);

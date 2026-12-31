@@ -22,7 +22,6 @@
     lerp,
     dist,
     stressToColor,
-    stressToRGBA,
     solveTwoBoneIK,
     minLimbDist,
     getBodyAnchors,
@@ -258,8 +257,6 @@
     const py = clamp(y, CONFIG.minPelvisY, bounds.top);
     test.x = px;
     test.y = py;
-    endOverlayEl.classList.add('hidden');
-    endOverlayEl.classList.remove('died');
     resetGame(px);
     hintBannerEl.classList.add('hidden');
     if (py < 1.0) return; // low enough to just stand on the mat
@@ -835,7 +832,7 @@
     const handsHolding =
       (state.limbs.LH.holdId !== null ? 1 : 0) +
       (state.limbs.RH.holdId !== null ? 1 : 0);
-    if (state.mode === 'playing' && !anyFootOnFloor && handsHolding === 0 && !standing() && loseGrip()) return;
+    if (!anyFootOnFloor && handsHolding === 0 && !standing() && loseGrip()) return;
 
     // Free limbs: dragged, held where they were let go (carried with the body), or dangling
     const body = getBodyAnchors(state.pelvisX, state.pelvisY, state.tilt);
@@ -879,7 +876,7 @@
     // Update highest point reached (only counts grabbed wall holds)
     for (const k of LIMB_KEYS) {
       const limb = state.limbs[k];
-      if (limb.holdId !== null && limb.y > state.maxHeight && state.mode === 'playing') {
+      if (limb.holdId !== null && limb.y > state.maxHeight) {
         state.maxHeight = limb.y;
       }
     }
@@ -887,12 +884,6 @@
     // -------------------------------------------------------------------------
     // Per-Limb Tension, Recovery, Slip & Effort (strain.js)
     // -------------------------------------------------------------------------
-    if (state.mode !== 'playing') {
-      state.effortRate = 0;
-      updateCamera(dt);
-      return;
-    }
-
     const activeHands = LIMB_KEYS.filter(
       (k) => LIMB_META[k].isArm && state.limbs[k].holdId !== null
     );
@@ -994,7 +985,7 @@
         triggerHaptic(35);
       }
 
-      if (state.mode === 'playing' && !sandbox() && isAnchored) {
+      if (!sandbox() && isAnchored) {
         // Hard is when the fatigue is close to a slip
         efforts[k] = effortOf(k, Math.max(limb.tension, limb.fatigue * 0.92), limb.fatigue >= 0.85);
       }
@@ -1006,7 +997,7 @@
     const handsHoldingAfter =
       (state.limbs.LH.holdId !== null ? 1 : 0) +
       (state.limbs.RH.holdId !== null ? 1 : 0);
-    if (state.mode === 'playing' && !anyFootOnFloorAfter && handsHoldingAfter === 0 && !standing() && loseGrip()) return;
+    if (!anyFootOnFloorAfter && handsHoldingAfter === 0 && !standing() && loseGrip()) return;
 
     if (onWall && state.started && !state.done && !ropeTaut()) {
       const rate = evaluation.coreDrain + poiseDrain;
@@ -1852,7 +1843,7 @@
   }
 
   function shout(call) {
-    if (!call || (coach && !coach.allows(call))) return;
+    if (!call) return;
     if (call === 'JUMP!') {
       if (state.hooked !== null) return loseGrip(); // the auto belay takes you down
       const low = state.pelvisY < 2; // a short drop is landed properly
@@ -2549,7 +2540,6 @@
 
     const pt = getCanvasPoint(e);
     const hit = hitTestPad(pt.x, pt.y);
-    if (coach && hit.type !== 'wall' && !coach.allows(hit.type === 'center' ? 'body' : hit.key)) return;
     if (hit.type === 'wall') {
       if (test) placeClimber(state.camX + pt.x / view.scale, state.camBottom + (view.wallHeightPx - pt.y) / view.scale);
       return;
@@ -2983,7 +2973,6 @@
       triggerHaptic(16);
     }
 
-    coach?.released();
     inp.pointerId = null;
     inp.mode = 'idle';
     inp.limbKey = null;
@@ -3268,7 +3257,6 @@
       const aside = rPx * 3 + 0.5 * view.scale; // room for an edge's handles in the editor
       if (sx < -aside || sx > view.width + aside) continue;
 
-      const pal = paletteFor(h.color);
       const isHovered = ready.has(h.id);
       const isHeld = LIMB_KEYS.some((k) => state.limbs[k].holdId === h.id);
       // There it is: a dashed ring until the finger is close enough to take it. For a posed limb carried by the
@@ -3451,7 +3439,6 @@
 
     const pelvisSX = worldToScreenX(body.pelvisX);
     const pelvisSY = worldToScreenY(body.pelvisY);
-    const chestSX = worldToScreenX(body.chestX);
     const chestSY = worldToScreenY(body.chestY);
     const headSX = worldToScreenX(body.headX);
     const headSY = worldToScreenY(body.headY);
@@ -4069,7 +4056,7 @@
       ctx.fillStyle = isActive ? PAD.teal : PAD.paper;
       ctx.fill();
       if (!isActive && (limb.holdId || limb.onFloor)) {
-        ctx.fillStyle = stressToRGBA(stress, 0.12 + 0.3 * clamp(stress, 0, 1));
+        ctx.fillStyle = stressToColor(stress, 0.12 + 0.3 * clamp(stress, 0, 1));
         ctx.fill();
       }
       ctx.stroke();
@@ -4346,7 +4333,6 @@
     ctx.restore();
   }
 
-  // What the level editor (editor.js) may do
   // Changes the editor zoom while the wall point under (px, py) stays put
   function zoomTo(next, px, py) {
     const wx = state.camX + px / view.scale;
