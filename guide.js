@@ -264,10 +264,10 @@
   function effortCards() {
     const S = global.ChalkStrain;
     const percent = (v) => `${Math.round(v * 100)}%`;
-    const colourOf = (strain) => (strain <= S.GREEN ? 'green' : strain <= S.YELLOW ? 'yellow' : 'red');
+    const colourOf = (strain) => P.stressToBand(S.colour(strain));
     const lasts = (strain) => {
       const rate = S.tireRate(strain);
-      if (rate <= 0) return 'recovers';
+      if (rate <= 0) return rate ? 'recovers' : 'holds steady';
       const seconds = 1 / rate;
       return seconds > 90 ? 'minutes' : `${Math.round(seconds)} s`;
     };
@@ -303,6 +303,7 @@
       card('1 · What a limb feels', `
         <p>Your hands and feet share your weight in the way that costs you least. Each limb then works at a share of its full strength. Its <b>weakest part</b> decides: elbow or knee, shoulder or hip, or its grip on the hold.</p>
         ${table(['Works at', 'Fresh limb slips after'], [0.15, 0.3, 0.4, 0.5, 0.6, 0.7].map(works))}
+        <p><b>Green</b> recovers, <b>yellow</b> holds steady, <b>orange</b> tires, and <b>red</b> tires as fast as it can.</p>
         <p>Sweaty hands tire up to twice as fast: chalk up. A hand or foot off the wall recovers.</p>`),
       card('2 · What each hold gives', `
         <p>The most load, as a share of your weight, that keeps a <b>hand</b> green on a straight arm:</p>

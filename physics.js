@@ -37,9 +37,11 @@
     minPelvisY: 0.34,
     maxWallMargin: 0.18,
 
-    // Tension color thresholds (0..1)
-    greenMax: 0.34,
-    yellowMax: 0.66,
+    // Tension is strain (strain.js) on a scale of 0..1, and this is where its colours change: at 25, 35 and 69% strain
+    greenMax: 0.34,          // green recovers...
+    steadyMax: 0.468,        // ...yellow neither tires nor recovers...
+    fullMin: 0.789,          // ...orange tires, and from here red tires as fast as it can
+    halfTension: 0.66,       // at half of its strength
 
     // Energy and recovery
     restThreshold: 0.34,     // a limb working less than this is at ease: no groan, and steady legs with no hand on
@@ -148,27 +150,12 @@
   }
 
   function stressToBand(value) {
-    if (value <= CONFIG.greenMax) return 'green';
-    if (value <= CONFIG.yellowMax) return 'yellow';
-    return 'red';
+    const { greenMax, steadyMax, fullMin } = CONFIG;
+    return value <= greenMax ? 'green' : value <= steadyMax ? 'yellow' : value < fullMin ? 'orange' : 'red';
   }
 
-  function stressToColor(value, alpha = 1) {
-    const t = clamp(value, 0, 1);
-    let r, g, b;
-    if (t < 0.5) {
-      const k = t / 0.5;
-      r = lerp(34, 250, k);
-      g = lerp(197, 204, k);
-      b = lerp(94, 21, k);
-    } else {
-      const k = (t - 0.5) / 0.5;
-      r = lerp(250, 239, k);
-      g = lerp(204, 68, k);
-      b = lerp(21, 68, k);
-    }
-    return `rgba(${Math.round(r)}, ${Math.round(g)}, ${Math.round(b)}, ${alpha})`;
-  }
+  const BAND_RGB = { green: '34, 197, 94', yellow: '250, 204, 21', orange: '249, 115, 22', red: '220, 38, 38' };
+  const stressToColor = (value, alpha = 1) => `rgba(${BAND_RGB[stressToBand(value)]}, ${alpha})`;
 
   // Analytical 2-bone IK solver (allows crisp full extension to 100% of L1 + L2)
   // opts.prev     - last frame's result, so the elbow/knee keeps its side and swings smoothly
@@ -471,7 +458,7 @@
         LF: { x: 1.20, y: 0.36, anchored: false },
         RF: { x: 1.40, y: 0.36, anchored: false },
       },
-      expect: { LH: 'yellow', RH: 'yellow', LF: 'green', RF: 'green' },
+      expect: { LH: 'orange', RH: 'orange', LF: 'green', RF: 'green' },
     },
     {
       name: 'Bent-arm lock-off',
@@ -486,7 +473,7 @@
         LF: { x: 1.20, y: 0.72, anchored: false },
         RF: { x: 1.40, y: 0.72, anchored: false },
       },
-      expect: { LH: 'yellow', RH: 'yellow' },
+      expect: { LH: 'orange', RH: 'orange' },
     },
     {
       name: '3-hold stance (LF under CoM)',
@@ -546,7 +533,7 @@
         LF: { x: 1.12, y: 0.98, anchored: true },
         RF: { x: 1.45, y: 0.52, anchored: false },
       },
-      expect: { LF: 'red' },
+      expect: { LF: 'orange' },
     },
     {
       name: 'Wide split (weight centered)',
@@ -576,7 +563,7 @@
         LF: { x: 1.60, y: 0.39, anchored: true },
         RF: { x: 1.83, y: 0.39, anchored: true },
       },
-      expect: { RH: ['green', 'yellow'], LF: ['green', 'yellow'], RF: ['green', 'yellow'] },
+      expect: { RH: ['yellow', 'orange'], LF: ['green', 'yellow'], RF: ['green', 'yellow'] },
     },
     {
       name: 'Straight arm over one leg',
@@ -678,7 +665,7 @@
         LF: { x: 1.4, y: 0.4, anchored: true },
         RF: { x: 1.7, y: 0.4, anchored: true },
       },
-      expect: { RH: 'yellow' },
+      expect: { RH: 'orange' },
     },
     {
       name: 'Gaston, bent arm',
@@ -692,7 +679,7 @@
         LF: { x: 0.9, y: 0.4, anchored: true },
         RF: { x: 1.2, y: 0.4, anchored: true },
       },
-      expect: { RH: 'red' },
+      expect: { RH: 'orange' },
     },
     {
       name: 'Edges, slots inside and tilted',
@@ -748,7 +735,7 @@
         LF: { x: 1.6, y: 0.39, anchored: true },
         RF: { x: 1.83, y: 0.39, anchored: true },
       },
-      expect: { RH: 'red', LF: 'green', RF: 'yellow' },
+      expect: { RH: 'orange', LF: 'green', RF: 'yellow' },
     },
     {
       name: 'Side pull, wrong side',
@@ -763,20 +750,6 @@
         RF: { x: 1.83, y: 0.39, anchored: true },
       },
       expect: { RH: 'red', LF: 'red', RF: 'green' },
-    },
-    {
-      name: 'Side pull, two-way edge',
-      id: 'H11', effort: 'Tiring',
-      note: 'Works whichever side you hang on',
-      onWall: true,
-      pelvisX: 1.3, pelvisY: 1.05, tilt: 0,
-      limbs: {
-        LH: { x: 1, y: 1, anchored: false },
-        RH: { x: 1.9, y: 1.93, anchored: true, grip: { kind: 'edge', dir: 90, both: true } },
-        LF: { x: 1.6, y: 0.39, anchored: true },
-        RF: { x: 1.83, y: 0.39, anchored: true },
-      },
-      expect: { RH: 'red', LF: 'green', RF: 'yellow' },
     },
     {
       name: 'Dead hang on slopers',

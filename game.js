@@ -26,7 +26,7 @@
     minLimbDist,
     getBodyAnchors,
   } = window.ChalkPhysics;
-  const { evaluatePose, advise } = window.ChalkStrain;
+  const { evaluatePose, advise, anglesOf, TIRE_MOST } = window.ChalkStrain;
 
   const { paletteFor, radiusOf, spotsOf, gripAt, drawHold, drawTip } = window.ChalkHolds;
 
@@ -107,6 +107,7 @@
       turn: null,      // ...and the way that one faces (holds.js)
       onFloor,
       tension: 0,      // instantaneous 0..1
+      drain: 0,        // how fast it tires for another reason: held in the air, or legs with no hand on (per second)
       fatigue: 0,      // accumulated 0..1 (recovers in green!)
       pullStrain: 0,   // pull-off snap warning 0..1
       chalk: 1,        // hands only, 1..0; wears off as they work, and only then do they sweat
@@ -586,16 +587,16 @@
     dropStep(dt);
   }
 
-  // Your voice: 1 light (yellow), 2 medium (red), 3 hard (close to slipping).
+  // Your voice: 1 light (orange), 2 medium (red), 3 hard (close to slipping).
   // Seconds since the last sound, whichever it was, before each may play
   const EFFORT_GAP = { 1: 8, 2: 5, 3: 1.5 };
-  const EFFORT_MARGIN = 0.1; // how far back under yellow or red a limb must ease before it counts again
+  const EFFORT_MARGIN = 0.1; // how far back under orange or red a limb must ease before it counts again
 
   function effortOf(k, stress, hard) {
     if (hard) return 3;
     const was = state.effortLevel[k];
-    if (stress > CONFIG.yellowMax - (was >= 2 ? EFFORT_MARGIN : 0)) return 2;
-    return stress > CONFIG.restThreshold - (was >= 1 ? EFFORT_MARGIN : 0) ? 1 : 0;
+    if (stress > CONFIG.fullMin - (was >= 2 ? EFFORT_MARGIN : 0)) return 2;
+    return stress > CONFIG.steadyMax - (was >= 1 ? EFFORT_MARGIN : 0) ? 1 : 0;
   }
 
   // It sounds when a limb's level rises, the hardest first. Medium and hard wait for their gap and
@@ -914,21 +915,23 @@
       state.limbs,
       onWall
     );
-    state.offAngle = evaluation.offAngle;
-    // The dials on edges: which way each limb pulls, eased so the needle glides, and fading in and out
+    // The dials, where the angle matters: which way each limb pulls, eased so the needle glides, and fading in and out
     state.com = onWall && evaluation.com;
     state.dials = state.dials || {};
     for (const k of LIMB_KEYS) {
       const limb = state.limbs[k];
       const hold = onWall && !ropeTaut() && limb.holdId !== null ? getHoldById(limb.holdId) : null;
       let dial = state.dials[k];
-      if (hold?.kind === 'edge') {
-        if (dial?.hold !== hold) dial = state.dials[k] = { hold, way: null, show: 0 };
+      const angles = hold && anglesOf(k, limb.grip);
+      if (angles) {
+        // Which way the hold works: an edge its own way, and a round one straight down
+        const dir = limb.grip.kind === 'edge' ? limb.grip.dir || 0 : 0;
+        if (dial?.hold !== hold || dial.dir !== dir) dial = state.dials[k] = { hold, dir, angles, way: null, show: 0 };
         const pull = (evaluation.forces[k] || [0, 0]).map((v) => -v);
         const size = Math.hypot(...pull);
         // Hardly pulling has no direction worth showing: keep the last one
         if (size > 0.04) dial.way = dial.way ? dial.way.map((v, i) => lerp(v, pull[i] / size, Math.min(1, dt * 6))) : pull.map((v) => v / size);
-        const wanted = state.input.mode === 'body' || limb.tension > CONFIG.greenMax || evaluation.offAngle[k] > 0.2;
+        const wanted = state.input.mode === 'body' || limb.tension > CONFIG.greenMax;
         dial.show = clamp(dial.show + (wanted ? dt : -dt) * 4, 0, 1);
       } else if (dial) state.dials[k] = null;
     }
@@ -950,6 +953,7 @@
       const limb = state.limbs[k];
       const isAnchored = limb.holdId !== null || limb.onFloor;
       const targetTension = evaluation.tensions[k];
+      limb.drain = 0;
 
       // Smooth visual transition
       limb.tension = lerp(limb.tension, targetTension, Math.min(1, dt * 10));
@@ -967,12 +971,14 @@
 
       if (giving) {
         const high = over > 0.01 ? CONFIG.highFootTireRate + CONFIG.highFootTireGain * over : 0;
-        limb.fatigue = Math.min(1, limb.fatigue + Math.max(high, legDrain) * dt);
+        limb.drain = Math.max(high, legDrain);
+        limb.fatigue = Math.min(1, limb.fatigue + limb.drain * dt);
       } else if (limb.poise) {
         // Held in the air: it tires slowly, and in the end drops to hanging
         const strain = poiseStrain(k);
         poiseDrain += strain * CONFIG.poiseEffortDrain;
-        limb.fatigue = Math.min(1, limb.fatigue + CONFIG.poiseTireRate * strain * dt);
+        limb.drain = CONFIG.poiseTireRate * strain;
+        limb.fatigue = Math.min(1, limb.fatigue + limb.drain * dt);
         if (limb.fatigue >= 1 && !sandbox()) {
           limb.poise = null;
           dropHeld(k, true); // a spent arm lets go of what it holds
@@ -1344,7 +1350,7 @@
     const balanced = 1 - clamp(out / 0.2, 0, 1);
     const straight = Math.min(...feet.map((k) => clamp((state.ik[k].jointAngleDeg - 100) / 55, 0, 1)));
     const strain = Math.max(...feet.map((k) => state.limbs[k].tension));
-    const calm = clamp((CONFIG.yellowMax - strain) / (CONFIG.yellowMax - CONFIG.restThreshold), 0, 1);
+    const calm = clamp((CONFIG.halfTension - strain) / (CONFIG.halfTension - CONFIG.restThreshold), 0, 1);
     const good = balanced * straight * calm * (feet.length === 2 ? 1 : 0.6);
     return lerp(CONFIG.noHandDrainFast, CONFIG.noHandDrainSlow, Math.sqrt(good));
   }
@@ -2701,7 +2707,7 @@
 
   // Holding on wears off the chalk first, and then the hand sweats: half of the time from chalked to soaked each
   function wearHand(limb, seconds) {
-    const work = Math.min(1, limb.tension / CONFIG.yellowMax);
+    const work = Math.min(1, limb.tension / CONFIG.halfTension);
     const wear = 2 * CONFIG.sweatRate * work ** 1.5 * seconds;
     limb.sweat = Math.min(1, limb.sweat + Math.max(0, wear - limb.chalk));
     limb.chalk = Math.max(0, limb.chalk - wear);
@@ -3062,12 +3068,14 @@
     // Whoever stands further back from the wall is in front. In a playback your partner climbs and you watch
     const figure = !editing && (level.rope || state.belayer.here) ? state.belayer.figure : null;
     const behind = figure && figure.back < (state.back || 0);
+    if (!editing) drawDials();
     if (behind) drawClimber(figure, show ? YOU : PARTNER);
     ctx.globalAlpha = editing ? 0.6 : 1;
     if (!editing || (test && state.mode === 'playing')) drawClimber(state, show ? PARTNER : YOU);
     ctx.globalAlpha = 1;
     if (figure && !behind) drawClimber(figure, show ? YOU : PARTNER);
-    if (!editing) drawForces();
+    if (!editing) drawBalance();
+    if (!editing) drawNeedles();
     if (!editing) drawGrabHelp();
     if (!editing) drawPullStrainArcs();
     if (!editing && level.rope) drawQuickdraws();
@@ -3485,7 +3493,7 @@
     ctx.fillRect(-hipW * 0.42, bagY - torsoH * 0.06, hipW * 0.84, 3);
     ctx.restore();
 
-    // Subtle Center-of-Mass (CoM) marker when off floor; drawForces shows the real one while moving
+    // Subtle Center-of-Mass (CoM) marker when off floor; drawBalance shows the real one while moving
     if (who === state && !state.isOnFloor && state.mode === 'playing' && state.input.mode !== 'body') {
       ctx.save();
       ctx.strokeStyle = 'rgba(255,255,255,0.65)';
@@ -3521,14 +3529,16 @@
     ctx.restore();
   }
 
+  // Green recovers, yellow holds steady, orange tires and red tires as fast as it can. How much is left shows in the shaking
+  const limbColor = (limb, alpha) => stressToColor(!limb.drain ? limb.tension : limb.drain < TIRE_MOST ? 0.6 : 1, alpha);
+
   function drawSingleLimb(k, who) {
     const ik = who.ik[k];
     const limb = who.limbs[k];
     const meta = LIMB_META[k];
     const shake = getLimbShake(limb);
 
-    // Colour is how hard it works now; how much is left shows in the shaking
-    const color = limb.slipFlash > 0.25 ? '#ffffff' : stressToColor(limb.tension);
+    const color = limb.slipFlash > 0.25 ? '#ffffff' : limbColor(limb);
 
     const rx = worldToScreenX(ik.rootX) + shake.x * 0.35;
     const ry = worldToScreenY(ik.rootY) + shake.y * 0.35;
@@ -3591,63 +3601,44 @@
     }
   }
 
-  // On an edge, a dial: the green slice is where it works, the yellow beside it where
-  // it still helps a little, the needle is the way you pull or push on it now. Shown
-  // when the limb is not green and while the body is being moved, with a line down from your centre of mass
-  const DIAL_SLICE = 49 * Math.PI / 180; // where offAngle in strain.js passes 0.2, a bad angle
-  const DIAL_POOR = 75 * Math.PI / 180;  // from here on nearly nothing of the pull goes the edge's own way
-  function drawForces() {
+  // Where the angle matters, on an edge and for a foot on a sloper, a dial: the green slice is where the hold works, the
+  // yellow beside it where it gets poorer, and the needle is the way you pull or push on it now. Shown when the limb is
+  // not green and while the body is being moved. The dial goes behind the climber, and the needle in front
+  const DIAL = 0.27; // its radius (m)
+  function eachDial(draw) {
     if (state.mode !== 'playing' || state.isOnFloor || !state.dials) return;
     ctx.save();
     ctx.lineCap = 'round';
-    const feet = ['LF', 'RF'].filter((k) => state.limbs[k].holdId !== null);
-    if (state.input.mode === 'body' && state.com && feet.length) {
-      const x = worldToScreenX(state.com.x);
-      const y = worldToScreenY(state.com.y);
-      ctx.strokeStyle = 'rgba(15, 23, 42, 0.55)';
-      ctx.lineWidth = 2;
-      ctx.setLineDash([4, 6]);
-      ctx.beginPath();
-      ctx.moveTo(x, y);
-      ctx.lineTo(x, worldToScreenY(Math.min(...feet.map((k) => state.limbs[k].y)) - 0.1));
-      ctx.stroke();
-      ctx.setLineDash([]);
-      circle(x, y, 5, '#ffffff', '#0f172a', 2);
-    }
-    const r = 0.27 * view.scale;
     for (const k of LIMB_KEYS) {
       const dial = state.dials[k];
       if (!dial?.way || dial.show <= 0) continue;
-      const { hold, way } = dial;
-      const x = worldToScreenX(state.limbs[k].x);
-      const y = worldToScreenY(state.limbs[k].y);
-      const works = Math.PI / 2 - (hold.dir || 0) * Math.PI / 180; // on screen, where y points down
-      const now = Math.atan2(-way[1], way[0]);
-      const slices = hold.both ? [works, works + Math.PI] : [works];
-      const within = (slice) => slices.some((a) => Math.cos(now - a) >= Math.cos(slice));
-
       ctx.globalAlpha = dial.show;
-      ctx.beginPath();
-      ctx.arc(x, y, r, 0, Math.PI * 2);
-      ctx.fillStyle = 'rgba(15, 23, 42, 0.28)';
-      ctx.fill();
-      for (const a of slices) {
+      const works = Math.PI / 2 - dial.dir * Math.PI / 180; // on screen, where y points down
+      draw(worldToScreenX(state.limbs[k].x), worldToScreenY(state.limbs[k].y), DIAL * view.scale, works, dial);
+    }
+    ctx.restore();
+  }
+  function drawDials() {
+    eachDial((x, y, r, works, { angles }) => {
+      const [good, poor] = angles.map((a) => a * Math.PI / 180);
+      const pie = (from, to, color) => {
         ctx.beginPath();
         ctx.moveTo(x, y);
-        ctx.arc(x, y, r, a - DIAL_SLICE, a + DIAL_SLICE);
+        ctx.arc(x, y, r, from, to);
         ctx.closePath();
-        ctx.fillStyle = 'rgba(34, 197, 94, 0.6)';
+        ctx.fillStyle = color;
         ctx.fill();
-        ctx.fillStyle = 'rgba(250, 204, 21, 0.6)';
-        for (const side of [-1, 1]) {
-          ctx.beginPath();
-          ctx.moveTo(x, y);
-          ctx.arc(x, y, r, a + side * DIAL_SLICE, a + side * DIAL_POOR, side < 0);
-          ctx.closePath();
-          ctx.fill();
-        }
-      }
-      // The needle, ending in a knob on the rim
+      };
+      pie(0, Math.PI * 2, 'rgba(15, 23, 42, 0.28)');
+      pie(works - good, works + good, 'rgba(34, 197, 94, 0.6)');
+      pie(works - poor, works - good, 'rgba(250, 204, 21, 0.6)');
+      pie(works + good, works + poor, 'rgba(250, 204, 21, 0.6)');
+    });
+  }
+  function drawNeedles() {
+    eachDial((x, y, r, works, { way, angles }) => {
+      const now = Math.atan2(-way[1], way[0]);
+      const within = (angle) => Math.cos(now - works) >= Math.cos(angle * Math.PI / 180);
       const ex = x + Math.cos(now) * r;
       const ey = y + Math.sin(now) * r;
       for (const [color, width] of [['#0f172a', 6], ['#ffffff', 3]]) {
@@ -3658,8 +3649,26 @@
         ctx.lineTo(ex, ey);
         ctx.stroke();
       }
-      circle(ex, ey, 7, within(DIAL_SLICE) ? '#22c55e' : within(DIAL_POOR) ? '#facc15' : '#ef4444', '#0f172a', 2.5);
-    }
+      circle(ex, ey, 7, within(angles[0]) ? '#22c55e' : within(angles[1]) ? '#facc15' : '#ef4444', '#0f172a', 2.5);
+    });
+  }
+
+  // While the body moves, a line down from your centre of mass
+  function drawBalance() {
+    const feet = ['LF', 'RF'].filter((k) => state.limbs[k].holdId !== null);
+    if (state.mode !== 'playing' || state.isOnFloor || state.input.mode !== 'body' || !state.com || !feet.length) return;
+    const x = worldToScreenX(state.com.x);
+    const y = worldToScreenY(state.com.y);
+    ctx.save();
+    ctx.strokeStyle = 'rgba(15, 23, 42, 0.55)';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([4, 6]);
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(x, worldToScreenY(Math.min(...feet.map((k) => state.limbs[k].y)) - 0.1));
+    ctx.stroke();
+    ctx.setLineDash([]);
+    circle(x, y, 5, '#ffffff', '#0f172a', 2);
     ctx.restore();
   }
 
@@ -4002,8 +4011,7 @@
     for (const q of quads) {
       const limb = state.limbs[q.key];
       const isActive = (inp.mode === 'arming' || inp.mode === 'aiming') && inp.limbKey === q.key;
-      const stress = limb.tension;
-      const color = stressToColor(stress);
+      const color = limbColor(limb);
 
       // A paper key, tinted by the effort. The one in use is teal and pressed down
       const [kx, ky, kw, kh] = [q.x + 5, q.y + 6, q.w - 10, q.h - 14];
@@ -4026,7 +4034,7 @@
       ctx.fillStyle = isActive ? PAD.teal : PAD.paper;
       ctx.fill();
       if (!isActive && (limb.holdId || limb.onFloor)) {
-        ctx.fillStyle = stressToColor(stress, 0.12 + 0.3 * clamp(stress, 0, 1));
+        ctx.fillStyle = limbColor(limb, 0.3);
         ctx.fill();
       }
       ctx.stroke();
@@ -4239,7 +4247,7 @@
     const efforts = {};
     for (const k of LIMB_KEYS) {
       const stress = state.limbs[k].tension;
-      efforts[k] = effortOf(k, stress, stress >= 0.8);
+      efforts[k] = effortOf(k, stress, stress >= 0.92);
     }
     voiceEffort(efforts);
   }

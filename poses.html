@@ -193,13 +193,12 @@
   <section class="grips">
     <h2>How holds are grabbed</h2>
     <p><a href="#designs">See all the designs of holds ↓</a></p>
-    <p class="note">For review: the game still works as in "Now". The pink dot is the exact point that takes the hand or foot. "Now" it is the middle of the hold, whichever way the hold is turned; a big hold has two, always side by side. "Proposed" puts it where you would really hold on or stand, and it turns with the hold.</p>
+    <p class="note">The pink dot is the exact point that takes the hand or foot: where you would really hold on or stand. It turns with the hold, and a big hold has two. All of this is the game's own code. The snap here is only for trying: the game takes a hold from 10 cm.</p>
     <div class="bar">
       <span id="gripLimb" role="group" aria-label="Limb"><button type="button" data-limb="hand" aria-pressed="true">Hand</button> <button type="button" data-limb="foot" aria-pressed="false">Foot</button></span>
-      <span id="gripRule" role="group" aria-label="Position"><button type="button" data-rule="now" aria-pressed="false">Now</button> <button type="button" data-rule="proposed" aria-pressed="true">Proposed</button></span>
       <button type="button" id="gripSlopers" aria-pressed="false">All slopers</button>
       <label>Turn the edges <input type="range" id="gripTurn" min="0" max="355" step="5" value="0" /> <output id="gripTurnValue">0°</output></label>
-      <label>Proposed snap <input type="range" id="gripSnap" min="4" max="14" step="1" value="10" /> <output id="gripSnapValue">10 cm</output></label>
+      <label>Snap <input type="range" id="gripSnap" min="4" max="14" step="1" value="10" /> <output id="gripSnapValue">10 cm</output></label>
     </div>
     <canvas id="tryWall" aria-label="A wall to try it: move over the holds"></canvas>
     <p class="says" id="gripSays">Move over the holds, or drag with a finger.</p>
@@ -207,12 +206,12 @@
       <canvas id="dummyWall" aria-label="A climber to try it: drag a hand, a foot or the body"></canvas>
       <div class="dummy-side">
         <h3>Try a climber</h3>
-        <p class="note">Drag a hand, a foot or the body. The strain is the game's own: % of that limb's full strength. Purple arrows: how you pull or push on a hold. On an edge, the game's dial instead: the needle is the way you load it. "Proposed": green is where it holds much like a jug, yellow gets poorer until it is like a sloper, straight across, and outside you load it backwards. Edges hold a bit better across than in the game. A sloper edge has the same dial, but holds half as much all round. A foot on any other sloper has a narrow one that always points down: pushing sideways, it slips. "Now" has the wider slices of the game. Here it always shows; in the game only when it matters. Nobody falls or tires here. "Now", "Proposed", the turn and the snap above count here too.</p>
+        <p class="note">Drag a hand, a foot or the body. The strain is the game's own: % of that limb's full strength. Purple arrows: how you pull or push on a hold. On an edge, the game's dial instead: the needle is the way you load it. Green is where it holds much like a jug, yellow gets poorer until it is like a sloper, straight across, and outside you load it backwards. A sloper edge has the same dial, but holds half as much all round. A foot on any other sloper has a narrow one that always points down: pushing sideways, it slips. Here it always shows; in the game only when it matters. Nobody falls or tires here. The turn, the slopers and the snap above count here too.</p>
         <div id="dummyRows"></div>
         <button type="button" id="dummyReset">Start again</button>
         <details open>
           <summary>How to read the %</summary>
-          <p>How much of that limb's full strength it uses now. Its weakest part counts: elbow or knee, shoulder or hip, or grip. In "Proposed", green recovers, yellow is steady, orange tires and red tires as fast as it can.</p>
+          <p>How much of that limb's full strength it uses now. Its weakest part counts: elbow or knee, shoulder or hip, or grip. Green recovers, yellow is steady, orange tires and red tires as fast as it can.</p>
           <table><tbody id="dummyScale"></tbody></table>
           <p>On the climber, every section has the colour of its own load: next to the body the shoulder or hip, in the middle the elbow or knee, at the end the grip. The one that works hardest has the number, and is what tires the whole limb.</p>
           <p id="dummyLevels"></p>
@@ -220,7 +219,7 @@
       </div>
     </div>
     <h2 id="designs">All the designs</h2>
-    <p class="note">Every shape of every kind, as proposed: on the left its normal size, on the right Big. Foot chips have no Big one. Corners are a normal hold, round is a sloper.</p>
+    <p class="note">Every shape of every kind: on the left its normal size, on the right Big. Foot chips have no Big one. Corners are a normal hold, round is a sloper.</p>
     <div class="bar" id="designColours" role="group" aria-label="Colour"></div>
     <div class="bar"><button type="button" id="designGrabs" aria-pressed="true">Grab points</button> <span><span class="dot" style="background:#ec4899"></span>hand</span> <span><span class="dot" style="background:none;border:2px solid #38bdf8"></span>foot</span></div>
     <div id="designList"></div>
@@ -241,68 +240,14 @@
   <script src="holds.js"></script>
   <script src="guide.js"></script>
   <script>
-  // How holds are grabbed: what the game does now, next to a proposal. Nothing here changes the game
+  // How holds are grabbed and what they cost, all with the game's own code
   (() => {
     const H = window.ChalkHolds;
-    const { holdGrabRadius: GRAB_NOW, holdSnapRadius: NEAR } = window.ChalkPhysics.CONFIG;
-    const SEAT = 0.085; // as in game.js: from the middle of a big hold to each of its spots (m)
+    const { SEAT, spotsOf, gripAt } = H;
+    const { holdSnapRadius: NEAR } = window.ChalkPhysics.CONFIG;
     const $ = (id) => document.getElementById(id);
 
-    // How far the outline of each shape (holds.js) reaches above its middle, in hold radii: left, middle and right.
-    // For an edge, its lip. The same order as SHAPES
-    const TOPS = {
-      jug: [[0.7, 0.76, 0.82], [0.9, 0.91, 0.93], [0.74, 0.74, 0.74], [0.36, 0.36, 0.36], [1, 0.97, 0.92],
-        ...[0.32, 0.2].map((y) => [y, y, y]), // with a hole: the middle of it
-        [1.17, 1.3, 1.17]],
-      edge: [[0.42, 0.42, 0.4], [0.25, 0.26, 0.27], [0.25, 0.24, 0.26], [0.58, 0.55, 0.47]],
-      chip: [[0.85, 0.85, 0.85], [0.7, 0.7, 0.7], [1.05, 1.05, 1.05]],
-    };
-    // The same for the slopers, in the order of ROUND in holds.js
-    const ROUND_TOPS = {
-      sloper: [[1.07, 1.15, 1.07], [1.1, 1.31, 1.1], [0.95, 1.08, 1.09], [1.18, 1.3, 1.18], [0.9, 0.95, 0.9]],
-      edge: [[0.44, 0.45, 0.44], [0.39, 0.4, 0.39], [0.37, 0.38, 0.37], [0.54, 0.55, 0.54]],
-      both: [[0.44, 0.44, 0.44], [0.46, 0.48, 0.46], [0.39, 0.4, 0.39], [0.48, 0.5, 0.48]],
-      chip: [[1, 1, 1], [0.85, 0.85, 0.85], [1.2, 1.2, 1.2]],
-    };
-    const ROUND_BACKS = [0.6, 0.95, 0.5, 0.8];
-    const BACKS = [0.41, 0.8, 0.42, 0.58]; // and how far the plain side of an edge reaches the other way
-    // Up from that line (m), or for a sloper a share of the way there
-    const PLACE = {
-      hand: { jug: -0.025, edge: 0, sloper: 0.5 },
-      foot: { jug: 0.02, edge: 0.02, sloper: 0.75, chip: 0.02 },
-    };
-    const RULES = {
-      now: (hold) => (hold.big ? [-SEAT, SEAT] : [0]).map((dx) => ({ x: hold.x + dx, y: hold.y, turn: 0 })),
-      proposed(hold, limb) {
-        const kind = hold.kind || 'jug';
-        const edge = kind === 'edge';
-        const r = H.radiusOf(hold) * (edge ? 1.15 : 1) * (hold.big ? (edge ? 0.7 : 0.92) : 1) * (edge && hold.both ? 1.5 : 1);
-        const smooth = kind === 'sloper' || hold.sloper;
-        const list = smooth ? ROUND_TOPS[edge && hold.both ? 'both' : kind] : TOPS[kind];
-        const tops = list[(hold.shape || 0) % list.length];
-        const inHole = kind === 'jug' && [5, 6].includes((hold.shape || 0) % list.length);
-        const by = inHole ? 0 : PLACE[limb][kind] - (edge && smooth && limb === 'hand' ? 0.02 : 0); // the palm lies on the round part
-        // No foot stands under an edge: with the lip facing down, it goes on the plain side, which is then on top
-        if (edge && !hold.both && limb === 'foot' && Math.cos((hold.dir || 0) * Math.PI / 180) < -0.2) {
-          const turn = hold.dir + 180;
-          const a = turn * Math.PI / 180;
-          const up = (smooth ? ROUND_BACKS : BACKS)[(hold.shape || 0) % BACKS.length] * r + by;
-          return (hold.big ? [-SEAT, SEAT] : [0]).map((along) => ({ x: hold.x + along * Math.cos(a) - up * Math.sin(a), y: hold.y + along * Math.sin(a) + up * Math.cos(a), turn }));
-        }
-        return (edge && hold.both ? [0, 180] : [0]).flatMap((flip) => {
-          const turn = (edge ? (hold.dir || 0) : 0) + flip;
-          const a = turn * Math.PI / 180;
-          // Turned over, the left of a shape is on the right; a two-way edge has the same lip mirrored underneath
-          return (hold.big ? [[-SEAT, flip ? 2 : 0], [SEAT, flip ? 0 : 2]] : [[0, 1]]).map(([along, i]) => {
-            const up = kind === 'sloper' ? tops[i] * r * by : tops[i] * r + by;
-            return { x: hold.x + along * Math.cos(a) - up * Math.sin(a), y: hold.y + along * Math.sin(a) + up * Math.cos(a), turn };
-          });
-        });
-      },
-    };
-
     let limb = 'hand';
-    let rule = 'proposed';
 
     function surface(canvas, w, h) {
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -335,13 +280,12 @@
     }
 
     // The hand or shoe at (x, y) px, with a bit of the arm or leg coming from `from` degrees (0 below, 90 right).
-    // `real`: turned with the hold and with fingers, as proposed; otherwise as the game draws it
-    function drawTip(ctx, x, y, scale, { turn, from, real, faint, isHand = limb === 'hand', arm = true }) {
+    function drawTip(ctx, x, y, scale, { turn, from, faint, isHand = limb === 'hand' }) {
       const a = from * Math.PI / 180;
       ctx.save();
       if (faint) ctx.globalAlpha = 0.45;
       ctx.lineCap = 'round';
-      if (arm) for (const [style, extra] of [['#0f172a', 4], ['#22c55e', 0]]) {
+      for (const [style, extra] of [['#0f172a', 4], ['#22c55e', 0]]) {
         ctx.strokeStyle = style;
         ctx.lineWidth = (isHand ? 0.068 : 0.088) * scale + extra;
         ctx.beginPath();
@@ -349,54 +293,25 @@
         ctx.lineTo(x + Math.sin(a) * 0.2 * scale, y + Math.cos(a) * 0.2 * scale);
         ctx.stroke();
       }
-      ctx.translate(x, y);
-      if (real) ctx.rotate(-turn * Math.PI / 180);
-      ctx.fillStyle = isHand ? '#f1c29b' : '#1e293b';
-      ctx.strokeStyle = '#0f172a';
-      ctx.lineWidth = 2;
-      if (isHand && real) {
-        // Four fingers over the lip, and the back of the hand below it
-        for (const [style, w] of [['#0f172a', 0.022 * scale + 3], ['#f1c29b', 0.022 * scale]]) {
-          ctx.strokeStyle = style;
-          ctx.lineWidth = w;
-          for (const i of [-1.5, -0.5, 0.5, 1.5]) {
-            ctx.beginPath();
-            ctx.moveTo(i * 0.024 * scale, 0.02 * scale);
-            ctx.lineTo(i * 0.024 * scale, -(Math.abs(i) > 1 ? 0.018 : 0.026) * scale);
-            ctx.stroke();
-          }
-        }
-        ctx.strokeStyle = '#0f172a';
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.ellipse(0, 0.04 * scale, 0.054 * scale, 0.038 * scale, 0, 0, Math.PI * 2);
-      } else {
-        ctx.beginPath();
-        if (isHand) ctx.arc(0, 0, 0.056 * scale, 0, Math.PI * 2);
-        else ctx.ellipse(0, 0, 0.076 * scale, 0.0475 * scale, 0, 0, Math.PI * 2);
-      }
-      ctx.fill();
-      ctx.stroke();
+      H.drawTip(ctx, x, y, scale, { isHand, turn });
       ctx.restore();
     }
     // The way the arm or leg comes in the pictures: you hang from a hand, and stand on a foot
     const comesFrom = (turn) => (limb === 'hand' ? turn : turn + 180);
 
-    const grabFrom = () => (rule === 'now' ? GRAB_NOW : Number($('gripSnap').value) / 100); // how close takes the hold (m)
+    const grabFrom = () => Number($('gripSnap').value) / 100; // how close takes the hold (m)
     let allSlopers = false;
-    // A hold as the controls have it: turned, and a sloper or not. "Now" has no sloper edges or chips
-    function turned(hold) {
-      if (allSlopers && !hold.kind) return { ...hold, kind: 'sloper' };
-      const sloper = rule === 'proposed' && (allSlopers || Boolean(hold.sloper));
-      if (hold.kind === 'edge') return { ...hold, sloper, dir: (hold.dir + Number($('gripTurn').value)) % 360 };
-      return hold.kind === 'chip' ? { ...hold, sloper } : hold;
-    }
+    // A hold as the controls have it: turned, and a sloper or not
+    const turned = (hold) => ({
+      ...hold,
+      sloper: allSlopers || Boolean(hold.sloper),
+      ...(hold.kind === 'edge' ? { dir: (hold.dir + Number($('gripTurn').value)) % 360 } : {}),
+    });
     // The closest spot in sight of (x, y) that a hand or foot can use
     function nearest(holds, x, y, which, usable = () => true) {
       let best = null;
       for (const hold of holds) {
-        if (which === 'hand' && hold.kind === 'chip') continue;
-        for (const [i, spot] of RULES[rule](hold, which).entries()) {
+        for (const [i, spot] of spotsOf(hold, which).entries()) {
           const d = Math.hypot(spot.x - x, spot.y - y);
           if (d <= NEAR && (!best || d < best.d) && usable(hold, spot)) best = { hold, spot, i, d };
         }
@@ -406,7 +321,7 @@
     // The help: a ring on the spot itself. Dashed while you come closer, and full when letting go would grab it
     function drawHelp(ctx, sx, sy, scale, best, which) {
       const grabs = best.d <= grabFrom();
-      for (const spot of RULES[rule](best.hold, which)) if (spot.x !== best.spot.x || spot.y !== best.spot.y) ring(ctx, sx(spot.x), sy(spot.y), 9, 'rgba(15, 23, 42, 0.45)', 2);
+      for (const spot of spotsOf(best.hold, which)) if (spot.x !== best.spot.x || spot.y !== best.spot.y) ring(ctx, sx(spot.x), sy(spot.y), 9, 'rgba(15, 23, 42, 0.45)', 2);
       const close = Math.max(0, Math.min(1, (NEAR - best.d) / (NEAR - grabFrom())));
       const r = (grabs ? 0.085 : 0.15 - 0.05 * close) * scale;
       const at = [sx(best.spot.x), sy(best.spot.y)];
@@ -419,7 +334,7 @@
     const W = 1000, HIGH = 600, SCALE = 360;
     const wall = [
       { x: 0.25, y: 0.82, color: 'yellow', shape: 0 },
-      { x: 0.7, y: 0.82, color: 'orange', kind: 'sloper', shape: 1 },
+      { x: 0.7, y: 0.82, color: 'orange', sloper: true, shape: 1 },
       { x: 1.2, y: 0.82, color: 'blue', kind: 'edge', shape: 0, dir: 0 },
       { x: 1.7, y: 0.82, color: 'blue', kind: 'edge', shape: 2, dir: 90 },
       { x: 2.2, y: 0.82, color: 'blue', kind: 'edge', shape: 3, dir: 180 },
@@ -427,7 +342,7 @@
       { x: 0.95, y: 0.3, color: 'red', kind: 'edge', shape: 0, dir: 0, big: true },
       { x: 1.5, y: 0.3, color: 'green', kind: 'edge', shape: 1, dir: 0, both: true },
       { x: 1.88, y: 0.3, color: 'teal', kind: 'chip', shape: 1 },
-      { x: 2.25, y: 0.3, color: 'orange', kind: 'sloper', shape: 0, big: true },
+      { x: 2.25, y: 0.3, color: 'orange', sloper: true, shape: 0, big: true },
       { x: 1.45, y: 1.34, color: 'purple', kind: 'edge', shape: 0, dir: 0, big: true, both: true },
     ];
     let finger = null;
@@ -438,14 +353,14 @@
       const holds = wall.map(turned);
       const GRAB = grabFrom();
       const best = finger && nearest(holds, finger.x, finger.y, limb);
-      for (const hold of holds) H.drawHold(ctx, sx(hold.x), sy(hold.y), H.radiusOf(hold) * SCALE, { ...hold, fresh: rule === 'proposed' });
+      for (const hold of holds) H.drawHold(ctx, sx(hold.x), sy(hold.y), H.radiusOf(hold) * SCALE, hold);
       const grabs = best && best.d <= GRAB;
       if (best) {
         const { x, y, turn } = best.spot;
-        if (grabs) drawTip(ctx, sx(x), sy(y), SCALE, { turn, from: comesFrom(rule === 'proposed' ? turn : 0), real: rule === 'proposed' });
+        if (grabs) drawTip(ctx, sx(x), sy(y), SCALE, { turn, from: comesFrom(turn) });
         drawHelp(ctx, sx, sy, SCALE, best, limb);
       }
-      if (finger && !grabs) drawTip(ctx, sx(finger.x), sy(finger.y), SCALE, { turn: 0, from: limb === 'hand' ? 0 : 180, real: rule === 'proposed', faint: true });
+      if (finger && !grabs) drawTip(ctx, sx(finger.x), sy(finger.y), SCALE, { turn: 0, from: limb === 'hand' ? 0 : 180, faint: true });
       const name = limb === 'hand' ? 'hand' : 'foot';
       $('gripSays').textContent = !finger ? 'Move over the holds, or drag with a finger.'
         : grabs ? `Grabs: let go now and the ${name} is on.`
@@ -457,7 +372,7 @@
     const SIZE = 800, ZOOM = 320; // the canvas (px), and px per metre
     const NAMES = { LH: 'Left hand', RH: 'Right hand', LF: 'Left foot', RF: 'Right foot' };
     const climb = [
-      { x: 0.55, y: 1.98, color: 'orange', kind: 'sloper', shape: 0 },
+      { x: 0.55, y: 1.98, color: 'orange', sloper: true, shape: 0 },
       { x: 1.02, y: 2.02, color: 'yellow', shape: 0 },
       { x: 1.48, y: 2.02, color: 'blue', kind: 'edge', shape: 0, dir: 0 },
       { x: 2.02, y: 1.95, color: 'orange', kind: 'edge', shape: 2, dir: 270, sloper: true },
@@ -466,7 +381,7 @@
       { x: 1.9, y: 1.45, color: 'green', kind: 'edge', shape: 1, dir: 0, both: true },
       { x: 0.65, y: 1.0, color: 'blue', kind: 'edge', shape: 3, dir: 180 },
       { x: 1.25, y: 0.9, color: 'purple', kind: 'edge', shape: 0, dir: 0, big: true, both: true },
-      { x: 1.88, y: 0.88, color: 'orange', kind: 'sloper', shape: 1 },
+      { x: 1.88, y: 0.88, color: 'orange', sloper: true, shape: 1 },
       { x: 0.6, y: 0.5, color: 'orange', kind: 'chip', shape: 1, sloper: true },
       { x: 1.05, y: 0.27, color: 'yellow', shape: 1 },
       { x: 1.48, y: 0.27, color: 'blue', kind: 'edge', shape: 0, dir: 0 },
@@ -523,12 +438,12 @@
       }
       return true;
     }
-    // After the rule or the turn changes: the limbs follow their spots, and let go if that is out of reach
+    // After a control changes: the limbs follow their spots, and let go if that is out of reach
     function regrip() {
       for (const k of P.LIMB_KEYS) {
         const limb = me.limbs[k];
         if (limb.on === null) continue;
-        const spots = RULES[rule](turned(climb[limb.on]), which(k));
+        const spots = spotsOf(turned(climb[limb.on]), which(k));
         Object.assign(limb, spots[limb.spot % spots.length]);
       }
       if (moveHips(me.x, me.y)) return;
@@ -550,25 +465,13 @@
       drawDummy();
     }
 
-    // The dial on an edge, drawn as in drawForces in game.js: the needle is the way you load it now. "Now" has the
-    // game's slices. "Proposed" goes by what a hand can hold: green while the edge is close to a jug (1.4 times the
-    // grip at the end), and yellow from there until it is a sloper, straight across
-    const DIALS = {
-      now: [49 * Math.PI / 180, 75 * Math.PI / 180],
-      proposed: [31 * Math.PI / 180, Math.PI / 2],
-      foot: [15 * Math.PI / 180, 40 * Math.PI / 180], // on a sloper: with half your weight on it, from 40° it slips in seconds
-    };
-    // For that, a hand holds an edge across as well as a sloper, a bit better than in the game
-    const { EDGE, SLOPER } = window.ChalkStrain;
-    const ACROSS = { now: EDGE.hand.across, proposed: SLOPER };
     // The dial itself goes behind the climber, and its needle in front
-    function drawDial(ctx, x, y, grip, [fx, fy], needle) {
+    function drawDial(ctx, x, y, grip, angles, [fx, fy], needle) {
       const r = 0.27 * ZOOM;
-      const [good, poor] = grip.kind === 'edge' ? DIALS[rule] : DIALS.foot;
+      const [good, poor] = angles.map((a) => a * Math.PI / 180);
       const works = Math.PI / 2 - (grip.dir || 0) * Math.PI / 180; // on screen, where y points down
       const now = Math.atan2(-fy, fx);
-      const slices = grip.both ? [works, works + Math.PI] : [works];
-      const within = (slice) => slices.some((a) => Math.cos(now - a) >= Math.cos(slice));
+      const within = (slice) => Math.cos(now - works) >= Math.cos(slice);
       const pie = (from, to, colour) => {
         ctx.beginPath();
         ctx.moveTo(x, y);
@@ -579,11 +482,9 @@
       };
       if (!needle) {
         pie(0, Math.PI * 2, 'rgba(15, 23, 42, 0.28)');
-        for (const a of slices) {
-          pie(a - good, a + good, 'rgba(34, 197, 94, 0.6)');
-          pie(a - poor, a - good, 'rgba(250, 204, 21, 0.6)');
-          pie(a + good, a + poor, 'rgba(250, 204, 21, 0.6)');
-        }
+        pie(works - good, works + good, 'rgba(34, 197, 94, 0.6)');
+        pie(works - poor, works - good, 'rgba(250, 204, 21, 0.6)');
+        pie(works + good, works + poor, 'rgba(250, 204, 21, 0.6)');
         return;
       }
       const [ex, ey] = [x + Math.cos(now) * r, y + Math.sin(now) * r];
@@ -607,22 +508,14 @@
     // How long a limb lasts at this strain, or takes from spent to fresh, as in the game with a dry hand
     const S = window.ChalkStrain;
     const time = (seconds) => (seconds < 90 ? `${Math.round(seconds)} s` : seconds < 600 ? `${Math.round(seconds / 60)} min` : 'many minutes');
-    // Fatigue per second. "Proposed": nothing happens from 25% to 35%, and from there it grows evenly up to the worst
-    const STEADY = 0.35;
-    const FULL = 0.69;
-    const rateOf = (strain) => (rule === 'now' || strain <= S.GREEN ? S.tireRate(strain)
-      : strain <= STEADY ? 0 : S.tireRate(1) * P.clamp((strain - STEADY) / (FULL - STEADY), 0, 1));
-    // "Proposed": green recovers, yellow is steady, orange tires and red tires as fast as it can. "Now": as in the game
-    const colourAt = (rate) => (rate < 0 ? '#22c55e' : rate === 0 ? '#facc15' : rate < S.tireRate(1) ? '#f97316' : '#dc2626');
-    const colourOf = (strain) => (rule === 'proposed' ? colourAt(rateOf(strain))
-      : P.stressToColor(S.colour(strain)));
-    const limbColour = (k, ev) => (rule === 'now' ? P.stressToColor(ev.tensions[k])
-      : !isOn(k) ? colourAt(-1) : isOn('LH') || isOn('RH') ? colourOf(ev.strain[k]) : colourAt(1 / legsLast(ev)));
+    const colourOf = (strain) => P.stressToColor(S.colour(strain));
+    // Legs that hold you alone give out at a pace of their own
+    const limbColour = (k, ev) => (!isOn(k) ? colourOf(0) : isOn('LH') || isOn('RH') ? colourOf(ev.strain[k]) : colourOf(1 / legsLast(ev) < S.TIRE_MOST ? 0.5 : 1));
     // What each part is called, in the order they are listed. Legs do not twist
     const PARTS = [['hold', 'grip', 'grip'], ['joint', 'elbow', 'knee'], ['root', 'shoulder', 'hip'], ['turn', 'twist']];
     const partsOf = (k) => PARTS.map(([part, arm, leg]) => [part, P.LIMB_META[k].isArm ? arm : leg]).filter(([, name]) => name);
     const lasts = (strain) => {
-      const rate = rateOf(strain);
+      const rate = S.tireRate(strain);
       return Math.abs(rate) < 1e-4 ? 'Neither tires nor recovers' : rate < 0 ? `Recovers: spent to fresh in ${time(-1 / rate)}` : `Tires: fresh to slipping in ${time(1 / rate)}`;
     };
     const FREE = P.CONFIG.freeRecoveryRate * P.CONFIG.wallRecovery; // hanging free while you are on the wall
@@ -632,23 +525,21 @@
       const xs = feet.map((k) => me.limbs[k].x);
       const out = Math.max(0, Math.min(...xs) - 0.08 - me.x, me.x - Math.max(...xs) - 0.08);
       const straight = Math.min(...feet.map((k) => P.clamp((ev.ik[k].jointAngleDeg - 100) / 55, 0, 1)));
-      const { yellowMax, restThreshold, noHandDrainFast, noHandDrainSlow } = P.CONFIG;
-      const calm = P.clamp((yellowMax - Math.max(...feet.map((k) => ev.tensions[k]))) / (yellowMax - restThreshold), 0, 1);
+      const { halfTension, restThreshold, noHandDrainFast, noHandDrainSlow } = P.CONFIG;
+      const calm = P.clamp((halfTension - Math.max(...feet.map((k) => ev.tensions[k]))) / (halfTension - restThreshold), 0, 1);
       const good = (1 - P.clamp(out / 0.2, 0, 1)) * straight * calm * (feet.length === 2 ? 1 : 0.6);
       return 1 / P.lerp(noHandDrainFast, noHandDrainSlow, Math.sqrt(good));
     }
     function drawScale() {
       const row = (words, strain, says) => `<tr><td><span class="dot" style="background:${colourOf(strain)}"></span>${words}</td><td>${says}</td></tr>`;
       const pct = (v) => `${Math.round(v * 100)}%`;
-      const { GREEN, YELLOW } = S;
-      const steady = rule === 'now' ? [row(pct(GREEN), GREEN, `The limit. ${lasts(GREEN)}`), row('30%', 0.3, lasts(0.3))]
-        : [row(`${pct(GREEN)} – ${pct(STEADY)}`, 0.3, lasts(0.3))];
+      const { GREEN, STEADY, FULL, HALF } = S;
       $('dummyScale').innerHTML = [
         row('Off the hold', 0, `Hanging free, recovers fastest: ${time(1 / FREE)}`),
         row(`0 – ${pct(GREEN * 0.75)}`, 0, `Best rest. ${lasts(0)}`),
         row(pct(0.22), 0.22, lasts(0.22)),
-        ...steady,
-        ...[0.4, YELLOW, 0.6].map((v) => row(pct(v), v, lasts(v))),
+        row(`${pct(GREEN)} – ${pct(STEADY)}`, 0.3, lasts(0.3)),
+        ...[0.4, HALF, 0.6].map((v) => row(pct(v), v, lasts(v))),
         row(`${pct(FULL)} or more`, 1, `The worst. ${lasts(1)}`),
       ].join('');
       const words = S.LEVELS.map(([most, name], i) => (most === Infinity ? `${name} above that` : `${name} ${i ? 'to' : 'below'} ${most}`)).join(', ');
@@ -660,22 +551,15 @@
       const sx = (x) => x * ZOOM;
       const sy = (y) => SIZE - y * ZOOM;
       const holds = climb.map(turned);
-      for (const hold of holds) H.drawHold(ctx, sx(hold.x), sy(hold.y), H.radiusOf(hold) * ZOOM, { ...hold, fresh: rule === 'proposed' });
+      for (const hold of holds) H.drawHold(ctx, sx(hold.x), sy(hold.y), H.radiusOf(hold) * ZOOM, hold);
 
       const limbs = {};
       for (const k of P.LIMB_KEYS) {
-        let grip = isOn(k) ? holds[me.limbs[k].on] : null;
-        // Proposed: on a two-way edge the lip you let go on is the one you use, instead of whichever suits the pull
-        if (rule === 'proposed' && grip?.both) grip = { ...grip, both: false, dir: me.limbs[k].turn };
-        if (rule === 'proposed' && grip?.kind === 'sloper') grip = { ...grip, kind: undefined, sloper: true }; // a jug that is a sloper
+        const grip = isOn(k) ? gripAt(holds[me.limbs[k].on], me.limbs[k].turn) : null;
         limbs[k] = { ...me.limbs[k], anchored: isOn(k), grip };
       }
-      EDGE.hand.across = ACROSS[rule];
       const ev = window.ChalkStrain.evaluatePose(me.x, me.y, me.tilt, limbs, true);
       advice = window.ChalkStrain.advise(me.x, me.y, me.tilt, limbs, advice);
-      EDGE.hand.across = ACROSS.now; // the poses below go by the game
-      const real = rule === 'proposed';
-
       const line = (points, colour, width) => {
         ctx.strokeStyle = colour;
         ctx.lineWidth = width;
@@ -707,12 +591,12 @@
         ctx.fill();
         // In the air, the fingers point away from the arm and the shoe stays flat
         const turn = isOn(k) ? me.limbs[k].turn : isArm ? Math.atan2(ik.jointX - ik.endX, ik.endY - ik.jointY) * 180 / Math.PI : 0;
-        drawTip(ctx, sx(ik.endX), sy(ik.endY), ZOOM, { turn, real, isHand: isArm, arm: false });
+        H.drawTip(ctx, sx(ik.endX), sy(ik.endY), ZOOM, { isHand: isArm, turn });
       };
       // What you do to each hold, if it is worth showing
       const loads = Object.entries(ev.forces).map(([k, onYou]) => [k, onYou.map((v) => -v)]).filter(([, force]) => Math.hypot(...force) >= 0.03);
-      const dial = (k, force, needle) => drawDial(ctx, sx(me.limbs[k].x), sy(me.limbs[k].y), limbs[k].grip, force, needle);
-      const hasDial = (k) => limbs[k].grip.kind === 'edge' || (limbs[k].grip.sloper && !P.LIMB_META[k].isArm);
+      const dial = (k, force, needle) => drawDial(ctx, sx(me.limbs[k].x), sy(me.limbs[k].y), limbs[k].grip, hasDial(k), force, needle);
+      const hasDial = (k) => S.anglesOf(k, limbs[k].grip); // where its green and its yellow end
       for (const [k, force] of loads) if (hasDial(k)) dial(k, force, false);
       drawLimb('LF');
       drawLimb('RF');
@@ -846,12 +730,12 @@
     for (const type of ['pointerup', 'pointercancel']) $('dummyWall').addEventListener(type, drop);
     $('dummyReset').addEventListener('click', restart);
 
-    // ---- Every kind of hold, now and proposed ----
+    // ---- Every kind of hold ----
     const edge = (shape, dir, more = {}) => ({ kind: 'edge', shape, dir, color: 'blue', ...more });
     const JUGS = ['Pebble', 'Knob', 'Bucket', 'Horns', 'Kidney', 'Cup', 'Smile', 'Triangle'];
     const CARDS = [
       ...JUGS.map((name, shape) => [`Jug · ${name}`, { shape, color: 'yellow' }]),
-      ...['Round', 'Triangle', 'Leaning', 'Tall', 'Wide'].map((name, shape) => [`Sloper · ${name}`, { kind: 'sloper', shape, color: 'orange' }]),
+      ...['Round', 'Triangle', 'Leaning', 'Tall', 'Wide'].map((name, shape) => [`Sloper · ${name}`, { sloper: true, shape, color: 'orange' }]),
       ...['Rail', 'Flange', 'Wave', 'Chunk'].map((name, shape) => [`Edge · ${name}`, edge(shape, 0)]),
       ...[45, 90, 135, 180, 270].map((dir) => [`Edge turned ${dir}°`, edge(0, dir)]),
       ['Two-way edge', edge(1, 0, { both: true })],
@@ -860,7 +744,7 @@
       ['Sloper edge turned 60°', edge(1, 60, { sloper: true, color: 'orange' })],
       ['Two-way sloper edge', edge(1, 0, { both: true, sloper: true, color: 'orange' })],
       ['Big jug', { shape: 2, big: true, color: 'yellow' }],
-      ['Big sloper', { kind: 'sloper', shape: 0, big: true, color: 'orange' }],
+      ['Big sloper', { sloper: true, shape: 0, big: true, color: 'orange' }],
       ['Big edge', edge(0, 0, { big: true })],
       ['Big edge turned 60°', edge(0, 60, { big: true })],
       ['Big edge turned 90°', edge(0, 90, { big: true })],
@@ -878,35 +762,20 @@
         card.innerHTML = `<h2>${title}</h2><canvas class="grip-pair"></canvas>`;
         $('gripGrid').append(card);
         const ctx = surface(card.querySelector('canvas'), 280, 160);
-        const scale = plain.big ? 190 : 270;
-        ['now', 'proposed'].forEach((which, i) => {
-          const hold = { ...plain, x: 0, y: 0 };
-          const cx = 70 + i * 140;
-          const cy = 84;
-          ctx.save();
-          ctx.beginPath();
-          ctx.rect(i * 140, 0, 140, 160);
-          ctx.clip();
-          H.drawHold(ctx, cx, cy, H.radiusOf(hold) * scale, { ...hold, fresh: which === 'proposed' });
-          const spots = RULES[which](hold, limb);
-          const [first] = spots;
-          drawTip(ctx, cx + first.x * scale, cy - first.y * scale, scale, { turn: first.turn, from: comesFrom(RULES.proposed(hold, limb)[0].turn), real: which === 'proposed' });
-          for (const spot of spots) dot(ctx, cx + spot.x * scale, cy - spot.y * scale);
-          ctx.restore();
-          ctx.fillStyle = '#0f172a';
-          ctx.font = '800 11px system-ui, sans-serif';
-          ctx.textAlign = 'left';
-          ctx.fillText(which === 'now' ? 'NOW' : 'PROPOSED', i * 140 + 8, 16);
-        });
-        ctx.fillStyle = 'rgba(15, 23, 42, 0.35)';
-        ctx.fillRect(139, 0, 2, 160);
+        const scale = plain.big ? 290 : 400;
+        const hold = { ...plain, x: 0, y: 0 };
+        H.drawHold(ctx, 140, 84, H.radiusOf(hold) * scale, hold);
+        const spots = spotsOf(hold, limb);
+        const [first] = spots;
+        drawTip(ctx, 140 + first.x * scale, 84 - first.y * scale, scale, { turn: first.turn, from: comesFrom(first.turn) });
+        for (const spot of spots) dot(ctx, 140 + spot.x * scale, 84 - spot.y * scale);
       }
     }
 
     // ---- The designs: every shape of every kind ----
     const DESIGNS = [
       ['Jug', {}, JUGS],
-      ['Jug, sloper', { kind: 'sloper' }, ['Round', 'Triangle', 'Leaning', 'Tall', 'Wide']],
+      ['Jug, sloper', { sloper: true }, ['Round', 'Triangle', 'Leaning', 'Tall', 'Wide']],
       ['Edge', { kind: 'edge' }, ['Rail', 'Flange', 'Wave', 'Chunk']],
       ['Edge, sloper', { kind: 'edge', sloper: true }, ['Rail', 'Flange', 'Slim', 'Chunk']],
       ['Two-way edge', { kind: 'edge', both: true }, ['Rail', 'Flange', 'Wave', 'Chunk']],
@@ -931,12 +800,12 @@
           const ctx = surface(canvas, 240, 110);
           const chip = hold.kind === 'chip';
           for (const [x, big] of chip ? [[120, false]] : [[42, false], [163, true]]) {
-            const one = { ...hold, shape, big, dir: 0, color: designColour, fresh: true };
+            const one = { ...hold, shape, big, dir: 0, color: designColour };
             H.drawHold(ctx, x, 55, H.radiusOf(one) * 170, one);
             if (!showGrabs) continue;
             const at = (spot) => [x + spot.x * 170, 55 - spot.y * 170];
-            for (const spot of RULES.proposed({ ...one, x: 0, y: 0 }, 'foot')) for (const [colour, width] of [['#ffffff', 4], ['#0369a1', 2]]) ring(ctx, ...at(spot), 6, colour, width);
-            if (!chip) for (const spot of RULES.proposed({ ...one, x: 0, y: 0 }, 'hand')) dot(ctx, ...at(spot), 3);
+            for (const spot of spotsOf({ ...one, x: 0, y: 0 }, 'foot')) for (const [colour, width] of [['#ffffff', 4], ['#0369a1', 2]]) ring(ctx, ...at(spot), 6, colour, width);
+            if (!chip) for (const spot of spotsOf({ ...one, x: 0, y: 0 }, 'hand')) dot(ctx, ...at(spot), 3);
           }
           figure.append(canvas, caption);
           row.append(figure);
@@ -969,7 +838,6 @@
       for (const b of $(group).querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset[attribute] === value));
     };
     for (const b of $('gripLimb').querySelectorAll('button')) b.addEventListener('click', () => { limb = b.dataset.limb; press('gripLimb', 'limb', limb); drawWall(); drawCards(); });
-    for (const b of $('gripRule').querySelectorAll('button')) b.addEventListener('click', () => { rule = b.dataset.rule; press('gripRule', 'rule', rule); drawWall(); drawScale(); regrip(); drawDummy(); });
     $('gripTurn').addEventListener('input', () => { $('gripTurnValue').textContent = `${$('gripTurn').value}°`; drawWall(); regrip(); drawDummy(); });
     $('gripSlopers').addEventListener('click', () => {
       allSlopers = !allSlopers;
@@ -1073,7 +941,7 @@
           ${P.LIMB_KEYS.map((k) => `
             <div class="limb-row">
               <span><span class="dot" style="background:${P.stressToColor(ev.tensions[k])}"></span>${k}</span>
-              <span>${ev.offAngle[k] > 0.2 ? '⚠ angle · ' : ''}${Math.round(ev.strain[k] * 100)}%</span>
+              <span>${ev.offAngle[k] > 0 ? '⚠ angle · ' : ''}${Math.round(ev.strain[k] * 100)}%</span>
             </div>
           `).join('')}
         </div>

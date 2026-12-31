@@ -162,6 +162,7 @@
 .guide-panel .rules td { border-top-color: rgba(15, 23, 42, 0.2); }
 .guide-panel .rules .strain-green { color: #166534; }
 .guide-panel .rules .strain-yellow { color: #854d0e; }
+.guide-panel .rules .strain-orange { color: #c2410c; }
 .guide-panel .rules .strain-red { color: #b91c1c; }
 
 /* Keeping a climb */

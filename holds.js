@@ -295,10 +295,11 @@
     ctx.restore();
     ctx.fillStyle = pal.fill;
     if (round) { // a smooth dome
-      ctx.fillStyle = ctx.createRadialGradient(sx - r * 0.4, sy - r * 0.5, r * 0.1, sx, sy, r * 1.6);
-      ctx.fillStyle.addColorStop(0, pal.rim);
-      ctx.fillStyle.addColorStop(0.5, pal.fill);
-      ctx.fillStyle.addColorStop(1, pal.dark);
+      const dome = ctx.createRadialGradient(sx - r * 0.4, sy - r * 0.5, r * 0.1, sx, sy, r * 1.6);
+      dome.addColorStop(0, pal.rim);
+      dome.addColorStop(0.5, pal.fill);
+      dome.addColorStop(1, pal.dark);
+      ctx.fillStyle = dome;
     }
     ctx.strokeStyle = pal.dark;
     ctx.lineWidth = 2;
