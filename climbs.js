@@ -239,6 +239,7 @@
   }
 
   function film(reel, now) {
+    if (reel.frames.length > MAX) return;
     const gear = JSON.stringify(now.gear);
     const last = reel.frames[reel.frames.length - 1];
     // Standing still is not recorded, so the playback has no thinking pauses
@@ -252,6 +253,10 @@
     const reel = tape;
     const now = global.ChalkGame.sample();
     tape = null;
+    if (score && reel?.frames.length > MAX) {
+      if (!pending.length) showPrompt('Not recorded: this climb was too long.', false);
+      return;
+    }
     if (!score || !reel || reel.void || !now) return;
     if (score.leftover || score.strayed) {
       if (!pending.length) {
