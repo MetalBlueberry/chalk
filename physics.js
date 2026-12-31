@@ -21,9 +21,9 @@
     shin: 0.39,
 
     // Gameplay / feel tuning
-    holdSnapRadius: 0.24,
-    holdGrabRadius: 0.1,     // a dragged hand or foot takes a hold only from this close; farther it is only shown
-    holdSightRadius: 0.6,     // a posed limb carried by the body shows the hold it is nearing from this far
+    holdSnapRadius: 0.2,     // letting go of a limb, or of the body, grabs a hold this close
+    holdGrabRadius: 0.1,     // a hold pulls a dragged hand or foot in from this close
+    holdSightRadius: 0.6,    // a limb in the air shows the hold it is nearing from this far
     floorSnapHeight: 0.24,
     // Allow crisp full extension (100%) before pull-off strain begins
     softStretchRatio: 1.01,

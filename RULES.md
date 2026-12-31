@@ -180,7 +180,7 @@ Note moves that feel wrong here, with what you did and what you expected.
 
 | # | Rule | Tuning |
 |---|---|---|
-| GR1 | Dragging a hand or foot, a nearby hold shows a dashed blue ring round its grab point, closing in as you get nearer. From 10 cm the hold pulls the limb in and the ring turns solid green: lifting the finger grabs it. | `holdSnapRadius`, `holdGrabRadius` |
+| GR1 | Dragging a hand or foot, a nearby hold shows a dashed blue ring round its grab point, closing in as you get nearer. Once it is solid green, lifting the finger grabs it: always the closest one, from 20 cm, the same as when you let go of the body (C2), because a thumb rolls as it lifts. That goes for a full hold too, which then swaps (C5), and for the one the limb just left. Only from 10 cm does the hold pull the limb in. A foot closer to the mat than to the hold goes on the mat. | `holdSnapRadius`, `holdGrabRadius`, `holdSightRadius` |
 
 ## Lessons
 

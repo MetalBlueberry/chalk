@@ -161,6 +161,7 @@
     mode: 'idle',      // 'idle' | 'arming' | 'aiming' | 'body'
     limbKey: null,
     hoveredHold: null,
+    onHold: false,     // the finger is right on it, close enough to be pulled in
     nearHold: null,    // a hold the finger is close to, but not close enough to take
     atWaist: null,     // 'chalk' or 'clip' while the dragged hand is there
     clipLock: false,   // just clipped on or off: the hand has to leave the waist first
@@ -400,10 +401,11 @@
   }
 
   // The hold with the closest spot this limb can use
-  function findNearestHold(x, y, radius, key) {
+  function findNearestHold(x, y, radius, key, except = null) {
     let best = null;
     let bestD = radius;
     for (const h of HOLDS) {
+      if (h.id === except) continue;
       for (const spot of spotsFor(key, h)) {
         const d = dist(x, y, spot.x, spot.y);
         if (d > bestD) continue;
@@ -1801,7 +1803,7 @@
       return dist(inp.fingerX, inp.fingerY, b.x, clamp(inp.fingerY, b.y - CONFIG.drawLength, b.y)) <= CONFIG.boltSnapRadius;
     };
     return state.placed.find((i) => i !== state.boltLock[key] && !(ropeLocked() && state.rope.clip === i) &&
-      (near(limb, i) || (inp.hoveredHold && (near(inp.hoveredHold, i) || onDraw(i)))));
+      (near(limb, i) || (inp.hoveredHold && inp.onHold && (near(inp.hoveredHold, i) || onDraw(i)))));
   }
 
   // A free hand resting on a quickdraw takes it off the bolt, and the rope comes out of it
@@ -2853,11 +2855,15 @@
 
     inp.fingerX = tx;
     inp.fingerY = ty;
-    // A hold shows from afar, but only pulls the hand in, and is only grabbed, from close by
-    const hold = findNearestHold(tx, ty, CONFIG.holdGrabRadius, key);
-    const sighted = hold || findNearestHold(tx, ty, CONFIG.holdSnapRadius, key);
+    // A hold shows from afar. Lifting the finger grabs the closest one, from as far as letting go of the body does, for a
+    // thumb rolls as it lifts. Only from close by does it pull the limb in. A foot closer to the mat goes there instead
+    const sighted = findNearestHold(tx, ty, CONFIG.holdSnapRadius, key) ||
+      findNearestHold(tx, ty, CONFIG.holdSightRadius, key, inp.originHoldId);
+    const at = sighted && spotFor(key, sighted, { x: tx, y: ty });
+    const away = sighted ? dist(tx, ty, at.x, at.y) : Infinity;
+    const hold = away <= CONFIG.holdSnapRadius && (meta.isArm || away <= Math.max(ty, CONFIG.holdGrabRadius)) ? sighted : null;
     inp.nearHold = null;
-    const at = hold && spotFor(key, hold, { x: tx, y: ty });
+    inp.onHold = away <= CONFIG.holdGrabRadius;
     const grabbable = hold && at.y <= maxY && dist(anchor.x, anchor.y, at.x, at.y) <= meta.fullReach * 1.08 &&
       !takesLastHand(key, hold.id, { x: tx, y: ty }) && !handFull(key);
     // Around the waist a hand can clip, tie, take a quickdraw or chalk up. With a hold there too,
@@ -2896,7 +2902,7 @@
     } else if (grabbable) {
       inp.hoveredHold = hold;
       // The hold you just left can be re-grabbed, but must not pull the limb back while you move
-      const magnet = hold.id !== inp.originHoldId;
+      const magnet = inp.onHold && hold.id !== inp.originHoldId;
       const spot = magnet ? at : { x: tx, y: ty };
       inp.aimTargetX = spot.x;
       inp.aimTargetY = spot.y;
@@ -3230,7 +3236,7 @@
       const hold = inp.hoveredHold || inp.nearHold;
       if (!hold) return [];
       const spot = spotFor(inp.limbKey, hold, { x: inp.fingerX, y: inp.fingerY });
-      const { holdGrabRadius: grab, holdSnapRadius: sight } = CONFIG;
+      const { holdSnapRadius: grab, holdSightRadius: sight } = CONFIG;
       const near = clamp((sight - dist(inp.fingerX, inp.fingerY, spot.x, spot.y)) / (sight - grab), 0, 0.99);
       return [{ key: inp.limbKey, hold, spot, near: inp.hoveredHold ? 1 : near }];
     }
@@ -3259,13 +3265,12 @@
     ctx.save();
     for (const { key, hold, spot, near } of comingToHolds()) {
       const grabs = near === 1;
-      const wide = state.input.mode === 'body' ? 0.3 : 0.15; // carried by the body, it shows from further away
       ctx.setLineDash([]);
       ctx.globalAlpha = 0.6;
       spotsFor(key, hold).forEach((other, seat) => { if (seat !== spot.seat) ring(other, 0.03, '#f8fafc', 2); });
       ctx.globalAlpha = lerp(0.35, 1, near);
       if (!grabs) ctx.setLineDash([6, 6]);
-      ring(spot, grabs ? 0.085 + Math.sin(state.time * 12) * 0.005 : lerp(wide, 0.1, near), grabs ? '#22c55e' : '#38bdf8', grabs ? 4 : 2.5);
+      ring(spot, grabs ? 0.085 + Math.sin(state.time * 12) * 0.005 : lerp(0.3, 0.1, near), grabs ? '#22c55e' : '#38bdf8', grabs ? 4 : 2.5);
     }
     ctx.restore();
   }
