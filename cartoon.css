@@ -99,7 +99,8 @@
 .hud .icon-btn { border: 2px solid var(--ink); backdrop-filter: none; color: var(--ink); }
 .hud .icon-btn:not(.on, .nudge) { background: var(--paper); }
 .hud .icon-btn.on { background: var(--teal); }
-.rope-switch { border: 2px solid var(--ink); background: var(--paper); }
-.rope-switch span { color: #64748b; font-family: var(--rounded); }
-.rope-switch:not(.on) span:first-child, .rope-switch.on span:last-child { background: var(--teal); color: var(--ink); }
+
+/* What you say to your partner */
+.shout { border: 2.5px solid var(--ink); background: var(--yellow); box-shadow: 0 4px 0 var(--ink); color: var(--ink); font-family: var(--rounded); }
+.shout:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--ink); }
 .lessons { gap: 10px; } /* room for the shadows under the buttons */

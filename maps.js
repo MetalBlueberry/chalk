@@ -110,7 +110,7 @@
       const width = xs.length ? Math.max(...xs) - min : EMPTY;
       const shift = (x) => Math.round((x + cursor - min) * 100) / 100;
       for (const k of LISTS) wall[k].push(...(map[k] || []).map((i) => ({ ...i, x: shift(i.x) })));
-      const span = { left: cursor, right: cursor + width, start: shift(map.spawn.x), shift: Math.round((cursor - min) * 100) / 100 };
+      const span = { left: cursor, right: cursor + width, start: shift(map.spawn.x), shift: Math.round((cursor - min) * 100) / 100, bolts: Boolean(map.bolts.length || map.anchors.length) };
       cursor += width + GAP;
       return span;
     });
@@ -730,6 +730,8 @@
       persist();
     },
     get rope() { return rope; },
+    // Whether the map around x can be climbed on rope
+    hasBolts: (x) => Boolean(spans[indexAt(x)]?.bolts),
     setRope(on) { rope = on; write('chalk.rope', on); },
     // Opens map `index` in the editor. A built-in one is never edited: you are offered a copy of it.
     // false: there is no such map. null: you said no.

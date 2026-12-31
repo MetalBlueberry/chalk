@@ -66,9 +66,6 @@
         </defs>
       </svg>
 
-      <!-- How you are protected, next to the map you are on -->
-      <button type="button" class="rope-switch" id="ropeBtn" aria-label="Rope climbing" aria-pressed="false" title="Belay or rope"><span>Belay</span><span>Rope</span></button>
-
       <!-- Keep the climb you just topped -->
       <div class="save-prompt hidden" id="savePrompt" role="status">
         <span id="saveText"></span>
@@ -110,6 +107,9 @@
 
       <!-- Finish reached, or clipped in: the climb goes on -->
       <div class="top-banner hidden" id="topBanner" role="status"></div>
+
+      <!-- Ask your partner to come and belay you, or send them off, while you stand below a route with bolts -->
+      <button type="button" class="shout ask hidden" id="askRopeBtn"></button>
 
       <!-- Wall editor: covers the control pad while editing -->
       <button type="button" class="edit-name hidden" id="editNameBtn" title="Rename this map"><span></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-4L16 5l3 3L8 19zM14 7l3 3"/></svg></button>

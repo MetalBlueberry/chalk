@@ -83,8 +83,6 @@
     $('startToggle').querySelector('span').textContent = ['Start', '1 hand', '2 hands'][pick.start];
     const rope = game.level.rope;
     $('ropeToggle').classList.toggle('on', rope);
-    $('ropeBtn').classList.toggle('on', rope);
-    $('ropeBtn').setAttribute('aria-pressed', rope);
     for (const b of panel.querySelectorAll('.rope-only')) b.classList.toggle('hidden', !rope);
     panel.querySelector('[data-tool="belay"]').classList.toggle('hidden', rope);
     $('bigToggle').classList.toggle('on', pick.big);
@@ -227,16 +225,13 @@
     changeSelected((h) => { dress(h); delete h.type; });
     refresh();
   });
-  // Rope climbing, from the top bar or the editor. It only changes which gear you see and use.
-  function toggleRope() {
+  // Rope or auto belay: it only changes which gear you see and use. On the wall you ask your partner instead (game.js)
+  $('ropeToggle').addEventListener('click', () => {
     M.setRope(!game.level.rope);
     pick.tool = 'hold';
     game.setLevel({ ...copy(), rope: M.rope });
     select(-1);
-    if (!open) game.keepPlace();
-  }
-  $('ropeToggle').addEventListener('click', toggleRope);
-  $('ropeBtn').addEventListener('click', toggleRope);
+  });
   $('deleteBtn').addEventListener('click', () => {
     if (chosenFixture) {
       removeFixture(chosenFixture);

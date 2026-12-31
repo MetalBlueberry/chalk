@@ -71,6 +71,7 @@
   const shoutBtn = document.getElementById('shoutBtn');
   const lowerBtn = document.getElementById('lowerBtn');
   const howBtn = document.getElementById('howBtn');
+  const askRopeBtn = document.getElementById('askRopeBtn');
   const mapNavEl = document.getElementById('mapNav');
 
   let view = {
@@ -575,6 +576,7 @@
 
     ageEffects(dt); // particles & floating labels, regardless of mode
     nagAboutKnot(dt);
+    matchRope();
     if (!level.rope && !coach) walkAway(dt);
     if (state.input.centerPop > 0) {
       state.input.centerPop = Math.max(0, state.input.centerPop - dt * 3.8);
@@ -1382,6 +1384,28 @@
     spawnFloater(c.x, c.y + 0.16, 'CLIPPED!', '#22c55e');
     window.ChalkAudio?.playClip();
     triggerHaptic(30);
+  }
+
+  // On the mat with nothing tied, held or clipped, so your partner can come or go
+  const canAskRope = () => !show && !editing && !test && !coach && state.mode === 'playing' && state.isOnFloor &&
+    !state.knot && !state.rope.tied && !state.rope.carry && state.hooked === null && !state.cord;
+
+  // The rope is out only if you asked for it, and the map you stand on has bolts: on a boulder your partner leaves
+  function matchRope() {
+    if (!canAskRope()) return;
+    const rope = window.ChalkMaps.rope && window.ChalkMaps.hasBolts(state.pelvisX);
+    if (rope === level.rope) return;
+    level = { ...level, rope };
+    regrip(); // puts the gear of the other way away
+  }
+
+  function askRope() {
+    if (!canAskRope()) return;
+    spawnFloater(state.pelvisX, state.pelvisY + 0.85, askRopeBtn.textContent, '#facc15');
+    if (state.belayer.here) spawnFloater(state.belayer.x, 1.75, 'OK!', '#c4b5fd');
+    triggerHaptic(20);
+    showBanner('');
+    window.ChalkMaps.setRope(!level.rope);
   }
 
   // Rope put away: your partner walks off the screen
@@ -2763,6 +2787,7 @@
   window.addEventListener('pointercancel', onPointerUp);
 
   shoutBtn.addEventListener('pointerdown', () => shout(shoutLabel()));
+  askRopeBtn.addEventListener('click', askRope);
   lowerBtn.addEventListener('pointerdown', () => shout('LOWER ME!'));
   restartBtn.addEventListener('click', () => restart());
   playAgainBtn.addEventListener('click', () => ((level.rope || state.boulderTop) && state.done && state.mode === 'playing' ? newAttempt() : restart()));
@@ -3966,6 +3991,9 @@
     // Your partner can only show you while you stand on the mat
     howBtn.classList.toggle('hidden', Boolean(show || editing || test || coach || state.knot) || state.mode !== 'playing' || !state.isOnFloor);
     howBtn.classList.toggle('up', Boolean(call)); // above the shout, when there is one
+    askRopeBtn.classList.toggle('hidden', !canAskRope() || !window.ChalkMaps.hasBolts(state.pelvisX));
+    const ask = level.rope ? 'No rope, thanks' : 'Rope, please!';
+    if (askRopeBtn.textContent !== ask) askRopeBtn.textContent = ask;
     effortValueEl.textContent = Math.round(state.effort);
     effortMeterEl.classList.toggle('straining', state.effortRate > 2.2);
 
@@ -4291,17 +4319,6 @@
       else window.ChalkAudio?.stopLowering();
       showSweat(seconds, audible);
       showTick(dt);
-    },
-    // Carry on where you are after switching between rope and auto belay
-    keepPlace() {
-      endOverlayEl.classList.add('hidden');
-      showBanner('');
-      if (state.mode === 'playing') regrip(); // on the wall or on the mat, stay put
-      else {
-        const partner = state.belayer;
-        resetGame(state.mode === 'fallen' ? state.fallX : state.pelvisX);
-        state.belayer = partner; // they walk, they do not vanish
-      }
     },
     // Test the wall. A climber left there while editing carries on; otherwise one is dropped mid-view.
     startTest() {
