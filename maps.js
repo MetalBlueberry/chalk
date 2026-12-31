@@ -248,8 +248,8 @@
     rope: ['Rope', '<path d="M7 3c8 4-8 10 0 13s12-3 6-4-4 6 2 9"/>'],
     belay: ['Auto belay', '<path d="M8 3h8v6H8zM12 9v6"/><circle cx="12" cy="18" r="3"/>'],
   };
-  function styleIcons(map) {
-    const styles = [...(map.bolts.length || map.anchors.length ? ['rope'] : []), ...(map.belays.length ? ['belay'] : [])];
+  const stylesOf = (map) => [...(map.bolts.length || map.anchors.length ? ['rope'] : []), ...(map.belays.length ? ['belay'] : [])];
+  function styleIcons(styles) {
     const icons = document.createElement('i');
     icons.innerHTML = (styles.length ? styles : ['boulder'])
       .map((s) => `<svg viewBox="0 0 24 24" role="img" aria-label="${STYLES[s][0]}"><title>${STYLES[s][0]}</title>${STYLES[s][1]}</svg>`).join('');
@@ -392,7 +392,7 @@
           : done ? ['part', `${done}/${total} climbed`] : ['todo', 'not climbed yet'];
         const source = builtin ? 'built-in' : entry.kind === 'url' ? 'from a link' : entry.shared ? 'shared with you' : 'yours';
         tag.append(
-          styleIcons(map),
+          styleIcons(stylesOf(map)),
           Object.assign(document.createElement('b'), { className: state, textContent: text }),
           ` · ${source}${entry.hidden ? ' · hidden' : ''}`,
         );
@@ -736,5 +736,6 @@
     packed: (level) => packed('', level),
     climbsOf,
     iconButton,
+    styleIcons,
   };
 })(window);

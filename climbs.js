@@ -469,8 +469,9 @@
         go.className = 'map-name';
         // ~ marks an effort estimated afterwards from the recording
         const effort = Number.isFinite(climb.effort) ? `${climb.guess ? '~' : ''}${climb.effort}` : '—';
-        go.textContent = `▶ effort ${effort} · ${climb.time}s · ${style(climb)}`;
-        go.append(Object.assign(document.createElement('small'), { textContent: [
+        go.textContent = `▶ effort ${effort} · ${climb.time}s · `;
+        const kind = { rope: 'rope', 'auto belay': 'belay' }[style(climb)] || 'boulder';
+        go.append(global.ChalkMaps.styleIcons([kind]), Object.assign(document.createElement('small'), { textContent: [
           when(climb),
           isMine(climb) ? 'yours' : isShipped(climb) ? 'comes with the game' : 'shared with you',
         ].join(' · ') }));
