@@ -306,7 +306,7 @@
   // What climbing leaves on a hold: chalk from the hands and black rubber from the shoes. Every touch is a thin layer over
   // the ones before, so either can cover the other. Each place on a hold keeps its last `most` touches, of hands and
   // feet together: from then on every new one takes the oldest there away
-  const MARKS = { most: 8, chalk: 0.17, rubber: 0.95 }; // how strong one layer is
+  const MARKS = { most: 6, chalk: 0.22, rubber: 0.95 }; // how strong one layer is
   // A touch on place number `slot` of spotsOf. A shoe stands on the rim, so what it leaves goes a little further in. `amount`
   // is how much chalk is on the hand, 0 to 1
   function addMark(marks, isHand, hold, slot, amount = 1) {
@@ -341,7 +341,7 @@
         for (let i = 0; i < 7; i++) dab(random(-0.1, 0.1), random(-0.07, 0.06), random(0.002, 0.006), random(0.002, 0.005), 0, MARKS.chalk * amount * 2.2);
       } else {
         ctx.fillStyle = '#1c1917';
-        for (let i = 0; i < 4; i++) dab(random(-spread, spread), random(-0.035, 0.035), random(0.009, 0.016), random(0.007, 0.011), random(-0.6, 0.6), MARKS.rubber);
+        for (let i = 0; i < 5; i++) dab(random(-spread, spread), random(-0.035, 0.035), random(0.009, 0.016), random(0.007, 0.011), random(-0.6, 0.6), MARKS.rubber);
         dab(random(-0.7, 0.7) * spread, random(-0.02, 0.03), random(0.02, 0.034), 0.005, random(-0.4, 0.4), MARKS.rubber * 0.6); // a scuff
       }
     }

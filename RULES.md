@@ -159,7 +159,7 @@ Note moves that feel wrong here, with what you did and what you expected.
 | # | Rule | Tuning |
 |---|---|---|
 | MK1 | Every grab leaves a mark, only for the looks: white from a hand, fainter the less chalk is on it and none without, and black specks from a shoe. | `MARKS` in holds.js |
-| MK2 | Each place on a hold (each side of a big one, each lip of a two-way edge) keeps its last 8 marks, of hands and feet together, the newest on top. One more takes the oldest away. | `MARKS.most` |
+| MK2 | Each place on a hold (each side of a big one, each lip of a two-way edge) keeps its last 6 marks, of hands and feet together, the newest on top. One more takes the oldest away. | `MARKS.most` |
 | MK3 | They stay through falls, restarts and new climbs until the game is closed, and are never saved with a map. Recordings leave them too, and so does your partner in a lesson. The editor shows the holds clean. | |
 
 ## Maps
