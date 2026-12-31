@@ -343,8 +343,13 @@
       C.absorb(climbs);
     }
 
+    // The climbs of a map go to your list of climbs. Once stored there, the map need not carry them too
+    function unpack(entry) {
+      if (C.absorb(dataOf(entry)?.climbs) && entry.data) delete entry.data.climbs;
+    }
+
     function add(entry) {
-      C.absorb(dataOf(entry)?.climbs);
+      unpack(entry);
       list.push(entry);
       persist();
       overlay.classList.add('hidden');
@@ -442,7 +447,7 @@
           row.append(iconButton('again', 'Download again', async () => {
             try {
               entry.data = await fetchMap(entry.url);
-              C.absorb(entry.data.climbs);
+              unpack(entry);
               persist();
               show(i);
               render();

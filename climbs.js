@@ -129,11 +129,13 @@
 
   let saved = [];
   try { saved = clean(JSON.parse(global.localStorage.getItem(KEY)), Infinity); } catch (_) { /* none yet */ }
+  let stored = true; // whether all of them made it into the browser's storage
   function persist() {
     try {
       global.localStorage.setItem(KEY, JSON.stringify(saved.map(slim)));
-      return true;
-    } catch (_) { return false; }
+      stored = true;
+    } catch (_) { stored = false; }
+    return stored;
   }
 
   // The climbs that come inside the built-in maps are held apart from yours, so an update replaces them cleanly
@@ -146,13 +148,14 @@
   // Every climb there is on this device, each once
   const known = () => [...shipped, ...saved.filter((c) => !isShipped(c))];
 
-  // Adds the climbs that came with a map. Somebody else's proof: it does not mean you have climbed it
+  // Adds the climbs that came with a map. Somebody else's proof: it does not mean you have climbed it.
+  // Says whether they are safely stored
   function absorb(list) {
     const fresh = clean(list).filter((c) => !known().some((s) => s.id === c.id));
-    if (!fresh.length) return;
+    if (!fresh.length) return stored;
     for (const climb of fresh) climb.theirs = true;
     saved.push(...fresh);
-    persist();
+    return persist();
   }
 
   const isMine = (climb) => saved.some((c) => c.id === climb.id && !c.theirs && !c.bot);
