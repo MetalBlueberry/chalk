@@ -28,7 +28,7 @@
   } = window.ChalkPhysics;
   const { evaluatePose, advise, anglesOf, colour, TIRE_MOST } = window.ChalkStrain;
 
-  const { paletteFor, radiusOf, spotsOf, gripAt, addMark, drawHold, drawTip, drawDialArc, drawDialLine } = window.ChalkHolds;
+  const { paletteFor, radiusOf, spotsOf, gripAt, addMark, drawHold, stamp, stampHold, drawTip, drawDialArc, drawDialLine } = window.ChalkHolds;
 
   // The wall layout (see level.js). The editor changes `level` and calls applyLevel().
   let level = window.ChalkMaps.wall(); // every loaded map, side by side
@@ -2145,12 +2145,14 @@
     for (const b of level.bolts) {
       const x = worldToScreenX(b.x);
       const y = worldToScreenY(b.y);
+      if (offWall(x, y, 6 * u + 3)) continue;
       circle(x, y, 6 * u, '#94a3b8', '#0f172a', 2);
       circle(x, y, 2.2 * u, '#475569', '#0f172a', 1);
     }
     for (const a of level.anchors) {
       const x = worldToScreenX(a.x);
       const y = worldToScreenY(a.y);
+      if (offWall(x, y)) continue;
       circle(x - 9 * u, y, 5 * u, '#94a3b8');
       circle(x + 9 * u, y, 5 * u, '#94a3b8');
       ctx.strokeStyle = '#475569';
@@ -2507,6 +2509,7 @@
     const u = view.scale;
     const x = worldToScreenX(home.x);
     const y = worldToScreenY(home.y);
+    if (offWall(x, y)) return;
     ctx.beginPath();
     ctx.roundRect(x - 0.035 * u, y + 0.055 * u, 0.07 * u, 0.09 * u, 0.02 * u);
     ctx.fillStyle = '#94a3b8';
@@ -2535,6 +2538,7 @@
       if (roped && (!state.reels[i] || state.reels[i].y >= cordTop(b).y - 0.01)) return drawBelayBox(x, y);
       const ex = worldToScreenX(end.x);
       const ey = worldToScreenY(end.y);
+      if (Math.max(x, ex) < -60 || Math.min(x, ex) > view.width + 60) return;
       ctx.strokeStyle = '#0f172a';
       ctx.lineWidth = 5;
       ctx.beginPath();
@@ -2605,6 +2609,7 @@
   }
 
   function drawBelayBox(x, y) {
+    if (offWall(x, y)) return;
     const r = 0.11 * view.scale;
     ctx.fillStyle = '#dc2626';
     ctx.strokeStyle = '#0f172a';
@@ -3248,6 +3253,10 @@
     ctx.restore();
   }
 
+  const wallPictures = new Map();
+  // Whether what is at (x, y) on the screen is out of the wall view, with `room` pixels for how big it is
+  const offWall = (x, y, room = 60) => x < -room || x > view.width + room || y < -room || y > view.wallHeightPx + room;
+
   function drawGymWall() {
     // Warm matte birch/plywood indoor gym backdrop
     const grad = ctx.createLinearGradient(0, 0, 0, view.wallHeightPx);
@@ -3274,12 +3283,23 @@
     every(1.2, 0, top, 0, (y) => line(0, worldToScreenY(y), view.width, worldToScreenY(y)));
     every(1.3, left, right, 0, (x) => line(worldToScreenX(x), 0, worldToScreenX(x), view.wallHeightPx));
 
-    ctx.fillStyle = 'rgba(92, 72, 48, 0.22)';
-    every(0.35, 0.2, top, 0.25, (y) => every(0.35, left - 0.1, right + 0.1, 0.2, (x) => {
-      ctx.beginPath();
-      ctx.arc(worldToScreenX(x), worldToScreenY(y), 2.0, 0, Math.PI * 2);
-      ctx.fill();
-    }));
+    // The T-nut holes are the same everywhere, so one picture of them moves along with the wall. The mat hides the ones below it
+    const step = 0.35;
+    const size = Math.max(view.width, view.wallHeightPx) + 2 * step * view.scale;
+    const x = worldToScreenX(Math.ceil((left - 0.1 - 0.2) / step) * step + 0.2);
+    const y = worldToScreenY(Math.floor((top + 0.1 - 0.25) / step) * step + 0.25);
+    const from = -size / 2;
+    stamp(ctx, view.dpr, wallPictures, 'holes', `${size} ${view.scale} ${view.dpr}`, x - from, y - from, size / 2 + 3, (own) => {
+      own.fillStyle = 'rgba(92, 72, 48, 0.22)';
+      own.beginPath();
+      for (let py = from; py < size / 2; py += step * view.scale) {
+        for (let px = from; px < size / 2; px += step * view.scale) {
+          own.moveTo(px + 2, py);
+          own.arc(px, py, 2, 0, Math.PI * 2);
+        }
+      }
+      own.fill();
+    });
   }
 
   function drawCrashMat() {
@@ -3332,6 +3352,7 @@
     for (const label of level.labels) {
       const x = worldToScreenX(label.x);
       const y = worldToScreenY(label.y);
+      if (offWall(x, y, label.text.length * 6 + 20)) continue;
       const text = label.text.toUpperCase();
       const w = ctx.measureText(text).width + 20;
       const fill = paletteFor(label.color).fill;
@@ -3427,7 +3448,7 @@
       const sy = worldToScreenY(h.y);
       const rPx = h.r * view.scale;
       if (sy < -rPx * 3 || sy > view.wallHeightPx + rPx * 3) continue;
-      const aside = rPx * 3 + 0.5 * view.scale; // room for a hold's handles in the editor
+      const aside = rPx * 3 + (editing ? 0.5 * view.scale : 0); // room for a hold's handles
       if (sx < -aside || sx > view.width + aside) continue;
 
       const isHeld = LIMB_KEYS.some((k) => state.limbs[k].holdId === h.id);
@@ -3453,7 +3474,9 @@
       if (h.start) drawTape(sx, sy, h);
 
       ctx.save();
-      drawHold(ctx, sx, sy, rPx, h, editing ? null : h.marks);
+      // While editing they change all the time, and show no marks
+      if (editing) drawHold(ctx, sx, sy, rPx, h);
+      else stampHold(ctx, view.dpr, sx, sy, rPx, h, h.marks);
 
       // A selected hold has a handle to turn it; that of an edge shows which way it loads
       if (editing && selected >= 0 && h.id === `b${selected}`) {
@@ -4007,9 +4030,9 @@
   }
 
   // Your climber in miniature, drawn as on the wall, with one limb picked out in its effort colour
-  function drawLimbIcon(key, x, y, size, color) {
+  const limbPictures = new Map();
+  function drawLimbIcon(ctx, key, size, color) {
     ctx.save();
-    ctx.translate(x, y);
     ctx.scale(size, size);
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
@@ -4125,7 +4148,8 @@
       }
       ctx.stroke();
 
-      drawLimbIcon(q.key, q.lx, q.ly - 22 * size, size, isActive ? '#ffffff' : color);
+      const tint = isActive ? '#ffffff' : color;
+      stamp(ctx, view.dpr, limbPictures, q.key, `${tint} ${size} ${view.dpr}`, q.lx, q.ly - 22 * size, 34 * size, (own) => drawLimbIcon(own, q.key, size, tint));
 
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';

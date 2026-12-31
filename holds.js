@@ -348,22 +348,6 @@
     ctx.globalAlpha = 1;
   }
 
-  // The marks of a hold as a picture, made again only when there is a new one or the size changes: they are many small
-  // shapes, too many to draw one by one in every frame. `half` is how far it goes to each side (m)
-  const pictures = new WeakMap();
-  function pictureOf(marks, scale, half) {
-    const last = marks[marks.length - 1];
-    const old = pictures.get(marks);
-    if (old && old.last === last && old.scale === scale) return old.canvas;
-    const canvas = old?.canvas || global.document.createElement('canvas');
-    canvas.width = canvas.height = Math.ceil(2 * half * scale); // also wipes it
-    const ctx = canvas.getContext('2d');
-    ctx.translate(half * scale, half * scale);
-    drawMarks(ctx, scale, marks);
-    pictures.set(marks, { canvas, last, scale });
-    return canvas;
-  }
-
   // Draws the hold centred on (sx, sy) with a radius of r pixels, and the `marks` on it if there are any
   function drawHold(ctx, sx, sy, r, hold, marks) {
     const scale = r / radiusOf(hold);
@@ -428,11 +412,35 @@
       const [wide, high] = stretchOf(hold);
       ctx.scale(1 / wide, 1 / high);
       ctx.rotate((hold.dir || 0) * Math.PI / 180);
-      const half = 2.2 * r / scale;
-      const sharp = Math.min(global.devicePixelRatio || 1, 2);
-      ctx.drawImage(pictureOf(marks, scale * sharp, half), -half * scale, -half * scale, 2 * half * scale, 2 * half * scale);
+      drawMarks(ctx, scale, marks);
     }
     ctx.restore();
+  }
+
+  // Draws from a ready-made picture, which costs far less than all its shapes in every frame. `paint(ctx)` makes the picture
+  // around (0, 0), up to `half` pixels to each side, and only again when `spec` changes. `pictures` keeps it, by `key`.
+  // `sharp` is how many real pixels go in one
+  function stamp(ctx, sharp, pictures, key, spec, x, y, half, paint) {
+    let picture = pictures.get(key);
+    if (!picture) pictures.set(key, picture = { canvas: global.document.createElement('canvas') });
+    const middle = Math.ceil(half * sharp);
+    const { canvas } = picture;
+    if (picture.spec !== spec) {
+      picture.spec = spec;
+      canvas.width = canvas.height = 2 * middle; // also wipes it
+      const own = canvas.getContext('2d');
+      own.setTransform(sharp, 0, 0, sharp, middle, middle);
+      paint(own);
+    }
+    // On whole pixels, or it would blur
+    const at = (v) => (Math.round(v * sharp) - middle) / sharp;
+    ctx.drawImage(canvas, at(x), at(y), 2 * middle / sharp, 2 * middle / sharp);
+  }
+  // The same as drawHold, from a picture. For holds that stay as they are
+  const holdPictures = new WeakMap();
+  function stampHold(ctx, sharp, sx, sy, r, hold, marks) {
+    const newest = marks?.length ? marks[marks.length - 1].seed : '';
+    stamp(ctx, sharp, holdPictures, hold, `${r} ${sharp} ${newest}`, sx, sy, 2.2 * r + 6, (own) => drawHold(own, 0, 0, r, hold, marks));
   }
 
   // The hand or shoe at the end of a limb, turned with what it is on. `turn` as in spotsOf: at 0 the fingers point up
@@ -509,5 +517,5 @@
     ctx.stroke();
   }
 
-  global.ChalkHolds = { SEAT, designsOf, paletteFor, radiusOf, randomShape, spotsOf, gripAt, handles, MARKS, addMark, drawHold, drawTip, drawDialArc, drawDialLine };
+  global.ChalkHolds = { SEAT, designsOf, paletteFor, radiusOf, randomShape, spotsOf, gripAt, handles, MARKS, addMark, drawHold, stamp, stampHold, drawTip, drawDialArc, drawDialLine };
 })(typeof window === 'undefined' ? globalThis : window);
