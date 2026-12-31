@@ -47,13 +47,6 @@
     });
     ctx.closePath();
   };
-  // A jug with a hole your hand fits in, and that is where it is grabbed. `lip` is the light along its rim: from x,
-  // to x, y; `grab` how far up the middle of the hole is
-  const jug = (points, hole, lip, grab, bolt = 0.42) => Object.assign(cornered(points), {
-    hole: typeof hole === 'function' ? hole : cornered(hole, 0.18), lip, grab, bolt,
-  });
-  const under = (top, wide) => [[-wide, 0.2 - top], [wide, 0.2 - top], [wide * 0.84, 0.76 - top], [-wide * 0.84, 0.76 - top]];
-
   // A smooth line through `points`: closed, or from the first to the last
   const flow = (ctx, r, points, closed) => {
     const n = points.length;
@@ -69,38 +62,32 @@
   // A jug as they are moulded: a thick lip rolled over the top, and the rock scooped out under it. `lip` is where the
   // lip ends and the scoop begins, from left to right; `bolts` the big one and the two small ones
   const moulded = (points, lip, bolts) => Object.assign((ctx, r) => flow(ctx, r, points, true), { lip, bolts });
-  // Only on poses.html for now, to choose from
+  // The smooth ones, for slopers. Only on poses.html for now, to choose from
+  const smooth = (points, bolts) => Object.assign((ctx, r) => flow(ctx, r, points, true), { bolts });
   const MOULDED = [
-    moulded([[-1.48, -0.5], [-1.2, -0.8], [-0.5, -0.74], [0.2, -0.95], [0.85, -0.76], [1.35, -0.74], [1.48, -0.46], [1.02, -0.05], [0.65, 0.5], [0.12, 0.95], [-0.42, 0.62], [-0.75, 0.1], [-1.15, -0.18]],
-      [[-1.6, -0.36], [-0.85, -0.3], [0.1, -0.42], [0.85, -0.3], [1.6, -0.4]], [[0.04, 0.2], [-0.4, 0.1], [0.46, 0.06]]), // wing
-    moulded([[-1.45, -0.35], [-1.05, -0.82], [-0.3, -0.88], [0.4, -0.58], [1, -0.3], [1.46, 0.2], [1.3, 0.55], [0.6, 0.62], [-0.1, 0.8], [-0.8, 0.55], [-1.2, 0.1]],
-      [[-1.6, -0.1], [-0.95, -0.38], [-0.2, -0.38], [0.5, -0.08], [1.6, 0.42]], [[-0.15, 0.2], [-0.65, 0.08], [0.42, 0.34]]), // wave
-    moulded([[-1.2, -0.1], [-0.98, -0.8], [-0.3, -1.12], [0.5, -1.08], [1.1, -0.68], [1.24, 0], [1.02, 0.4], [1.16, 0.76], [0.6, 0.88], [0, 1.1], [-0.6, 0.98], [-1.05, 0.62]],
-      [[-1.4, 0.3], [-0.8, -0.16], [-0.42, -0.56], [0.3, -0.6], [0.78, -0.22], [1.4, 0.24]], [[0, 0.24], [-0.4, 0.26], [0.42, 0.26]]), // fan
-    moulded([[-1.42, 0.12], [-0.95, -0.62], [0, -0.96], [0.95, -0.62], [1.42, 0.12], [0.85, 0.66], [0, 0.86], [-0.85, 0.66]],
-      [[-1.6, 0.2], [-0.75, -0.24], [0, -0.42], [0.75, -0.24], [1.6, 0.2]], [[0, 0.2], [-0.48, 0.26], [0.48, 0.26]]), // shell
-    moulded([[-1.36, 0.36], [-1.2, -0.3], [-0.7, -0.86], [0.1, -1], [0.72, -0.86], [1.34, -0.96], [1.42, -0.68], [1.04, -0.26], [1.04, 0.4], [0.7, 0.9], [0, 0.76], [-0.6, 0.62], [-1.12, 0.7]],
-      [[-1.6, 0.42], [-0.8, 0], [-0.36, -0.42], [0.4, -0.48], [1.6, -0.72]], [[0.3, 0.12], [-0.2, 0.26], [0.72, -0.04]]), // corner
-    moulded([[-1.5, -0.84], [-1.22, -1.02], [-0.7, -0.62], [0, -0.46], [0.7, -0.62], [1.22, -1.02], [1.5, -0.84], [1.22, -0.2], [0.7, 0.6], [0, 1.02], [-0.7, 0.6], [-1.22, -0.2]],
-      [[-1.7, -0.6], [-0.8, -0.14], [0, 0], [0.8, -0.14], [1.7, -0.6]], [[0, 0.5], [-0.5, 0.26], [0.5, 0.26]]), // horseshoe
+    smooth([[-1.3, 0.25], [-1.1, -0.6], [-0.35, -1.1], [0.5, -1.05], [1.15, -0.5], [1.3, 0.3], [0.8, 0.9], [0, 1.05], [-0.85, 0.9]], [[0, 0.2], [-0.5, 0.3], [0.5, 0.3]]), // dome
+    smooth([[0, -1.3], [0.62, -0.9], [1.02, -0.05], [1.32, 0.6], [0.92, 1.05], [0, 1.12], [-0.92, 1.05], [-1.32, 0.6], [-1.02, -0.05], [-0.62, -0.9]], [[0, 0.25], [-0.5, 0.5], [0.5, 0.5]]), // pear
+    smooth([[-1.45, 0.1], [-1.15, -0.65], [-0.4, -0.88], [0.4, -0.7], [1.1, -0.68], [1.48, -0.05], [1.2, 0.6], [0.5, 0.72], [0, 0.56], [-0.6, 0.82], [-1.2, 0.7]], [[0, 0.02], [-0.6, 0.16], [0.6, 0.1]]), // bean
+    smooth([[-1.35, 0.4], [-1, -0.35], [-0.2, -0.95], [0.7, -1.08], [1.32, -0.55], [1.25, 0.2], [0.6, 0.8], [-0.3, 1.05], [-1.1, 0.98]], [[0, 0.1], [-0.48, 0.42], [0.5, -0.1]]), // egg
+    smooth([[-1.02, 0.3], [-0.95, -0.6], [-0.4, -1.25], [0.35, -1.3], [0.9, -0.7], [1.06, 0.2], [0.85, 1], [0.1, 1.3], [-0.7, 1.08]], [[0, 0.1], [-0.1, 0.62], [0.1, -0.38]]), // tall
+    smooth([[-1.55, 0.2], [-1.2, -0.5], [-0.5, -0.8], [0.4, -0.86], [1.2, -0.56], [1.55, 0.15], [1.1, 0.74], [0, 0.86], [-1.1, 0.76]], [[0, 0.14], [-0.6, 0.18], [0.6, 0.18]]), // loaf
   ];
 
-  // Corners are a normal hold, and round is a sloper, with nothing to hook
+  // The normal holds have a lip or corners. The slopers are round all over, with nothing to hook
   const SQUARE = {
     jug: [
-      cornered([[-1.2, -0.62], [1.05, -0.9], [1.2, 0.58], [-1.05, 0.86]], 0.42), // pebble
-      cornered([[-1, -0.88], [0.95, -0.95], [1.08, 0.8], [-0.92, 0.92]], 0.42), // knob
-      cornered([[-1.2, -0.74], [1.2, -0.74], [1.2, 0.74], [-1.2, 0.74]], 0.36), // bucket
-      cornered([[-1.35, -0.75], [-0.8, -0.72], [-0.5, -0.36], [0.5, -0.36], [0.8, -0.72], [1.35, -0.75], [1.08, 0.95], [-1.08, 0.95]], 0.3), // horns
-      cornered([[-1.25, -0.55], [-0.45, -1.02], [1.05, -0.86], [1.25, 0.3], [0.3, 0.62], [-0.5, 1.12], [-1.15, 0.5]], 0.34), // kidney
-      jug([[-1.25, -0.8], [1.25, -0.8], [0.88, 0.9], [-0.88, 0.9]], under(0.8, 0.9), [-0.9, 0.9, -0.71], 0.32), // cup
-      jug([[-1.3, -0.8], [1.3, -0.8], [1.2, 0.15], [0.6, 0.95], [-0.6, 0.95], [-1.2, 0.15]], (ctx, r) => { // smile
-        ctx.moveTo(-0.95 * r, -0.52 * r);
-        ctx.lineTo(0.95 * r, -0.52 * r);
-        ctx.bezierCurveTo(0.85 * r, 0.45 * r, -0.85 * r, 0.45 * r, -0.95 * r, -0.52 * r);
-        ctx.closePath();
-      }, [-1, 1, -0.7], 0.2, 0.6),
-      cornered([[-0.42, -1.3], [0.42, -1.3], [1.42, 0.62], [1.05, 1.02], [-1.05, 1.02], [-1.42, 0.62]], 0.42), // triangle
+      moulded([[-1.48, -0.5], [-1.2, -0.8], [-0.5, -0.74], [0.2, -0.95], [0.85, -0.76], [1.35, -0.74], [1.48, -0.46], [1.02, -0.05], [0.65, 0.5], [0.12, 0.95], [-0.42, 0.62], [-0.75, 0.1], [-1.15, -0.18]],
+        [[-1.6, -0.36], [-0.85, -0.3], [0.1, -0.42], [0.85, -0.3], [1.6, -0.4]], [[0.04, 0.2], [-0.4, 0.1], [0.46, 0.06]]), // wing
+      moulded([[-1.45, -0.35], [-1.05, -0.82], [-0.3, -0.88], [0.4, -0.58], [1, -0.3], [1.46, 0.2], [1.3, 0.55], [0.6, 0.62], [-0.1, 0.8], [-0.8, 0.55], [-1.2, 0.1]],
+        [[-1.6, -0.1], [-0.95, -0.38], [-0.2, -0.38], [0.5, -0.08], [1.6, 0.42]], [[-0.15, 0.2], [-0.65, 0.08], [0.42, 0.34]]), // wave
+      moulded([[-1.2, -0.1], [-0.98, -0.8], [-0.3, -1.12], [0.5, -1.08], [1.1, -0.68], [1.24, 0], [1.02, 0.4], [1.16, 0.76], [0.6, 0.88], [0, 1.1], [-0.6, 0.98], [-1.05, 0.62]],
+        [[-1.4, 0.3], [-0.8, -0.16], [-0.42, -0.56], [0.3, -0.6], [0.78, -0.22], [1.4, 0.24]], [[0, 0.24], [-0.4, 0.26], [0.42, 0.26]]), // fan
+      moulded([[-1.42, 0.12], [-0.95, -0.62], [0, -0.96], [0.95, -0.62], [1.42, 0.12], [0.85, 0.66], [0, 0.86], [-0.85, 0.66]],
+        [[-1.6, 0.2], [-0.75, -0.24], [0, -0.42], [0.75, -0.24], [1.6, 0.2]], [[0, 0.2], [-0.48, 0.26], [0.48, 0.26]]), // shell
+      moulded([[-1.36, 0.36], [-1.2, -0.3], [-0.7, -0.86], [0.1, -1], [0.72, -0.86], [1.34, -0.96], [1.42, -0.68], [1.04, -0.26], [1.04, 0.4], [0.7, 0.9], [0, 0.76], [-0.6, 0.62], [-1.12, 0.7]],
+        [[-1.6, 0.42], [-0.8, 0], [-0.36, -0.42], [0.4, -0.48], [1.6, -0.72]], [[0.3, 0.12], [-0.2, 0.26], [0.72, -0.04]]), // corner
+      moulded([[-1.5, -0.84], [-1.22, -1.02], [-0.7, -0.62], [0, -0.46], [0.7, -0.62], [1.22, -1.02], [1.5, -0.84], [1.22, -0.2], [0.7, 0.6], [0, 1.02], [-0.7, 0.6], [-1.22, -0.2]],
+        [[-1.7, -0.6], [-0.8, -0.14], [0, 0], [0.8, -0.14], [1.7, -0.6]], [[0, 0.5], [-0.5, 0.26], [0.5, 0.26]]), // horseshoe
     ],
     chip: [
       cornered([[-1, -0.85], [1, -0.85], [1, 0.85], [-1, 0.85]]),
@@ -133,7 +120,7 @@
   };
   const designsOf = (hold) => {
     const kind = kindOf(hold);
-    if (hold.moulded && kind === 'jug' && !hold.sloper) return MOULDED;
+    if (hold.moulded && kind === 'jug' && hold.sloper) return MOULDED;
     return !hold.sloper ? SQUARE[kind] : ROUND[kind === 'edge' && hold.both ? 'both' : kind];
   };
   const numberOf = (hold) => (hold.shape || 0) % designsOf(hold).length;
@@ -247,10 +234,7 @@
       return (hold.both ? [0, 180] : [0]).flatMap((flip) => seats.map((along) => lip(dir + flip, along)));
     }
 
-    const { grab } = designOf(hold);
-    const [, tall] = stretchOf(hold);
     const turn = turnedBy(dir);
-    if (grab) return seats.map((along) => spot(turn([along, grab * radiusOf(hold) * tall]), 0));
     const rock = outline.map(turn);
     const steep = Math.max(0.6, Math.abs(Math.cos(dir * Math.PI / 180)));
     const upright = Math.cos(dir * Math.PI / 180) < 0 ? 180 : 0;
@@ -311,7 +295,36 @@
     }
     bolts(ctx, r, hold.both ? [0, 0, 1.3] : EDGE_BOLTS[numberOf(hold)]);
   }
-  function dressMoulded(ctx, r, { lip, bolts: [main, ...small] }, pal) {
+  // Every bolt sits in a hole of its own
+  function sunkBolts(ctx, r, [main, ...small], pal) {
+    for (const [[x, y], size] of [[main, 0.13], ...small.map((p) => [p, 0.075])]) {
+      for (const [wide, style] of [[1.5, pal.dark], [1, 'rgba(15, 23, 42, 0.6)']]) {
+        ctx.fillStyle = style;
+        ctx.beginPath();
+        ctx.arc(x * r, y * r, Math.max(1, size * wide * r), 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  }
+  // A smooth dome: the light on top of it, whichever way it is turned, and its underside in the shade
+  function dressSmooth(ctx, r, design, pal, dir = 0) {
+    ctx.fillStyle = pal.dark;
+    ctx.fillRect(-3 * r, -3 * r, 6 * r, 6 * r);
+    const a = dir * Math.PI / 180;
+    for (const [size, up, style, alpha] of [[0.97, 0.1, pal.fill, 0.45], [0.92, 0.17, pal.fill, 1], [0.66, 0.34, pal.rim, 0.3], [0.44, 0.46, pal.rim, 0.4], [0.24, 0.55, pal.rim, 0.55]]) {
+      ctx.save();
+      ctx.translate(up * (Math.sin(a) - 0.35 * Math.cos(a)) * r, -up * (Math.cos(a) + 0.35 * Math.sin(a)) * r);
+      ctx.scale(size, size);
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = style;
+      ctx.beginPath();
+      design(ctx, r);
+      ctx.fill();
+      ctx.restore();
+    }
+    sunkBolts(ctx, r, design.bolts, pal);
+  }
+  function dressJug(ctx, r, { lip, bolts: holes }, pal) {
     const along = (down, width, style, alpha) => {
       ctx.globalAlpha = alpha;
       ctx.strokeStyle = style;
@@ -334,50 +347,16 @@
     along(-0.24, 0.26, pal.rim, 0.35);
     along(-0.27, 0.12, pal.rim, 0.75);
     ctx.globalAlpha = 1;
-    // Every bolt sits in a hole of its own
-    for (const [[x, y], size] of [[main, 0.13], ...small.map((p) => [p, 0.075])]) {
-      for (const [wide, style] of [[1.5, pal.dark], [1, 'rgba(15, 23, 42, 0.6)']]) {
-        ctx.fillStyle = style;
-        ctx.beginPath();
-        ctx.arc(x * r, y * r, Math.max(1, size * wide * r), 0, Math.PI * 2);
-        ctx.fill();
-      }
-    }
+    sunkBolts(ctx, r, holes, pal);
   }
-  function dressJug(ctx, r, design, pal, chip) {
-    const lip = ([from, to, y], width) => {
-      ctx.strokeStyle = pal.rim;
-      ctx.lineWidth = width * r;
-      ctx.beginPath();
-      ctx.moveTo(from * r, y * r);
-      ctx.lineTo(to * r, y * r);
-      ctx.stroke();
-    };
-    if (chip) {
-      lip([-0.45, 0.45, -0.5], 0.24);
-      return bolts(ctx, r, [0.15]);
-    }
-    if (!design.hole) {
-      ctx.fillStyle = pal.rim;
-      ctx.globalAlpha = 0.55;
-      ctx.beginPath();
-      ctx.ellipse(-r * 0.18, -r * 0.28, r * 0.62, r * 0.22, -0.1, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.globalAlpha = 1;
-      return bolts(ctx, r, [0.08]);
-    }
-    lip(design.lip, 0.13);
-    bolts(ctx, r, [design.bolt]);
-    // The hole, darker inside than the rock and darkest under the rim
+  function dressChip(ctx, r, pal) {
+    ctx.strokeStyle = pal.rim;
+    ctx.lineWidth = 0.24 * r;
     ctx.beginPath();
-    design.hole(ctx, r);
-    ctx.fillStyle = pal.dark;
-    ctx.fill();
-    ctx.clip();
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.4)';
-    ctx.beginPath();
-    ctx.rect(-2 * r, -2 * r, 4 * r, (2 + design.lip[2] + 0.41) * r);
-    return ctx.fill();
+    ctx.moveTo(-0.45 * r, -0.5 * r);
+    ctx.lineTo(0.45 * r, -0.5 * r);
+    ctx.stroke();
+    bolts(ctx, r, [0.15]);
   }
 
   // Draws the hold centred on (sx, sy) with a radius of r pixels
@@ -424,10 +403,11 @@
     place();
     ctx.clip();
     ctx.lineCap = 'round';
-    if (round) dressRound(ctx, r, hold, design);
+    if (round && hold.moulded && kind === 'jug') dressSmooth(ctx, r, design, pal, hold.dir);
+    else if (round) dressRound(ctx, r, hold, design);
     else if (edge) dressEdge(ctx, r, hold, design, pal);
-    else if (hold.moulded && kind === 'jug') dressMoulded(ctx, r, design, pal);
-    else dressJug(ctx, r, design, pal, kind === 'chip');
+    else if (kind === 'chip') dressChip(ctx, r, pal);
+    else dressJug(ctx, r, design, pal);
     ctx.restore();
   }
 

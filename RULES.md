@@ -120,12 +120,12 @@ A harder hold pushes the limb towards red, which also costs effort, tires it and
 
 | # | Rule | Tuning |
 |---|---|---|
-| G1 | **Jug:** easy from any direction. Squarish, or with a hole for the hand. | |
-| G2 | **Sloper** is not a kind of its own: any jug, edge or foot chip can be one, and is then round, with no clear edges. There is nothing to hook, so a hand holds with less than half its strength, whatever the angle; on an edge that comes on top of the angle. Feet stand on it like on any other, but hold only half as much sideways. | `SLOPER`, `SLICK` |
+| G1 | **Jug:** easy from any direction. A thick lip rolled over the top, and the rock scooped out under it. | |
+| G2 | **Sloper** is not a kind of its own: any jug, edge or foot chip can be one, and is then smooth all over, with no lip and no corners. There is nothing to hook, so a hand holds with less than half its strength, whatever the angle; on an edge that comes on top of the angle. Feet stand on it like on any other, but hold only half as much sideways. | `SLOPER`, `SLICK` |
 | G3 | **Edge:** loads one way (or both opposite ways), turned to any angle. What counts is the way you really pull or push on it: as good as a jug that way, like a sloper straight across it, and only friction backwards. Fingers stay hooked, and can pull you in to the wall, only while you load it its own way. **Upside down it is easier below your head than above it:** full help below the shoulders, none from the top of the head up. Your body shifts weight to other limbs when it can. | `EDGE`, `HOOK`, `HOOK_LOW`, `PULL_OUT` |
 | G4 | **Foot chip:** feet only, drawn tiny. | |
 | G5 | **Big** (jug or edge): has two grab points along it, and takes a limb on each; a big two-way edge has two on each side, four in all. All show as you come near, and you get the closest one, whether you drag the limb there or bring it with the body. If a limb is already on that one, it moves over to a free one, on the same side if it can; if all are taken, the one there lets go. Every other hold takes one (C5), a small two-way edge too. | |
-| G6 | **The grab point** is where you would really hold on or stand: in the hole of a jug or on its top, on the lip of an edge, on top of a chip. Hands turn with the lip of an edge, and stay upright on anything else. A foot on an upside-down edge stands on its plain side, which is then on top. | `spotsOf` |
+| G6 | **The grab point** is where you would really hold on or stand: over the lip of a jug, on the lip of an edge, on top of a chip. Hands turn with the lip of an edge, and stay upright on anything else. A foot on an upside-down edge stands on its plain side, which is then on top. | `spotsOf` |
 | G7 | **Every hold can be turned** to any angle. Only on an edge does that change how it holds. On the others it changes the looks and where on it you hold: always on whatever is on top. | `dir` |
 
 ## Routes
