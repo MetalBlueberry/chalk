@@ -135,6 +135,7 @@
     sent: false,        // back on the mat with the route done: over, until the score is put away
     leftover: false,    // gear from before was up at the start, so it proves nothing
     warned: false,      // your partner has told you so
+    maps: new Set(),    // the maps whose holds you used: the next one is within reach
   });
   const gearOnWall = () => state.placed.length + state.clipped.length > 0;
   function startGo() {
@@ -143,8 +144,9 @@
   // Back on the mat: if a finish was reached, its recording can be saved
   function endGo() {
     if (coach || test) return;
-    const { started, finish, top, leftover } = state;
-    window.ChalkClimbs.end(started && finish ? { ...top, hold: finish, leftover } : null);
+    const { started, finish, top, leftover, maps } = state;
+    const strayed = finish && [...maps].some((i) => i !== window.ChalkMaps.indexAt(finish.x));
+    window.ChalkClimbs.end(started && finish ? { ...top, hold: finish, leftover, strayed } : null);
   }
 
   function resetGame(spawnX = level.spawn.x) {
@@ -668,6 +670,12 @@
     }
     if (!state.started && !gearOnWall()) state.leftover = false; // taken down in time
     if (anyOnHold) warnLeftover();
+    if (state.started && !state.done) {
+      for (const k of LIMB_KEYS) {
+        const hold = getHoldById(state.limbs[k].holdId);
+        if (hold) state.maps.add(window.ChalkMaps.indexAt(hold.x));
+      }
+    }
     if (state.started && !state.done && state.mode === 'playing') state.elapsedTime += dt;
 
     if (state.mode === 'lowering' || state.mode === 'down') {
@@ -1092,7 +1100,8 @@
     if (!under.length || under.some((h) => under.filter((o) => o === h).length !== h.start)) return null;
     const [hold] = under;
     if (under.length === 2) return window.ChalkMaps.together(hold.x, under[1].x) ? hold : null;
-    return HOLDS.some((h) => h !== hold && h.start && dist(h.x, h.y, hold.x, hold.y) < 2) ? null : hold;
+    return HOLDS.some((h) => h !== hold && h.start && window.ChalkMaps.together(h.x, hold.x) &&
+      dist(h.x, h.y, hold.x, hold.y) < 2) ? null : hold;
   }
 
   const START_LINES = ['Here we go!', 'Let’s do this!', 'OK, pulling on!', 'Come on!', 'I’ve got this!', 'Time to send it!', 'Right, focus.', 'This is the one!'];
@@ -2945,19 +2954,36 @@
   window.addEventListener('pointerup', onPointerUp);
   window.addEventListener('pointercancel', onPointerUp);
 
-  // On the wall a shout counts the moment you press. On the mat it waits for the tap to end: the button goes away, and
-  // "Show me how" would slide under the finger and take the rest of the tap
-  let shouted = false;
-  shoutBtn.addEventListener('pointerdown', () => {
-    shouted = !state.isOnFloor;
-    if (shouted) shout(shoutLabel());
-  });
-  shoutBtn.addEventListener('click', () => {
-    if (!shouted) shout(shoutLabel());
-    shouted = false;
-  });
+  // One tap, one button. The yellow ones come, go and change under the finger, so a button only takes a tap that
+  // began on it, and right after a yellow one no button takes another (RULES.md C8)
+  const pressed = new Set(); // buttons the fingers went down on
+  let yellowAt = -Infinity;
+  window.addEventListener('pointerdown', (e) => {
+    if (e.isPrimary) pressed.clear();
+    const button = e.target.closest?.('button');
+    if (!button) return;
+    if (e.timeStamp - yellowAt < CONFIG.doubleTap * 1000) {
+      e.stopImmediatePropagation();
+      return;
+    }
+    pressed.add(button);
+    if (button.classList.contains('shout')) yellowAt = e.timeStamp;
+  }, true);
+  window.addEventListener('click', (e) => {
+    const button = e.target.closest?.('button');
+    if (!button || !e.detail || pressed.has(button)) return; // no detail: from the keyboard
+    e.stopImmediatePropagation();
+    e.preventDefault();
+  }, true);
+
+  // A shout counts the moment you press
+  const onShout = (button, call) => {
+    button.addEventListener('pointerdown', () => shout(call()));
+    button.addEventListener('click', (e) => { if (!e.detail) shout(call()); });
+  };
+  onShout(shoutBtn, shoutLabel);
+  onShout(lowerBtn, () => 'LOWER ME!');
   askRopeBtn.addEventListener('click', askRope);
-  lowerBtn.addEventListener('pointerdown', () => shout('LOWER ME!'));
   restartBtn.addEventListener('click', () => restart());
   playAgainBtn.addEventListener('click', () => ((level.rope || state.boulderTop) && state.done && state.mode === 'playing' ? newAttempt() : restart()));
 

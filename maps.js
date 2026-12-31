@@ -32,7 +32,7 @@
     grade8: ['the-ceiling'],
     boulders: ['the-cave', 'high-rock', 'pebbles'],
   };
-  const GAP = 2.4;     // bare wall between two maps (m)
+  const GAP = 1;       // bare wall between two maps (m): little enough to see the first holds of the next one
   const EMPTY = 4;     // width of a map with nothing on it yet (m)
   const C = global.ChalkClimbs;
   const LISTS = ['holds', 'labels', 'belays', 'bolts', 'anchors', 'images'];
@@ -99,19 +99,29 @@
     return clean({ version: 1, spawn: { x: EMPTY / 2 }, holds: [], belays: [], bolts: [], anchors: [] });
   }
 
+  // About how far the labels of a map stick out past its left and right edge (m)
+  const overhang = (map, left, right) => map.labels.reduce(([l, r], { x, text }) => {
+    const half = text.length * 0.05 + 0.12;
+    return [Math.max(l, left - (x - half)), Math.max(r, x + half - right)];
+  }, [0, 0]);
+
   function compose() {
     const wall = { version: 1, spawn: { x: 2 }, rope, holds: [], labels: [], belays: [], bolts: [], anchors: [], images: [] };
     let cursor = 0;
+    let before = null; // how far the labels of the map on the left stick out
     spans = list.map((entry) => {
       if (entry.hidden) return null;
       const map = mapOf(entry);
       const xs = LISTS.flatMap((k) => (map[k] || []).map((i) => i.x));
       const min = xs.length ? Math.min(...xs) : 0;
       const width = xs.length ? Math.max(...xs) - min : EMPTY;
+      const [out, after] = overhang(map, min, min + width);
+      if (before !== null) cursor += Math.max(GAP, before + out); // labels never run into each other
+      before = after;
       const shift = (x) => Math.round((x + cursor - min) * 100) / 100;
       for (const k of LISTS) wall[k].push(...(map[k] || []).map((i) => ({ ...i, x: shift(i.x) })));
       const span = { left: cursor, right: cursor + width, start: shift(map.spawn.x), shift: Math.round((cursor - min) * 100) / 100, bolts: Boolean(map.bolts.length || map.anchors.length) };
-      cursor += width + GAP;
+      cursor += width;
       return span;
     });
     const first = spans.find(Boolean);

@@ -228,14 +228,17 @@
     if (reel.frames.length > MAX) reel.void = true; // too long to keep
   }
 
-  // The go is over. `score` is what it reached, { hold, time, effort, leftover }, or null
+  // The go is over. `score` is what it reached, { hold, time, effort, leftover, strayed }, or null
   function end(score) {
     const reel = tape;
     const now = global.ChalkGame.sample();
     tape = null;
     if (!score || !reel || reel.void || !now) return;
-    if (score.leftover) {
-      if (!pending.length) showPrompt('Not recorded: there was gear up from before. CLEAN IT! first next time.', false);
+    if (score.leftover || score.strayed) {
+      if (!pending.length) {
+        showPrompt(score.leftover ? 'Not recorded: there was gear up from before. CLEAN IT! first next time.'
+          : 'Not recorded: you used holds of the map next door.', false);
+      }
       return;
     }
     film(reel, now);

@@ -60,6 +60,7 @@ The lessons (`tutorial.js`, T1) teach it by doing. The **?** screen keeps the ho
 | C5 | A hold takes one limb (a big one two, see G5). Grabbing one that is full, with a hand or a foot, releases whatever was there. One exception: a foot never takes the hold of your only hand, neither dragged there nor on a body drag. |
 | C6 | A limb let go in the air keeps its position from the shoulder or hip instead of dangling, and moves with the body, so a body drag can carry it further than it could reach. Holding it there is a light job: it costs a little effort and slowly tires the limb, more the further it is from where it would hang, until it drops. A posed limb shows **STOP POSE** on its button; a tap there lets it hang. Grabbing keeps the tiredness (`poiseTireRate`, `poiseEffortDrain`, `poiseMinStrain`). |
 | C7 | Breaking the pose of a hand that holds something lets go of it; its button then says **LET GO**. A cord is pulled up (F2a), a quickdraw falls to the mat and is gone after a few seconds (`litterTime`), and the rope end falls, for your partner to pick up again. An arm too tired to hold the pose does the same, except that a cord just goes back to its place if you stand on the mat. In lessons the cord always goes back. |
+| C8 | One tap presses one button. The yellow buttons count the moment you press, and a button that shows up under your finger takes nothing from that tap. For a moment after a yellow one, no button takes another tap (`doubleTap`). |
 
 ## Finish and auto belay
 
@@ -155,7 +156,7 @@ Note moves that feel wrong here, with what you did and what you expected.
 
 | # | Rule |
 |---|---|
-| M1 | The wall is every loaded map side by side, in list order. The first one gives the start; the arrows travel between them, and restart goes to the start of the map you are on. |
+| M1 | The wall is every loaded map side by side, in list order, close enough that standing at one you see the first holds of the next, unless the one you are on is wide. A climb that uses holds of the map next door is not recorded. The first one gives the start; the arrows travel between them, and restart goes to the start of the map you are on. |
 | M2 | Built-in maps (`maps/*.json`, one route each) are read-only and update with the game. Each file carries its own best recordings, on rope and without, so a map is one piece. To edit one you are asked to make your own copy; the built-in stays. They can be hidden from the wall and put in any order, but not deleted. In the list they are blue, yours are not. The list says which maps you have climbed: only climbs recorded on this device count, not the ones that came with the game or with a shared map. Icons say how a map is climbed: rope if it has bolts or an anchor, auto belay if it has belays, both if both, boulder if neither. A map needs no finish; it just cannot be completed. |
 | M3 | Your maps are saved in the browser. Add one blank, as a copy, from text, from a link to its JSON, or from a share link. While editing one, tap its name to rename it; recordings are kept. |
 | M4 | Every map carries both its auto belays and its bolts and anchors; rope or belay is your setting for what you see. On a map without bolts or an anchor (a boulder) your partner walks off, taking down any gear left behind, and comes back when you return to a route. If you are tied in they stay until you untie. |
