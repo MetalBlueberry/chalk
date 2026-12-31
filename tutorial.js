@@ -695,7 +695,7 @@
   }
 
   function begin(id) {
-    if (run) return;
+    if (run || global.ChalkMaps.editing !== null) return; // the editor would save the lesson's wall over your map
     const lesson = LESSONS[id];
     run = { id, steps: lesson.steps, follow: lesson.follow, risky: lesson.risky, index: 0, from: game.x };
     document.body.classList.add('tutorial');
@@ -721,8 +721,11 @@
 
   // The lessons listed in the ? screen
   function list() {
+    const editing = global.ChalkMaps.editing !== null;
+    $('lessonsShut').classList.toggle('hidden', !editing);
     for (const [id, lesson] of Object.entries(LESSONS)) {
       $(lesson.button).textContent = `${read()?.[id] === true ? '✓ ' : ''}${lesson.title}`;
+      $(lesson.button).disabled = editing;
     }
   }
 

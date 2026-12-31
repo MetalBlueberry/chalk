@@ -512,6 +512,9 @@ body.watching .test-bar { display: none; }
 
 /* Lessons */
 .lessons { display: grid; gap: 6px; justify-items: center; }
+.lessons-shut { margin: 0; color: #fff; font: 700 14px system-ui, sans-serif; text-align: center; }
+.lessons-shut.hidden { display: none; }
+.lessons .primary-btn:disabled { opacity: 0.4; pointer-events: none; }
 .lesson-reset { border: 0; background: none; color: rgba(255, 255, 255, 0.6); font: 700 12px system-ui, sans-serif; text-decoration: underline; padding: 6px; }
 .coach-exit { position: absolute; top: 56px; left: 10px; z-index: 6; border: 0; border-radius: 999px; padding: 8px 14px; background: rgba(15, 23, 42, 0.82); color: #fff; font: 800 12px system-ui, sans-serif; }
 .coach-exit.done { background: #14b8a6; padding: 12px 22px; font-size: 15px; animation: call-out 1.1s ease-in-out infinite; }

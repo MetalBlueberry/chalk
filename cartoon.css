@@ -23,7 +23,7 @@
 .maps-panel, .guide-panel, .overlay-card { border-radius: 24px; }
 .overlay:not(.died) .overlay-stats, .guide-intro, .maps-panel p:not(.share-warning) { color: var(--light); font-weight: 600; }
 .maps-panel h4 { opacity: 0.85; }
-.lesson-reset { color: var(--light); }
+.lesson-reset, .lessons-shut { color: var(--light); }
 .app-version { opacity: 0.6; }
 
 /* Titles: white letters with an ink outline */
