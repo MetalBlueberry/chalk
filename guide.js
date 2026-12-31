@@ -161,11 +161,11 @@
   const titleOf = (pose) => `${pose.id} · ${pose.guide ? pose.guide.title : pose.name}`;
 
   const HOLD_GUIDE = [
-    { title: 'Jug', tip: 'Squarish, or with a hole for your hand. Easy from any direction.', hold: {} },
+    { title: 'Jug', tip: 'A thick lip rolled over the top, with a scoop under it. Easy from any direction.', hold: {} },
     { title: 'Edge', tip: 'A ledge with a shadowed slot along one side. Pull or stand into the slot: hang below a slot on top, or stand right over it. The further you load it from that way, the worse it gets, hands and feet.', hold: { kind: 'edge' }, variants: [0, 45, 90, 180].map((dir, shape) => ({ kind: 'edge', shape, dir })) },
     { title: 'Two-way edge', tip: 'A slot on both opposite sides: top and bottom, or left and right. Load it into whichever suits you.', hold: { kind: 'edge', both: true }, variants: [0, 90, 45].map((dir, shape) => ({ kind: 'edge', shape, dir, both: true })) },
     { title: 'Foot chip', tip: 'Tiny. Only feet can use it.', hold: { kind: 'chip' } },
-    { title: 'Slopers', tip: 'Any hold can be one. Corners are a normal hold; round all over is a sloper. A hand holds about half as much, and a foot slips if it pushes sideways: stand right over it.', hold: { sloper: true }, variants: [{ sloper: true }, { sloper: true, shape: 1 }, { sloper: true, kind: 'edge' }, { sloper: true, kind: 'chip' }] },
+    { title: 'Slopers', tip: 'Any hold can be one. A lip is a normal hold; smooth all over is a sloper. A hand holds about half as much, and a foot slips if it pushes sideways: stand right over it.', hold: { sloper: true }, variants: [{ sloper: true }, { sloper: true, shape: 1 }, { sloper: true, kind: 'edge' }, { sloper: true, kind: 'chip' }] },
     { title: 'Big', tip: 'Jugs and edges can be big: two limbs fit, so you can match hands or share with a foot. A big two-way edge takes two on each side.', hold: { big: true }, variants: [{ big: true, shape: 5 }, { big: true, sloper: true }, { big: true, kind: 'edge' }] },
   ];
 

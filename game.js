@@ -918,7 +918,6 @@
       onWall
     );
     // The dials, where the angle matters: which way each limb pulls, eased so the needle glides, and fading in and out
-    state.com = onWall && evaluation.com;
     state.dials = state.dials || {};
     for (const k of LIMB_KEYS) {
       const limb = state.limbs[k];
@@ -3080,7 +3079,6 @@
     if (!editing || (test && state.mode === 'playing')) drawClimber(state, show ? PARTNER : YOU);
     ctx.globalAlpha = 1;
     if (figure && !behind) drawClimber(figure, show ? YOU : PARTNER);
-    if (!editing) drawBalance();
     if (!editing) drawNeedles();
     if (!editing) drawGrabHelp();
     if (!editing) drawPullStrainArcs();
@@ -3498,17 +3496,6 @@
     ctx.fillRect(-hipW * 0.42, bagY - torsoH * 0.06, hipW * 0.84, 3);
     ctx.restore();
 
-    // Subtle Center-of-Mass (CoM) marker when off floor; drawBalance shows the real one while moving
-    if (who === state && !state.isOnFloor && state.mode === 'playing' && state.input.mode !== 'body') {
-      ctx.save();
-      ctx.strokeStyle = 'rgba(255,255,255,0.65)';
-      ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      ctx.arc(pelvisSX, (pelvisSY + chestSY) * 0.5, 4.5, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.restore();
-    }
-
     // Arms on top
     for (const k of ['LH', 'RH']) {
       drawSingleLimb(k, who);
@@ -3656,25 +3643,6 @@
       }
       circle(ex, ey, 7, within(angles[0]) ? '#22c55e' : within(angles[1]) ? '#facc15' : '#ef4444', '#0f172a', 2.5);
     });
-  }
-
-  // While the body moves, a line down from your centre of mass
-  function drawBalance() {
-    const feet = ['LF', 'RF'].filter((k) => state.limbs[k].holdId !== null);
-    if (state.mode !== 'playing' || state.isOnFloor || state.input.mode !== 'body' || !state.com || !feet.length) return;
-    const x = worldToScreenX(state.com.x);
-    const y = worldToScreenY(state.com.y);
-    ctx.save();
-    ctx.strokeStyle = 'rgba(15, 23, 42, 0.55)';
-    ctx.lineWidth = 2;
-    ctx.setLineDash([4, 6]);
-    ctx.beginPath();
-    ctx.moveTo(x, y);
-    ctx.lineTo(x, worldToScreenY(Math.min(...feet.map((k) => state.limbs[k].y)) - 0.1));
-    ctx.stroke();
-    ctx.setLineDash([]);
-    circle(x, y, 5, '#ffffff', '#0f172a', 2);
-    ctx.restore();
   }
 
   function drawPullStrainArcs() {

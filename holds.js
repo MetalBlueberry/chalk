@@ -1,8 +1,8 @@
 /* Chalk — the kinds of hold: how each design is drawn, and where hands and feet go on it. Shared by the wall, the
  * guide, the bot and poses.html.
  * A hold is { color, shape, kind?, sloper?, big?, dir?, both? }. No kind means a jug, and any kind can be a sloper.
- * `dir` is how far it is turned, in degrees to the left. It only matters for the looks, except on an edge, where it is
- * the way it can be loaded: 0 down, 90 right, 180 up (undercling), 270 left;
+ * `dir` is how far it is turned, in degrees to the left. An edge turns all the way round, and it is the way it can be
+ * loaded: 0 down, 90 right, 180 up (undercling), 270 left. Any other hold only tilts a little, for the looks (level.js);
  * `both` loads the opposite way too.
  */
 (function (global) {
@@ -44,6 +44,21 @@
   // The smooth ones, for slopers. `bolts` as above
   const smooth = (points, bolts) => Object.assign((ctx, r) => flow(ctx, r, points, true), { bolts });
 
+  // The edges, drawn for a downward pull: the top, the belly under it, and how high the lip ends, from left to right.
+  // A two-way one has its top mirrored below
+  const EDGES = [
+    [[[-1.5, -0.2], [-1.25, -0.48], [-0.4, -0.45], [0.5, -0.47], [1.25, -0.48], [1.5, -0.18]], [[1.15, 0.24], [0.4, 0.44], [-0.4, 0.44], [-1.15, 0.24]], [-0.12, -0.1, -0.1, -0.1, -0.12]], // rail
+    [[[-1.42, -0.04], [-1.18, -0.34], [-0.4, -0.26], [0.4, -0.26], [1.18, -0.34], [1.42, -0.04]], [[0.98, 0.61], [0.36, 1.04], [-0.36, 1.04], [-0.98, 0.61]], [0.04, 0.08, 0.12, 0.08, 0.04]], // flange
+    [[[-1.55, -0.3], [-1.25, -0.56], [-0.4, -0.32], [0.5, -0.26], [1.3, -0.52], [1.55, -0.24]], [[1.1, 0.28], [0.3, 0.56], [-0.5, 0.46], [-1.15, 0.16]], [-0.22, -0.08, 0.08, -0.02, -0.18]], // wave
+    [[[-1.35, -0.2], [-1.1, -0.58], [-0.2, -0.64], [0.7, -0.44], [1.3, -0.32], [1.5, -0.02]], [[1.05, 0.42], [0.2, 0.58], [-0.5, 0.92], [-1.08, 0.46]], [-0.1, -0.24, -0.22, -0.04, 0.12]], // chunk
+  ];
+  const shelf = (both) => ([top, belly, lip]) => {
+    const up = both ? 0.24 : 0;
+    const high = top.map(([x, y]) => [x, y - up]);
+    return moulded([...high, ...(both ? high.map(([x, y]) => [x, -y]).reverse() : belly)], lip.map((y, i) => [(i - 2) * 0.82, y - up]),
+      both ? [[0, 0], [-1.05, 0], [1.05, 0]] : [[0, lip[2] + 0.32], [-0.62, lip[1] + 0.28], [0.62, lip[3] + 0.28]]);
+  };
+
   // The normal holds have a lip. The slopers are round all over, with nothing to hook
   const LIPPED = {
     jug: [
@@ -51,8 +66,8 @@
         [[-1.6, -0.36], [-0.85, -0.3], [0.1, -0.42], [0.85, -0.3], [1.6, -0.4]], [[0.04, 0.2], [-0.4, 0.1], [0.46, 0.06]]), // wing
       moulded([[-1.45, -0.35], [-1.05, -0.82], [-0.3, -0.88], [0.4, -0.58], [1, -0.3], [1.46, 0.2], [1.3, 0.55], [0.6, 0.62], [-0.1, 0.8], [-0.8, 0.55], [-1.2, 0.1]],
         [[-1.6, -0.1], [-0.95, -0.38], [-0.2, -0.38], [0.5, -0.08], [1.6, 0.42]], [[-0.15, 0.2], [-0.65, 0.08], [0.42, 0.34]]), // wave
-      moulded([[-1.2, -0.1], [-0.98, -0.8], [-0.3, -1.12], [0.5, -1.08], [1.1, -0.68], [1.24, 0], [1.02, 0.4], [1.16, 0.76], [0.6, 0.88], [0, 1.1], [-0.6, 0.98], [-1.05, 0.62]],
-        [[-1.4, 0.3], [-0.8, -0.16], [-0.42, -0.56], [0.3, -0.6], [0.78, -0.22], [1.4, 0.24]], [[0, 0.24], [-0.4, 0.26], [0.42, 0.26]]), // fan
+      moulded([[-1.2, 0.15], [-0.98, -0.55], [-0.3, -0.87], [0.5, -0.83], [1.1, -0.43], [1.24, 0.25], [1.02, 0.65], [1.16, 1.01], [0.6, 1.13], [0, 1.35], [-0.6, 1.23], [-1.05, 0.87]],
+        [[-1.4, 0.55], [-0.8, 0.09], [-0.42, -0.31], [0.3, -0.35], [0.78, 0.03], [1.4, 0.49]], [[0, 0.49], [-0.4, 0.51], [0.42, 0.51]]), // fan
       moulded([[-1.42, 0.12], [-0.95, -0.62], [0, -0.96], [0.95, -0.62], [1.42, 0.12], [0.85, 0.66], [0, 0.86], [-0.85, 0.66]],
         [[-1.6, 0.2], [-0.75, -0.24], [0, -0.42], [0.75, -0.24], [1.6, 0.2]], [[0, 0.2], [-0.48, 0.26], [0.48, 0.26]]), // shell
       moulded([[-1.36, 0.36], [-1.2, -0.3], [-0.7, -0.86], [0.1, -1], [0.72, -0.86], [1.34, -0.96], [1.42, -0.68], [1.04, -0.26], [1.04, 0.4], [0.7, 0.9], [0, 0.76], [-0.6, 0.62], [-1.12, 0.7]],
@@ -68,14 +83,8 @@
       moulded([[-1.24, 0], [-0.86, -0.7], [0, -0.96], [0.94, -0.86], [1.28, -0.36], [1, 0.36], [0.24, 0.78], [-0.76, 0.72]],
         [[-1.5, 0.3], [-0.6, -0.12], [0.3, -0.3], [1.5, -0.1]], [[0.06, 0.26]]), // slab
     ],
-    // Drawn for a downward pull, with the catching side on top. `lip` is that side's rim as a curve
-    // (start, control, end); `belly` shapes the rest of the rock, from the right end back to the left.
-    edge: [
-      { lip: [-1.4, -0.35, 0, -0.52, 1.4, -0.3], belly: [1.65, 0.6, -1.55, 0.7] },  // rail
-      { lip: [-1.35, -0.3, 0, -0.18, 1.35, -0.36], belly: [1.25, 1.2, -1.15, 1.15] }, // flange
-      { lip: [-1.5, -0.4, 0.2, -0.05, 1.45, -0.46], belly: [1.6, 0.85, -1.3, 0.55] }, // wave
-      { lip: [-1.2, -0.5, -0.2, -0.75, 1.3, -0.22], belly: [1.55, 0.55, -0.6, 1.25] }, // chunk
-    ],
+    edge: EDGES.map(shelf(false)),
+    both: EDGES.map(shelf(true)),
   };
   // A sloper edge: like a normal one, flattish on the side you use and with its belly behind, but all rounded over.
   // `w` to each side, `up` to the side you use and `down` to the back
@@ -103,51 +112,16 @@
       smooth([[-1.15, 0.45], [-0.85, -0.35], [0, -1.02], [0.85, -0.95], [1.18, -0.25], [0.8, 0.62], [-0.1, 1.02], [-0.9, 0.95]], [[0, 0.1]]), // egg
     ],
   };
-  // Edges in the style of the rest. Only on poses.html for now, to choose from. A two-way one has its top mirrored below
-  const EDGES = [
-    [[[-1.5, -0.2], [-1.25, -0.48], [-0.4, -0.45], [0.5, -0.47], [1.25, -0.48], [1.5, -0.18]], [[1.15, 0.24], [0.4, 0.44], [-0.4, 0.44], [-1.15, 0.24]], [-0.12, -0.1, -0.1, -0.1, -0.12]], // rail
-    [[[-1.42, -0.2], [-1.18, -0.5], [-0.4, -0.42], [0.4, -0.42], [1.18, -0.5], [1.42, -0.2]], [[0.98, 0.45], [0.36, 0.88], [-0.36, 0.88], [-0.98, 0.45]], [-0.12, -0.08, -0.04, -0.08, -0.12]], // flange
-    [[[-1.55, -0.3], [-1.25, -0.56], [-0.4, -0.32], [0.5, -0.26], [1.3, -0.52], [1.55, -0.24]], [[1.1, 0.28], [0.3, 0.56], [-0.5, 0.46], [-1.15, 0.16]], [-0.22, -0.08, 0.08, -0.02, -0.18]], // wave
-    [[[-1.35, -0.2], [-1.1, -0.58], [-0.2, -0.64], [0.7, -0.44], [1.3, -0.32], [1.5, -0.02]], [[1.05, 0.42], [0.2, 0.58], [-0.5, 0.92], [-1.08, 0.46]], [-0.1, -0.24, -0.22, -0.04, 0.12]], // chunk
-  ];
-  const shelf = (both) => ([top, belly, lip]) => {
-    const up = both ? 0.24 : 0;
-    const high = top.map(([x, y]) => [x, y - up]);
-    return moulded([...high, ...(both ? high.map(([x, y]) => [x, -y]).reverse() : belly)], lip.map((y, i) => [(i - 2) * 0.82, y - up]),
-      both ? [[0, 0], [-1.05, 0], [1.05, 0]] : [[0, 0.22], [-0.62, 0.17], [0.62, 0.17]]);
-  };
-  const MOULDED = {
-    edge: EDGES.map(shelf(false)),
-    both: EDGES.map(shelf(true)),
-  };
   const designsOf = (hold) => {
     const kind = kindOf(hold);
-    if (hold.moulded && kind === 'edge' && !hold.sloper) return MOULDED[hold.both ? 'both' : 'edge'];
-    return !hold.sloper ? LIPPED[kind] : SMOOTH[kind === 'edge' && hold.both ? 'both' : kind];
+    return (hold.sloper ? SMOOTH : LIPPED)[kind === 'edge' && hold.both ? 'both' : kind];
   };
   const numberOf = (hold) => (hold.shape || 0) % designsOf(hold).length;
   const randomShape = (hold) => Math.floor(Math.random() * designsOf(hold).length);
   const radiusOf = (hold) => (hold.kind === 'chip' ? 0.052 : hold.big ? 0.165 : hold.type === 'finish' ? 0.135 : 0.1);
 
-  // The outline of an edge; a two-way one has the same rim mirrored underneath
-  const edgeBody = ({ lip: [x0, y0, cx, cy, x1, y1], belly }, both) => (ctx, r) => {
-    const tall = both ? 1.5 : 1;
-    ctx.moveTo(x0 * r, y0 * tall * r);
-    ctx.quadraticCurveTo(cx * r, cy * tall * r, x1 * r, y1 * tall * r);
-    if (both) {
-      ctx.quadraticCurveTo((x1 + 0.4) * r, 0, x1 * r, -y1 * tall * r);
-      ctx.quadraticCurveTo(cx * r, -cy * tall * r, x0 * r, -y0 * tall * r);
-      ctx.quadraticCurveTo((x0 - 0.4) * r, 0, x0 * r, y0 * tall * r);
-    } else {
-      const [ax, ay, bx, by] = belly;
-      ctx.bezierCurveTo(ax * r, ay * r, bx * r, by * r, x0 * r, y0 * r);
-    }
-    ctx.closePath();
-  };
-
   // What is drawn, and how it is stretched: a big edge is a longer rail rather than a fatter one
   const designOf = (hold) => designsOf(hold)[numberOf(hold)];
-  const shapeOf = (hold) => (kindOf(hold) === 'edge' && !hold.sloper && !hold.moulded ? edgeBody(designOf(hold), hold.both) : designOf(hold));
   const stretchOf = (hold) => (!hold.big ? [1, 1] : kindOf(hold) === 'edge' ? [1.15, 0.7] : [1.12, 0.92]);
 
   // Where the editor's rotation handles sit: one, or one for each way a two-way edge can be loaded
@@ -196,7 +170,7 @@
     // The first step goes there without drawing
     const move = pen.moveTo;
     pen.moveTo = (x, y) => { at = [x, y]; add(x, y); pen.moveTo = move; };
-    shapeOf(hold)(pen, radiusOf(hold) * (kindOf(hold) === 'edge' ? 1.15 : 1));
+    designOf(hold)(pen, radiusOf(hold) * (kindOf(hold) === 'edge' ? 1.15 : 1));
     return points;
   }
   const turnedBy = (degrees) => {
@@ -238,13 +212,9 @@
 
     const turn = turnedBy(dir);
     const rock = outline.map(turn);
-    const steep = Math.max(0.6, Math.abs(Math.cos(dir * Math.PI / 180)));
-    const upright = Math.cos(dir * Math.PI / 180) < 0 ? 180 : 0;
     // How far up from its middle line the rock goes. Two spots share it, so they stay as far apart however it is turned
-    const standing = outline.map(turnedBy(upright));
-    const up = Math.min(...seats.map((along) => (hold.big
-      ? Math.min(above(standing, [upright ? -along : along, 0]) / steep, above(rock, turn([along, 0])))
-      : above(rock, turn([along, 0])))));
+    const up = Math.min(...seats.map((along) => Math.min(above(rock, turn([along, 0])),
+      above(outline, [along, 0]) / Math.cos(dir * Math.PI / 180))));
     return seats.map((along) => {
       const [x, y] = turn([along, 0]);
       return spot([x, y + (hold.sloper && kind === 'jug' ? up * ON_ROUND[limb] : up + PLACE[limb][kind])], 0);
@@ -265,9 +235,6 @@
       ctx.fill();
     }
   }
-  // Where they go on a normal edge: in the rock behind the slot
-  const EDGE_BOLTS = [[0.21, 0.17, 0.6], [0.5, 0.4, 0.6], [0.35, 0.3, 0.55], [0.24, 0.24, 0.55]];
-
   // What is on the rock, inside its outline.
   // The side of a sloper edge you use takes a wide, soft light
   function dressSlickEdge(ctx, r, hold, design) {
@@ -281,21 +248,6 @@
       }
     }
     return bolts(ctx, r, hold.both ? [0, 0, 0.8] : [0.24, 0.18, 0.6]);
-  }
-  // Each lip of an edge: a rim that takes the light, and the shadowed slot your fingers go into
-  function dressEdge(ctx, r, hold, { lip: [x0, y0, cx, cy, x1, y1] }, pal) {
-    const tall = hold.both ? 1.5 : 1;
-    for (const side of hold.both ? [1, -1] : [1]) {
-      for (const [down, width, style] of [[0.33, 0.34, pal.dark], [0.3, 0.16, 'rgba(15, 23, 42, 0.55)'], [0.04, 0.14, pal.rim]]) {
-        ctx.strokeStyle = style;
-        ctx.lineWidth = width * r;
-        ctx.beginPath();
-        ctx.moveTo(x0 * 0.82 * r, side * (y0 * tall + down) * r);
-        ctx.quadraticCurveTo(cx * r, side * (cy * tall + down) * r, x1 * 0.82 * r, side * (y1 * tall + down) * r);
-        ctx.stroke();
-      }
-    }
-    bolts(ctx, r, hold.both ? [0, 0, 1.3] : EDGE_BOLTS[numberOf(hold)]);
   }
   // Every bolt sits in a hole of its own
   function sunkBolts(ctx, r, [main, ...small], pal) {
@@ -359,13 +311,12 @@
     const pal = paletteFor(hold.color);
     const design = designOf(hold);
     const round = hold.sloper;
-    const outline = shapeOf(hold);
     const place = (dx = 0, dy = 0) => {
       ctx.translate(sx + dx, sy + dy);
       ctx.rotate(-(hold.dir || 0) * Math.PI / 180);
       ctx.scale(...stretchOf(hold));
       ctx.beginPath();
-      outline(ctx, r);
+      design(ctx, r);
     };
 
     ctx.save();
@@ -396,7 +347,6 @@
     ctx.clip();
     ctx.lineCap = 'round';
     if (edge && round) dressSlickEdge(ctx, r, hold, design);
-    else if (edge && !hold.moulded) dressEdge(ctx, r, hold, design, pal);
     else {
       if (round) dressSmooth(ctx, r, design, pal, hold.dir);
       else for (const side of hold.both ? [1, -1] : [1]) {

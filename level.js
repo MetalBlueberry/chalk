@@ -17,6 +17,13 @@
 
   const num = (v, min, max) => typeof v === 'number' && v >= min && v <= max;
 
+  // An edge turns all the way round. Anything else tilts up to MOST_TILT degrees to each side, and stops there
+  const MOST_TILT = 45;
+  function turnOf(kind, dir) {
+    if (kind === 'edge' || dir <= MOST_TILT || dir >= 360 - MOST_TILT) return dir;
+    return dir < 180 ? MOST_TILT : 360 - MOST_TILT;
+  }
+
   // Returns a clean copy, or throws with a message a person can act on
   function parse(text) {
     const d = JSON.parse(text);
@@ -31,7 +38,7 @@
       if (['edge', 'chip'].includes(h.kind)) hold.kind = h.kind;
       if (h.sloper || h.kind === 'sloper') hold.sloper = true; // it was a kind of its own once
       if (h.big && hold.kind !== 'chip') hold.big = true;
-      if (num(h.dir, 0, 359) && h.dir) hold.dir = h.dir;
+      if (num(h.dir, 0, 359) && turnOf(hold.kind, h.dir)) hold.dir = turnOf(hold.kind, h.dir);
       if (hold.kind === 'edge' && h.both) hold.both = true;
       if (h.type === 'finish') hold.type = 'finish';
       else if ((h.start === 1 || h.start === 2) && hold.kind !== 'chip') hold.start = hold.big ? h.start : 1;
@@ -131,5 +138,5 @@
       (level.images?.length ? `,\n  "images": [\n${list(level.images)}\n  ]` : '') + '\n}';
   };
 
-  global.ChalkLevel = { parse, stringify, bounds, mapHash, beside, ends, isBoulder, boulderNeeds, styles, endAt };
+  global.ChalkLevel = { MOST_TILT, turnOf, parse, stringify, bounds, mapHash, beside, ends, isBoulder, boulderNeeds, styles, endAt };
 })(window);

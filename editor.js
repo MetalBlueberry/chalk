@@ -212,7 +212,7 @@
     if (pick.sloper) hold.sloper = true;
     if (pick.big) hold.big = true;
     if (pick.start) hold.start = pick.start;
-    if (pick.dir) hold.dir = pick.dir;
+    if (L.turnOf(pick.kind, pick.dir)) hold.dir = L.turnOf(pick.kind, pick.dir);
     if (pick.kind === 'edge' && pick.both) hold.both = true;
   }
 
@@ -220,6 +220,7 @@
     b.addEventListener('click', () => {
       pick.tool = 'hold';
       pick.kind = b.dataset.kind;
+      if (L.turnOf(pick.kind, pick.dir) !== pick.dir) pick.dir = 0; // an edge turned further than this kind can be
       if (pick.kind === 'chip') { // hands cannot use it
         pick.big = false;
         pick.start = 0;
@@ -251,6 +252,7 @@
   });
   $('turnBtn').addEventListener('click', () => {
     pick.dir = (pick.dir + 15) % 360;
+    if (L.turnOf(pick.kind, pick.dir) !== pick.dir) pick.dir = 360 - L.MOST_TILT; // on from the other side
     changeSelected(dress);
     refresh();
   });
@@ -640,7 +642,8 @@
       const was = spin.from[i];
       item.x = round(cx + (was.x - cx) * cos - (was.y - cy) * sin);
       item.y = round(cy + (was.x - cx) * sin + (was.y - cy) * cos);
-      face(item, (was.dir || 0) + spin.angle);
+      // Edges turn along, and other holds keep how they stand, unless it is the only one: then it is the one to turn
+      if (was.kind === 'edge' || items.length === 1) face(item, L.turnOf(was.kind, ((was.dir || 0) + spin.angle) % 360));
     });
     putPivot(spin.centre);
   }
@@ -819,7 +822,7 @@
     if (!world) return;
     const hold = drag.level.holds[drag.block];
     const angle = Math.atan2(world.x - hold.x, hold.y - world.y) * 180 / Math.PI - drag.turn;
-    pick.dir = ((Math.round(angle / 5) * 5) % 360 + 360) % 360;
+    pick.dir = L.turnOf(pick.kind, ((Math.round(angle / 5) * 5) % 360 + 360) % 360);
     dress(hold);
     game.setLevel(drag.level);
     drag.moved = true;
