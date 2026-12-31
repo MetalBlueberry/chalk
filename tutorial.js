@@ -330,7 +330,7 @@
     {
       use: 'RH',
       tap: true,
-      say: () => 'It stays posed, and slowly tires. To release it and let it hang, tap its card: STOP POSE.',
+      say: () => 'It stays posed. It does not tire, but it does not rest either. To let it hang and rest, tap its card: STOP POSE.',
       done: (s) => !s.limbs.RH.poise,
     },
     // Then onto the wall
@@ -703,6 +703,7 @@
   function begin(id) {
     if (run || global.ChalkMaps.editing !== null) return; // the editor would save the lesson's wall over your map
     const lesson = LESSONS[id];
+    write({ ...read(), offered: true }); // closing the page halfway is an answer too
     run = { id, steps: lesson.steps, follow: lesson.follow, risky: lesson.risky, index: 0, from: game.x };
     document.body.classList.add('tutorial');
     $('lessonOffer').classList.add('hidden');
@@ -712,9 +713,13 @@
     enter(0);
   }
 
+  // Lesson 1 skipped, or left halfway, counts as done: it is not offered again
+  const skipBasics = () => write({ ...read(), basics: true });
+
   // Back to your wall, where you were
   function end() {
-    const { from } = run;
+    const { id, from } = run;
+    if (id === 'basics') skipBasics();
     run = null;
     document.body.classList.remove('tutorial');
     $('coachExitBtn').classList.add('hidden');
@@ -751,7 +756,7 @@
   nudge();
   $('lessonStartBtn').addEventListener('click', () => begin('basics'));
   $('lessonSkipBtn').addEventListener('click', () => {
-    write({ skipped: true });
+    skipBasics();
     $('lessonOffer').classList.add('hidden');
   });
 

@@ -95,10 +95,9 @@
     unhookTime: 1,            // a hand has to stay at the waist this long to take the belay off (s)
     doubleTap: 0.35,          // after a yellow button, no button takes a tap for this long (s)
     lowerSpeed: 0.7,          // how fast the belay lets you down (m/s)
-    // A limb held in the air (see RULES.md C6): these are for one far out, scaled down nearer to hanging
-    poiseTireRate: 0.1,       // fatigue/sec: it drops after about 10 s
+    // A limb held in the air (see RULES.md C6): for one far out, scaled down nearer to hanging
     poiseEffortDrain: 0.5,    // effort/sec
-    poiseMinStrain: 0.25,     // share of both for a limb held close to where it would hang
+    poiseMinStrain: 0.25,     // share of it for a limb held close to where it would hang
     walkDragPx: 45,           // body drag beyond this (px) starts walking on the mat
     walkSpeed: 2.4,           // m/s with a short drag...
     walkBoost: 1.8,           // ...up to this many times that with a long one

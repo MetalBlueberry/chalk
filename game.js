@@ -958,7 +958,7 @@
 
       if (ropeTaut()) {
         limb.tension = lerp(limb.tension, 0, Math.min(1, dt * 10));
-        limb.fatigue = Math.max(0, limb.fatigue - CONFIG.holdRecoveryRate * dt);
+        if (!limb.poise) limb.fatigue = Math.max(0, limb.fatigue - CONFIG.holdRecoveryRate * dt);
         continue;
       }
 
@@ -972,17 +972,8 @@
         limb.drain = Math.max(high, legDrain);
         limb.fatigue = Math.min(1, limb.fatigue + limb.drain * dt);
       } else if (limb.poise) {
-        // Held in the air: it tires slowly, and in the end drops to hanging
-        const strain = poiseStrain(k);
-        poiseDrain += strain * CONFIG.poiseEffortDrain;
-        limb.drain = CONFIG.poiseTireRate * strain;
-        limb.fatigue = Math.min(1, limb.fatigue + limb.drain * dt);
-        if (limb.fatigue >= 1 && !sandbox()) {
-          limb.poise = null;
-          dropHeld(k, true); // a spent arm lets go of what it holds
-          spawnFloater(limb.x, limb.y + 0.14, 'TIRED', '#f97316');
-          triggerHaptic(20);
-        }
+        // Held in the air: a little effort, but it neither tires nor rests
+        poiseDrain += poiseStrain(k) * CONFIG.poiseEffortDrain;
       } else if (!isAnchored || (state.isOnFloor && limb.onFloor)) {
         limb.fatigue = Math.max(0, limb.fatigue - (limb.sore ? CONFIG.soreRecoveryRate
           : CONFIG.freeRecoveryRate * (onWall ? CONFIG.wallRecovery : 1)) * dt);
@@ -1220,11 +1211,11 @@
   }
 
   // The pose is broken: what the hand holds is let go. A cord is pulled up, the rest falls
-  function dropHeld(key, tired = false) {
+  function dropHeld(key) {
     const limb = state.limbs[key];
     if (state.cord?.key === key) {
-      // Over its place it just stays there. So it does in a lesson, or if your arm gave up while you stood on the mat
-      const back = cordHome(limb) || coach || (tired && state.isOnFloor);
+      // Over its place it just stays there. So it does in a lesson
+      const back = cordHome(limb) || coach;
       state.reels[state.cord.index] = { x: limb.x, y: limb.y, up: !back };
       state.cord = null;
       spawnFloater(limb.x, limb.y + 0.14, back ? 'CORD BACK' : 'LET GO', back ? '#22c55e' : '#f97316');
@@ -3640,7 +3631,7 @@
   }
 
   // Green recovers, yellow holds steady, orange tires and red tires as fast as it can. How much is left shows in the shaking
-  const limbColor = (limb, alpha) => stressToColor(!limb.drain ? limb.tension : limb.drain < TIRE_MOST ? 0.6 : 1, alpha);
+  const limbColor = (limb, alpha) => stressToColor(limb.poise ? CONFIG.steadyMax : !limb.drain ? limb.tension : limb.drain < TIRE_MOST ? 0.6 : 1, alpha);
 
   function drawSingleLimb(k, who) {
     const ik = who.ik[k];
@@ -4125,10 +4116,10 @@
       else if (state.cord?.key === q.key) status = 'HAS CORD';
       else if (state.draws[q.key]) status = 'HAS DRAW';
       else if (state.rope.carry === q.key) status = 'HAS ROPE';
-      else if (limb.poise) status = limb.fatigue > 0.72 ? 'TIRING' : 'POISED';
+      else if (limb.poise) status = 'POISED';
 
       ctx.font = `700 10px ${ROUNDED}`;
-      ctx.fillStyle = status === 'STRAIN!' || status === 'TIRING' ? '#7f1d1d' : isActive || advice ? PAD.ink : '#433a2c';
+      ctx.fillStyle = status === 'STRAIN!' ? '#7f1d1d' : isActive || advice ? PAD.ink : '#433a2c';
       const captionY = q.ly + 29 * size;
       // A limb holding a pose says so: tap the card to let it hang
       if (limb.poise && !isActive) {
