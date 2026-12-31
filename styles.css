@@ -393,7 +393,8 @@ body {
 .top-banner.hidden { display: none; }
 .shout { position: absolute; right: 10px; bottom: calc(43% + 8px); z-index: 4; padding: 10px 16px; border-radius: 999px; border: 2px solid #0f172a; background: #facc15; color: #0f172a; font: 900 13px system-ui, sans-serif; box-shadow: 0 3px 10px rgba(0, 0, 0, 0.35); touch-action: none; }
 .shout.hidden { display: none; }
-.shout.lower { bottom: calc(43% + 56px); }
+.hint-banner:not(.hidden) ~ .shout.how { bottom: calc(43% + 20px); }
+.shout.lower, .hint-banner ~ .shout.how.up { bottom: calc(43% + 56px); }
 .test-bar:not(.hidden) ~ .top-banner { top: 100px; }
 
 /* Falling without the belay: the screen darkens and the words come up slowly, after you have seen the fall */
@@ -462,7 +463,6 @@ body {
 .maps-add { display: flex; flex-wrap: wrap; gap: 6px; }
 
 /* Recorded climbs */
-.map-nav #howBtn { margin-left: 4px; background: #a855f7; }
 .save-prompt { position: absolute; left: 50%; bottom: calc(43% + 56px); transform: translateX(-50%); z-index: 12; display: flex; align-items: center; gap: 6px; width: max-content; max-width: 94%; padding: 6px 6px 6px 12px; border-radius: 999px; background: rgba(15, 23, 42, 0.94); border: 1px solid #5eead4; color: #fff; font: 700 12px system-ui, sans-serif; }
 .save-prompt.inside { position: static; transform: none; flex-wrap: wrap; justify-content: center; max-width: 100%; margin: 0 auto 12px; border-radius: 14px; padding: 8px 12px; }
 .save-prompt button, .show-bar button { border: 0; border-radius: 999px; padding: 7px 12px; background: rgba(255, 255, 255, 0.14); color: #fff; font: 800 12px system-ui, sans-serif; }

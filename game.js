@@ -71,6 +71,7 @@
   const topBannerEl = document.getElementById('topBanner');
   const shoutBtn = document.getElementById('shoutBtn');
   const lowerBtn = document.getElementById('lowerBtn');
+  const howBtn = document.getElementById('howBtn');
 
   let view = {
     width: 390,
@@ -452,7 +453,7 @@
 
   // Horizontal camera: the climber stays in the middle, also at the edges of the board (the wall is drawn on past them)
   function cameraTargetX() {
-    return state.pelvisX - view.width / view.scale / 2;
+    return (state.lookX ?? state.pelvisX) - view.width / view.scale / 2; // lookX: a playback starting or ending
   }
 
   // On the mat, holding the body control far to one side walks along the wall
@@ -1754,7 +1755,7 @@
     ctx.save();
     ctx.font = `${say.urgent ? 900 : 700} 12px system-ui, sans-serif`;
     // The shout button sits in the bottom right corner: stay out of its way
-    const taken = shoutBtn.classList.contains('hidden') ? 0 : shoutBtn.offsetWidth + 10;
+    const taken = Math.max(0, ...[shoutBtn, howBtn].filter((b) => b.offsetWidth).map((b) => b.offsetWidth + 10));
     const widest = Math.min(270, view.width - 36 - taken);
     const lines = [''];
     for (const word of say.text.split(' ')) {
@@ -2030,21 +2031,60 @@
     ctx.restore();
   }
 
-  // Keeps the watcher beside the line the climber is taking, and on screen
+  // Around a playback everybody walks: the further to go, the quicker, so that nobody waits long
+  function walkStep(from, to, dt) {
+    const speed = Math.max(CONFIG.belayerSpeed, Math.abs(to - from) / 1.2);
+    return clamp(to - from, -speed * dt, speed * dt);
+  }
+
+  // You, watching, walk to x. True once there
+  function walkYou(x, dt) {
+    const bel = state.belayer;
+    const move = walkStep(bel.x, x, dt);
+    bel.x += move;
+    if (Math.abs(move) > 0.001) bel.walk += dt * 9;
+    return Math.abs(x - bel.x) < 0.001;
+  }
+
+  // The climber of a playback walks along the mat to x. True once there
+  function stroll(x, dt) {
+    const move = walkStep(state.pelvisX, x, dt);
+    state.pelvisX = state.desiredPelvisX = state.pelvisX + move;
+    state.isOnFloor = true;
+    const { anchors } = getBodyAnchors(state.pelvisX, state.pelvisY, state.tilt);
+    for (const k of LIMB_KEYS) {
+      const limb = state.limbs[k];
+      limb.tension = limb.fatigue = 0;
+      if (LIMB_META[k].isArm) {
+        const hang = hangSpot(k, anchors[k]);
+        limb.x = lerp(limb.x + move, hang.x, Math.min(1, dt * 6));
+        limb.y = lerp(limb.y, hang.y, Math.min(1, dt * 6));
+      } else {
+        limb.onFloor = true;
+        if (!limb.step) limb.y = 0;
+      }
+    }
+    stepFeet(dt);
+    return Math.abs(x - state.pelvisX) < 0.001;
+  }
+
+  // What every moment of a playback ends with
+  function showTick(dt) {
+    state.time += dt;
+    ageEffects(dt);
+    updateIK(dt);
+    updateCamera(dt);
+  }
+
+  // Keeps the watcher beside the line the climber is taking, and on screen. True once there
   function stepAside(dt, ahead) {
     const width = view.width / view.scale;
     const left = cameraTargetX() + 0.25;
     const right = left + width - 0.5;
     const spot = (side) => (side > 0 ? Math.max(ahead.hi + 0.4, state.pelvisX + 1.1) : Math.min(ahead.lo - 0.4, state.pelvisX - 1.1));
     const fits = (side) => spot(side) >= left && spot(side) <= right;
-    const bel = state.belayer;
-    const first = !state.side;
-    if (first) state.side = fits(1) ? 1 : -1;
-    else if (!fits(state.side) && fits(-state.side)) state.side = -state.side;
-    const target = clamp(spot(state.side), left, right);
-    const move = first ? target - bel.x : clamp(target - bel.x, -1.6 * dt, 1.6 * dt);
-    bel.x += move;
-    if (!first && Math.abs(move) > 0.001) bel.walk += dt * 9;
+    if (!fits(state.side) && fits(-state.side)) state.side = -state.side;
+    return walkYou(clamp(spot(state.side), left, right), dt);
   }
 
   // Quickdraws on your waist and in your hands, over the climber
@@ -2185,7 +2225,8 @@
     const covered = Math.max(spoken + bannerRoom(), coach ? 90 : 0);
     if (covered) clampedTarget = Math.min(clampedTarget, Math.min(state.limbs.LF.y, state.limbs.RF.y) - (covered + 8) / view.scale);
     state.camBottom = lerp(state.camBottom, clampedTarget, Math.min(1, dt * 5.2));
-    state.camX = lerp(state.camX, targetX, Math.min(1, dt * 8));
+    const pan = (targetX - state.camX) * Math.min(1, dt * 8);
+    state.camX += show ? clamp(pan, -5 * dt, 5 * dt) : pan; // to and from a playback, it glides
   }
 
   // ---------------------------------------------------------------------------
@@ -3881,6 +3922,9 @@
     // Held tight but still on the wall, you can also ask to come down
     lowerBtn.classList.toggle('hidden', !(ropeLocked() && call === 'SLACK!'));
     if (call && shoutBtn.textContent !== call) shoutBtn.textContent = call;
+    // Your partner can only show you while you stand on the mat
+    howBtn.classList.toggle('hidden', Boolean(show || editing || test || coach || state.knot) || state.mode !== 'playing' || !state.isOnFloor);
+    howBtn.classList.toggle('up', Boolean(call)); // above the shout, when there is one
     effortValueEl.textContent = Math.round(state.effort);
     effortMeterEl.classList.toggle('straining', state.effortRate > 2.2);
 
@@ -4094,15 +4138,62 @@
         },
       };
     },
-    // Playback: a climber of its own takes the wall, and yours is put back afterwards
-    watch(rope, x) {
-      if (!show) {
-        show = { state, level, banner: topBannerEl.textContent, over: !endOverlayEl.classList.contains('hidden') };
-      }
+    // Playback: your partner takes the wall while you watch, and all is put back afterwards.
+    // `first` is the frame the climb starts with. They come in from off screen, or from where they stand
+    watch(rope, first) {
+      const you = state;
+      show = { state, level, banner: topBannerEl.textContent, over: !endOverlayEl.classList.contains('hidden') };
       level = { ...show.level, rope };
-      resetGame(x);
-      state.hasInteracted = true;
+      const x = first[0];
+      const width = view.width / view.scale;
+      // You watch from the side you are on, and they come from the other
+      const side = (rope ? first[11] < x : you.pelvisX < x - 0.05) ? -1 : 1;
+      const outside = side > 0 ? Math.min(you.camX, x - width / 2) - 0.4 : Math.max(you.camX, x - width / 2) + width + 0.4;
+      resetGame(you.belayer.here ? you.belayer.x : outside);
+      Object.assign(state, {
+        hasInteracted: true, hushed: true, side, lookX: x, camX: you.camX, camBottom: you.camBottom,
+        belayer: { x: you.pelvisX, walk: 0, here: true },
+      });
       hintBannerEl.classList.add('hidden');
+    },
+    // Your partner walks to the start of the climb and you out of the way. True once both are there
+    walkIn(dt, first, ahead) {
+      const there = stroll(first[0], dt);
+      const clear = level.rope ? walkYou(first[11], dt) : stepAside(dt, ahead);
+      showTick(dt);
+      if (!there || !clear) return false;
+      state.lookX = null; // from here on the camera follows the climb
+      return true;
+    },
+    // Your partner walks off, or back to their place by the rope, and you to where you were. True once done
+    walkOut(dt) {
+      const { state: you, level: yours } = show;
+      Object.assign(state, {
+        hushed: true, lookX: you.pelvisX, hooked: null, cord: null, rope: freshRope(),
+        placed: [], clipped: [], draws: { LH: false, RH: false },
+      });
+      const stays = yours.rope && you.belayer.here;
+      const outside = you.pelvisX + (state.pelvisX >= you.pelvisX ? 1 : -1) * (view.width / view.scale / 2 + 0.4);
+      const gone = stroll(stays ? you.belayer.x : outside, dt);
+      const home = walkYou(you.pelvisX, dt);
+      showTick(dt);
+      if (!gone || !home || Math.abs(state.camX - cameraTargetX()) > 0.02) return false;
+      Object.assign(you, { camX: state.camX, camBottom: state.camBottom });
+      if (!stays) you.belayer.here = false;
+      return true;
+    },
+    // The climber of a playback as a frame, in metres...
+    posture: () => [
+      state.pelvisX, state.pelvisY, state.tilt,
+      ...LIMB_KEYS.flatMap((k) => [state.limbs[k].x, state.limbs[k].y]),
+      state.belayer.x,
+      ...LIMB_KEYS.map((k) => state.limbs[k].tension || 0),
+    ],
+    // ...and the same one standing on the mat right below
+    standing() {
+      const x = state.pelvisX;
+      const rest = { LH: [-0.34, 0.7], RH: [0.34, 0.7], LF: [-0.14, 0], RF: [0.14, 0] };
+      return [x, 0.72, 0, ...LIMB_KEYS.flatMap((k) => [x + rest[k][0], rest[k][1]]), state.belayer.x, 0, 0, 0, 0];
     },
     unwatch() {
       if (!show) return;
@@ -4128,11 +4219,12 @@
         limb.y = frame[4 + i * 2];
         limb.tension = limb.fatigue = frame[12 + i];
         limb.onFloor = !LIMB_META[k].isArm && limb.y <= 0.02;
+        limb.step = null; // the walk in is over
       });
       if (level.rope) { // holding the rope, you stand where you did
         state.belayer.walk += Math.abs(frame[11] - state.belayer.x) * 9;
         state.belayer.x = frame[11];
-      } else stepAside(dt, ahead);
+      } else if (ahead) stepAside(dt, ahead);
       if (gear) {
         // The gear was saved by where it is, so find it again on this wall
         const find = (items, p) => items.findIndex((b) => Math.hypot(b.x - p[0], b.y - p[1]) < 0.05);
@@ -4154,10 +4246,7 @@
       if (audible) showSounds(before, gear?.low);
       else window.ChalkAudio?.stopLowering();
       showSweat(seconds, audible);
-      state.time += dt;
-      ageEffects(dt);
-      updateIK(dt);
-      updateCamera(dt);
+      showTick(dt);
     },
     // Carry on where you are after switching between rope and auto belay
     keepPlace() {

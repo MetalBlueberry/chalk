@@ -328,9 +328,12 @@
   // ---------------------------------------------------------------------------
   // Playback
   // ---------------------------------------------------------------------------
+  // Its parts: 'in' (your partner walks to the start), 'climb' and 'out' (they walk away). In between, 'ease'
+  // moves the climber smoothly from how they are to how the next part begins
   let show = null;
 
   function watch(climb) {
+    stop();
     const game = global.ChalkGame;
     const M = global.ChalkMaps;
     const shift = M.shiftAt(game.x);
@@ -349,8 +352,8 @@
       placed: (g.placed || []).map(at),
       clipped: (g.clipped || []).map(at),
     }]);
-    show = { frames, gear, fps: [5, 10, 20].includes(climb.fps) ? climb.fps : 10, t: 0, rest: 0, speed: 1, paused: false };
-    game.watch(style(climb) === 'rope', frames[0][0] / 100);
+    show = { frames, gear, fps: [5, 10, 20].includes(climb.fps) ? climb.fps : 10, t: 0, rest: 0, speed: 1, paused: false, part: 'in' };
+    game.watch(style(climb) === 'rope', frames[0].map((v) => v / 100));
     document.body.classList.add('watching');
     $('showBar').classList.remove('hidden');
     $('showPauseBtn').textContent = '❚❚';
@@ -358,24 +361,64 @@
     play(0);
   }
 
+  // Where the climber is about to be from frame i on, so whoever watches can stay out of the way
+  function aheadOf(i) {
+    const xs = show.frames.slice(i, i + show.fps * 3).flatMap((f) => [0, 3, 5, 7, 9].map((j) => f[j] / 100));
+    return { lo: Math.min(...xs), hi: Math.max(...xs) };
+  }
+
+  function ease(to, time, next, ahead) {
+    Object.assign(show, { part: 'ease', next, eased: { from: global.ChalkGame.posture(), to, time, t: 0, ahead } });
+  }
+
+  // Down to the mat from wherever the climber is, then away
+  function leave() {
+    if (!show) return;
+    if (show.next === 'out') { // asked twice: no waiting for the walk
+      stop();
+      return;
+    }
+    show.paused = false;
+    $('showPauseBtn').textContent = '❚❚';
+    const height = global.ChalkGame.posture()[1] - 0.72;
+    ease(global.ChalkGame.standing(), 0.3 + Math.max(0, height) / 2, 'out', null);
+  }
+
   function play(dt) {
     if (!show) return;
+    const step = show.paused ? 0 : dt * show.speed;
+    if (show.part === 'in') {
+      const first = show.frames[0].map((v) => v / 100);
+      if (global.ChalkGame.walkIn(step, first, aheadOf(0))) ease(first, 0.35, 'climb', aheadOf(0));
+      return;
+    }
+    if (show.part === 'ease') {
+      const e = show.eased;
+      e.t = Math.min(1, e.t + step / e.time);
+      const k = e.t * e.t * (3 - 2 * e.t);
+      global.ChalkGame.pose(e.from.map((v, j) => v + (e.to[j] - v) * k), null, step, false, e.ahead, 0);
+      if (e.t >= 1) show.part = show.next;
+      return;
+    }
+    if (show.part === 'out') {
+      if (global.ChalkGame.walkOut(step)) stop();
+      return;
+    }
     const last = show.frames.length - 1;
-    if (!show.paused) show.t = Math.min(last, show.t + dt * show.fps * show.speed);
-    let again = false;
-    if (show.t >= last && (show.rest += dt) > 2) { show.t = 0; show.rest = 0; again = true; } // and once more
-    const seconds = (show.t - (show.was || 0)) / show.fps; // of the climb; negative on starting over
+    show.t = Math.min(last, show.t + step * show.fps);
+    if (show.t >= last && (show.rest += step) > 0.8) {
+      leave();
+      return;
+    }
+    const seconds = (show.t - (show.was || 0)) / show.fps; // of the climb
     show.was = show.t;
     const i = Math.floor(show.t);
     const a = show.frames[i];
     const b = show.frames[Math.min(last, i + 1)];
     const frame = a.map((v, j) => (v + (b[j] - v) * (show.t - i)) / 100);
     const gear = show.gear.filter(([from]) => from <= i).pop();
-    // Where the climber is about to be, so whoever watches can stay out of the way
-    const xs = show.frames.slice(i, i + show.fps * 3).flatMap((f) => [0, 3, 5, 7, 9].map((j) => f[j] / 100));
-    const ahead = { lo: Math.min(...xs), hi: Math.max(...xs) };
-    // No sound while paused, or for the jump back to the start
-    global.ChalkGame.pose(frame, gear && gear[1], dt, dt > 0 && !show.paused && !again, ahead, seconds);
+    // No sound while paused
+    global.ChalkGame.pose(frame, gear && gear[1], dt, step > 0, aheadOf(i), seconds);
   }
 
   function stop() {
@@ -477,7 +520,7 @@
       show.speed = show.speed === 1 ? 2 : show.speed === 2 ? 4 : 1;
       $('showSpeedBtn').textContent = `${show.speed}×`;
     });
-    $('showStopBtn').addEventListener('click', stop);
+    $('showStopBtn').addEventListener('click', leave);
   }
 
   global.ChalkClimbs = { start, record, play, stop, absorb, adopt, yours, forget, proves, ship, isShipped, proof, progress, warning, clean, slim };
