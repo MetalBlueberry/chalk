@@ -248,10 +248,13 @@
     rope: ['Rope', '<path d="M7 3c8 4-8 10 0 13s12-3 6-4-4 6 2 9"/>'],
     belay: ['Auto belay', '<path d="M8 3h8v6H8zM12 9v6"/><circle cx="12" cy="18" r="3"/>'],
   };
-  const stylesOf = (map) => [...(map.bolts.length || map.anchors.length ? ['rope'] : []), ...(map.belays.length ? ['belay'] : [])];
+  function stylesOf(map) {
+    const gear = [...(map.bolts.length || map.anchors.length ? ['rope'] : []), ...(map.belays.length ? ['belay'] : [])];
+    return gear.length ? gear : ['boulder'];
+  }
   function styleIcons(styles) {
     const icons = document.createElement('i');
-    icons.innerHTML = (styles.length ? styles : ['boulder'])
+    icons.innerHTML = styles
       .map((s) => `<svg viewBox="0 0 24 24" role="img" aria-label="${STYLES[s][0]}"><title>${STYLES[s][0]}</title>${STYLES[s][1]}</svg>`).join('');
     return icons;
   }
@@ -433,7 +436,38 @@
         }
         return row;
       }));
+      sift();
     }
+
+    // Only the maps of one kind, or with these letters in their name. The rows stay in place, so they still match the list
+    let only = null;
+    const plainText = (text) => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+    function sift() {
+      const words = plainText($('mapSearch').value).split(/\s+/).filter(Boolean);
+      const rows = [...$('mapsList').children];
+      list.forEach((entry, i) => {
+        const name = plainText(nameOf(entry));
+        rows[i].hidden = !words.every((w) => name.includes(w)) || Boolean(only && !stylesOf(mapOf(entry)).includes(only));
+      });
+      $('mapsList').classList.toggle('filtered', Boolean(only || words.length));
+      $('mapsNone').classList.toggle('hidden', !rows.length || rows.some((row) => !row.hidden));
+      for (const b of $('mapFilters').children) {
+        b.classList.toggle('on', b.dataset.style === only);
+        b.setAttribute('aria-pressed', b.dataset.style === only);
+      }
+    }
+    $('mapSearch').addEventListener('input', sift);
+    $('mapSearch').addEventListener('keydown', (e) => { if (e.key === 'Enter') e.target.blur(); }); // puts the phone keyboard away
+    $('mapFilters').append(...['rope', 'belay', 'boulder'].map((kind) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.dataset.style = kind;
+      const icon = styleIcons([kind]);
+      icon.setAttribute('aria-hidden', 'true');
+      b.append(icon, { rope: 'Rope', belay: 'Belay', boulder: 'Boulder' }[kind]);
+      b.addEventListener('click', () => { only = only === kind ? null : kind; sift(); });
+      return b;
+    }));
 
     let outgoing = null; // what the share screen would put in a file: { name, data }
 
@@ -543,6 +577,8 @@
 
     function open() {
       $('mapsText').value = '';
+      $('mapSearch').value = '';
+      only = null;
       render();
       overlay.classList.remove('hidden');
     }
