@@ -1,0 +1,104 @@
+/* The menus drawn like the game: plywood panels, thick ink outlines, flat bright colours and hard shadows.
+ * Loaded last. It only changes the look: sizes and places are in styles.css and guide.css */
+:root {
+  --ink: #0f172a;
+  --paper: #fffaf0;
+  --sky: #bae6fd;
+  --yellow: #facc15;
+  --teal: #2dd4bf;
+  --rounded: ui-rounded, "SF Pro Rounded", "Arial Rounded MT Bold", "Varela Round", system-ui, sans-serif;
+}
+
+/* Panels: a board of the climbing wall, with its rows of bolt holes */
+.maps-panel, .guide-panel, .overlay:not(.died) .overlay-card, .sound-menu {
+  border: 3px solid var(--ink);
+  background:
+    radial-gradient(circle, rgba(92, 72, 48, 0.16) 2px, transparent 2.6px) 0 0 / 34px 34px,
+    linear-gradient(#efe4cf, #dccbae);
+  box-shadow: 0 6px 0 var(--ink);
+  color: var(--ink);
+  font-family: var(--rounded);
+}
+.maps-panel, .guide-panel, .overlay-card { border-radius: 24px; }
+.overlay:not(.died) .overlay-stats, .guide-intro, .maps-panel p:not(.share-warning) { color: #433a2c; font-weight: 600; }
+.maps-panel h4 { opacity: 0.85; }
+.lesson-reset { color: #433a2c; }
+.app-version { opacity: 0.6; }
+
+/* Titles: white letters with an ink outline */
+.maps-panel h2, .guide-panel h2, .overlay:not(.died) h2 {
+  color: #fff;
+  font-family: var(--rounded);
+  font-size: 27px;
+  font-weight: 900;
+  line-height: 1.15;
+  letter-spacing: 0.02em;
+  text-shadow:
+    2px 0 var(--ink), -2px 0 var(--ink), 0 2px var(--ink), 0 -2px var(--ink),
+    1.5px 1.5px var(--ink), -1.5px 1.5px var(--ink), 1.5px -1.5px var(--ink), -1.5px -1.5px var(--ink),
+    0 5px var(--ink);
+}
+.overlay:not(.died) .overlay-badge { border: 2px solid var(--ink); background: var(--teal); color: var(--ink); }
+
+/* Buttons: thick keys that go down when pressed */
+.maps-panel button, .maps-file, .overlay:not(.died) .primary-btn, .map-nav #mapNameBtn {
+  border: 2.5px solid var(--ink);
+  border-radius: 14px;
+  background: var(--paper);
+  box-shadow: 0 4px 0 var(--ink);
+  color: var(--ink);
+  font-family: var(--rounded);
+  font-weight: 800;
+}
+.overlay:not(.died) .primary-btn { background: var(--yellow); font-weight: 900; }
+.overlay:not(.died) .lessons .primary-btn { background: #38bdf8; }
+.overlay:not(.died) .primary-btn:active, .map-nav #mapNameBtn:active { transform: translateY(3px); filter: none; box-shadow: 0 1px 0 var(--ink); }
+.map-filters button.on { border-color: var(--ink); background: var(--teal); }
+.map-nav #mapNameBtn.builtin { border-color: var(--ink); background: var(--sky); }
+
+/* Fields */
+.maps-panel input, .maps-panel textarea { border: 2.5px solid var(--ink); border-radius: 14px; background: #fff; color: var(--ink); font-family: var(--rounded); }
+.maps-panel :is(input, textarea)::placeholder { color: #64748b; }
+.maps-panel :is(input, textarea):focus { border-color: #0284c7; box-shadow: 0 0 0 2px #38bdf8; }
+.share-warning { border: 2.5px solid var(--ink); background: #fde68a; color: var(--ink); font-weight: 700; }
+
+/* Rows of maps and recordings */
+.map-row { border: 2.5px solid var(--ink); border-radius: 16px; background: var(--paper); box-shadow: 0 4px 0 var(--ink); }
+.map-row.builtin { border-color: var(--ink); background: var(--sky); }
+.map-row.off { background: #d6d3cb; }
+.map-row.dragged { box-shadow: 0 10px 0 rgba(15, 23, 42, 0.45); }
+.map-row button { border: 0; background: none; box-shadow: none; }
+.map-row .round { border: 2px solid var(--ink); background: #fff; }
+.map-name small { color: #334155; font-weight: 600; }
+.map-name i svg { color: var(--ink); }
+.map-name b.done { color: #166534; }
+.map-name b.part { color: #854d0e; }
+.map-name b.todo { color: #9a3412; }
+
+/* Climbing tips, and the picture your partner shows you in a lesson */
+.guide-panel .guide-card, .coach-picture { border: 2.5px solid var(--ink); background: var(--paper); color: var(--ink); }
+.coach-picture { box-shadow: 0 4px 0 var(--ink); }
+.coach-picture .guide-card { background: none; }
+:is(.guide-panel, .coach-picture) .guide-card p { color: #433a2c; }
+.guide-panel .guide-card canvas { border: 2px solid var(--ink); }
+.guide-panel .effort { border: 2px solid var(--ink); }
+.guide-panel .rules td { border-top-color: rgba(15, 23, 42, 0.2); }
+.guide-panel .rules .strain-green { color: #166534; }
+.guide-panel .rules .strain-yellow { color: #854d0e; }
+.guide-panel .rules .strain-red { color: #b91c1c; }
+
+/* Keeping a climb */
+.save-prompt { border: 2.5px solid var(--ink); background: var(--paper); box-shadow: 0 4px 0 var(--ink); color: var(--ink); font-family: var(--rounded); }
+.save-prompt button { border: 2px solid var(--ink); background: #fff; color: var(--ink); font-family: var(--rounded); }
+.save-prompt #saveYesBtn { background: var(--teal); }
+
+/* The bar at the top */
+.effort-meter, .height-pill { border: 2px solid var(--ink); background: var(--paper); backdrop-filter: none; color: var(--ink); font-family: var(--rounded); }
+.effort-label { color: var(--ink); }
+.hud .icon-btn { border: 2px solid var(--ink); backdrop-filter: none; color: var(--ink); }
+.hud .icon-btn:not(.on, .nudge) { background: var(--paper); }
+.hud .icon-btn.on { background: var(--teal); }
+.rope-switch { border: 2px solid var(--ink); background: var(--paper); }
+.rope-switch span { color: #64748b; font-family: var(--rounded); }
+.rope-switch:not(.on) span:first-child, .rope-switch.on span:last-child { background: var(--teal); color: var(--ink); }
+.lessons { gap: 10px; } /* room for the shadows under the buttons */
