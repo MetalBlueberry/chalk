@@ -152,6 +152,26 @@
     window.ChalkClimbs.end(started && finish ? { ...top, hold: finish, leftover, strayed } : null);
   }
 
+  // What a touch starts from, and leaves behind
+  const freshTouch = () => ({
+    pointerId: null,
+    mode: 'idle',      // 'idle' | 'arming' | 'aiming' | 'body'
+    limbKey: null,
+    hoveredHold: null,
+    nearHold: null,    // a hold the finger is close to, but not close enough to take
+    atWaist: null,     // 'chalk' or 'clip' while the dragged hand is there
+    clipLock: false,   // just clipped on or off: the hand has to leave the waist first
+    cordT: 0,          // how long the hand has been on a belay clip
+    unhookT: 0,        // 0..1 progress of taking the belay off your harness
+    waistUsed: false,  // the hand has done something at the waist: lifting it there grabs nothing
+    drawT: 0,          // how long the hand has been on a quickdraw holster
+    drawLock: false,   // just took or hung up a quickdraw: the hand has to leave first
+    hoveredBolt: -1,
+    clipT: 0,          // 0..1 progress of clipping the rope into a quickdraw
+    cleanT: 0,         // 0..1 progress of taking a quickdraw off its bolt
+    chalkT: 0,         // 0..1 progress of chalking up
+  });
+
   function resetGame(spawnX = level.spawn.x) {
     window.ChalkAudio?.stopLowering();
     window.ChalkAudio?.setHeartRate(0);
@@ -202,9 +222,7 @@
 
       // Active pointer input state
       input: {
-        pointerId: null,
-        mode: 'idle', // 'idle' | 'arming' | 'aiming' | 'body'
-        limbKey: null,
+        ...freshTouch(),
         px: 0,
         py: 0,
         startPx: 0,
@@ -215,23 +233,10 @@
         aimTargetY: 0,
         fingerX: 0,        // where the finger points on the wall, before the hand snaps to anything
         fingerY: 0,
-        hoveredHold: null,
-        nearHold: null,    // a hold the finger is close to, but not close enough to take
         originPx: 0,
         originPy: 0,
         originHoldId: null,
         aimMoved: false,
-        atWaist: null,     // 'chalk' or 'clip' while the dragged hand is there
-        clipLock: false,   // just clipped on or off: the hand has to leave the waist first
-        cordT: 0,          // how long the hand has been on a belay clip
-        unhookT: 0,        // 0..1 progress of taking the belay off your harness
-        waistUsed: false,  // the hand has done something at the waist: lifting it there grabs nothing
-        drawT: 0,          // how long the hand has been on a quickdraw holster
-        drawLock: false,   // just took or hung up a quickdraw: the hand has to leave first
-        hoveredBolt: -1,
-        clipT: 0,          // 0..1 progress of clipping the rope into a quickdraw
-        cleanT: 0,         // 0..1 progress of taking a quickdraw off its bolt
-        chalkT: 0,         // 0..1 progress of chalking up
         centerPop: 0,
       },
 
@@ -1886,7 +1891,7 @@
     const inp = state.input;
     const limb = state.limbs[inp.limbKey];
     limb.poise = null;
-    Object.assign(inp, { pointerId: null, mode: 'idle', limbKey: null, hoveredHold: null, atWaist: null, cordT: 0 });
+    Object.assign(inp, freshTouch());
     state.knot = { points: [], pointerId: null };
     triggerHaptic(20);
   }
@@ -2549,24 +2554,7 @@
     canvas.setPointerCapture?.(e.pointerId);
 
     const inp = state.input;
-    inp.pointerId = e.pointerId;
-    inp.px = pt.x;
-    inp.py = pt.y;
-    inp.startPx = pt.x;
-    inp.startPy = pt.y;
-    inp.hoveredHold = null;
-    inp.nearHold = null;
-    inp.atWaist = null;
-    inp.clipLock = false;
-    inp.cordT = 0;
-    inp.unhookT = 0;
-    inp.waistUsed = false;
-    inp.chalkT = 0;
-    inp.drawT = 0;
-    inp.drawLock = false;
-    inp.hoveredBolt = -1;
-    inp.clipT = 0;
-    inp.cleanT = 0;
+    Object.assign(inp, freshTouch(), { pointerId: e.pointerId, px: pt.x, py: pt.y, startPx: pt.x, startPy: pt.y });
 
     if (hit.type === 'center') {
       // Body control engages directly without releasing any limb
@@ -2973,20 +2961,8 @@
       triggerHaptic(16);
     }
 
-    inp.pointerId = null;
-    inp.mode = 'idle';
-    inp.limbKey = null;
-    inp.hoveredHold = null;
-    inp.atWaist = null;
-    inp.clipLock = false;
-    inp.cordT = 0;
-    inp.unhookT = 0;
-    inp.waistUsed = false;
-    inp.chalkT = 0;
-    inp.drawT = 0;
-    inp.drawLock = false;
-    inp.hoveredBolt = -1;
-    inp.cleanT = 0;
+    // A posed hand goes on clipping the rope with the finger off
+    Object.assign(inp, freshTouch(), { clipT: inp.clipT });
   }
 
   canvas.addEventListener('pointerdown', onPointerDown);
