@@ -50,7 +50,9 @@
   const clean = (data) => L.parse(JSON.stringify(data));
   const builtinEntry = (id) => ({ kind: 'builtin', builtin: id });
 
-  const cache = read('chalk.builtins') || {}; // the built-in maps as last fetched
+  const cache = read('chalk.builtins') || {}; // the built-in maps as last fetched, with the climbs in them
+  const shipClimbs = () => C.ship(BUILTIN.flatMap((b) => cache[b.id]?.climbs || []));
+  shipClimbs();
   let rope = read('chalk.rope') === true;     // which gear you see: a setting of yours, not of a map
   let list = read('chalk.maps');
   if (!Array.isArray(list)) {
@@ -185,25 +187,20 @@
     return { ...plain(level), name: typeof data.name === 'string' ? data.name.slice(0, 40) : '', climbs: climbsOf(data, level) };
   }
 
-  async function loadClimbs() {
-    try {
-      const data = await (await fetch('maps/climbs.json', { cache: 'no-cache' })).json();
-      C.ship(data.climbs); // links need not carry these: everyone has them
-    } catch (_) { /* none to be had */ }
-  }
-
   async function updateBuiltins() {
     let changed = false;
-    await Promise.all([loadClimbs(), ...BUILTIN.map(async ({ id }) => {
+    await Promise.all(BUILTIN.map(async ({ id }) => {
       try {
         const data = await fetchMap(`maps/${id}.json`);
         if (JSON.stringify(data) === JSON.stringify(cache[id])) return;
         cache[id] = data;
-        C.absorb(data.climbs);
         changed = true;
       } catch (_) { /* offline or opened as a file: keep what we had */ }
-    })]);
-    if (changed) write('chalk.builtins', cache);
+    }));
+    if (changed) {
+      shipClimbs(); // links need not carry these: everyone has them
+      write('chalk.builtins', cache);
+    }
     if (BUILTIN.every((b) => cache[b.id])) C.adopt([...builtins(), ...list.map(mapOf)]);
     return changed;
   }
@@ -550,7 +547,7 @@
       overlay.classList.remove('hidden');
     }
 
-    // Your best climbs of the built-in maps, as the file the game ships them in
+    // Your best climbs of the built-in maps, as one bundle to load on another device or put into the map files
     $('mapClimbsBtn').addEventListener('click', () => {
       const climbs = [...new Set(builtins().flatMap((map) => C.proof(map)))].map(C.slim);
       if (!climbs.length) return global.alert('No saved climbs on the built-in maps yet.');

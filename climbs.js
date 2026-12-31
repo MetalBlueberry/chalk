@@ -135,14 +135,12 @@
     } catch (_) { return false; }
   }
 
-  // The climbs that come with the game are held apart from yours, so an update replaces them cleanly
-  const SHIPPED = 'chalk.shipped';
+  // The climbs that come inside the built-in maps are held apart from yours, so an update replaces them cleanly
   let shipped = [];
-  try { shipped = clean(JSON.parse(global.localStorage.getItem(SHIPPED))); } catch (_) { /* none yet */ }
+  try { global.localStorage.removeItem('chalk.shipped'); } catch (_) { /* where they were kept before that */ }
   const isShipped = (climb) => shipped.some((s) => s.id === climb.id);
   function ship(list) {
     shipped = clean(list);
-    try { global.localStorage.setItem(SHIPPED, JSON.stringify(list)); } catch (_) { /* keep them in memory */ }
   }
   // Every climb there is on this device, each once
   const known = () => [...shipped, ...saved.filter((c) => !isShipped(c))];
