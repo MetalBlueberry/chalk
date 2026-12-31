@@ -22,29 +22,8 @@
   }
 
   // Each variant traces its outline around (0, 0) in units of the hold radius r. +y is down.
-  const oval = (rx, ry, tilt = 0) => (ctx, r) => ctx.ellipse(0, 0, r * rx, r * ry, tilt, 0, Math.PI * 2);
   const path = (points) => (ctx, r) => {
     points.forEach(([x, y], i) => ctx[i ? 'lineTo' : 'moveTo'](x * r, y * r));
-    ctx.closePath();
-  };
-  // A rounded outline through the midpoints of a ring of points
-  const blob = (points) => (ctx, r) => {
-    const mid = (a, b) => [(a[0] + b[0]) / 2 * r, (a[1] + b[1]) / 2 * r];
-    ctx.moveTo(...mid(points[points.length - 1], points[0]));
-    points.forEach((p, i) => ctx.quadraticCurveTo(p[0] * r, p[1] * r, ...mid(p, points[(i + 1) % points.length])));
-    ctx.closePath();
-  };
-
-  // An outline through `points` with its corners just taken off
-  const cornered = (points, soft = 0.22) => (ctx, r) => {
-    const towards = ([ax, ay], [bx, by]) => {
-      const k = Math.min(0.5, soft / Math.hypot(bx - ax, by - ay));
-      return [(ax + (bx - ax) * k) * r, (ay + (by - ay) * k) * r];
-    };
-    points.forEach((p, i) => {
-      ctx[i ? 'lineTo' : 'moveTo'](...towards(p, points[(i || points.length) - 1]));
-      ctx.quadraticCurveTo(p[0] * r, p[1] * r, ...towards(p, points[(i + 1) % points.length]));
-    });
     ctx.closePath();
   };
   // A smooth line through `points`: closed, or from the first to the last
@@ -62,19 +41,11 @@
   // A jug as they are moulded: a thick lip rolled over the top, and the rock scooped out under it. `lip` is where the
   // lip ends and the scoop begins, from left to right; `bolts` the big one and the two small ones
   const moulded = (points, lip, bolts) => Object.assign((ctx, r) => flow(ctx, r, points, true), { lip, bolts });
-  // The smooth ones, for slopers. Only on poses.html for now, to choose from
+  // The smooth ones, for slopers. `bolts` as above
   const smooth = (points, bolts) => Object.assign((ctx, r) => flow(ctx, r, points, true), { bolts });
-  const MOULDED = [
-    smooth([[-1.3, 0.25], [-1.1, -0.6], [-0.35, -1.1], [0.5, -1.05], [1.15, -0.5], [1.3, 0.3], [0.8, 0.9], [0, 1.05], [-0.85, 0.9]], [[0, 0.2], [-0.5, 0.3], [0.5, 0.3]]), // dome
-    smooth([[0, -1.3], [0.62, -0.9], [1.02, -0.05], [1.32, 0.6], [0.92, 1.05], [0, 1.12], [-0.92, 1.05], [-1.32, 0.6], [-1.02, -0.05], [-0.62, -0.9]], [[0, 0.25], [-0.5, 0.5], [0.5, 0.5]]), // pear
-    smooth([[-1.45, 0.1], [-1.15, -0.65], [-0.4, -0.88], [0.4, -0.7], [1.1, -0.68], [1.48, -0.05], [1.2, 0.6], [0.5, 0.72], [0, 0.56], [-0.6, 0.82], [-1.2, 0.7]], [[0, 0.02], [-0.6, 0.16], [0.6, 0.1]]), // bean
-    smooth([[-1.35, 0.4], [-1, -0.35], [-0.2, -0.95], [0.7, -1.08], [1.32, -0.55], [1.25, 0.2], [0.6, 0.8], [-0.3, 1.05], [-1.1, 0.98]], [[0, 0.1], [-0.48, 0.42], [0.5, -0.1]]), // egg
-    smooth([[-1.02, 0.3], [-0.95, -0.6], [-0.4, -1.25], [0.35, -1.3], [0.9, -0.7], [1.06, 0.2], [0.85, 1], [0.1, 1.3], [-0.7, 1.08]], [[0, 0.1], [-0.1, 0.62], [0.1, -0.38]]), // tall
-    smooth([[-1.55, 0.2], [-1.2, -0.5], [-0.5, -0.8], [0.4, -0.86], [1.2, -0.56], [1.55, 0.15], [1.1, 0.74], [0, 0.86], [-1.1, 0.76]], [[0, 0.14], [-0.6, 0.18], [0.6, 0.18]]), // loaf
-  ];
 
-  // The normal holds have a lip or corners. The slopers are round all over, with nothing to hook
-  const SQUARE = {
+  // The normal holds have a lip. The slopers are round all over, with nothing to hook
+  const LIPPED = {
     jug: [
       moulded([[-1.48, -0.5], [-1.2, -0.8], [-0.5, -0.74], [0.2, -0.95], [0.85, -0.76], [1.35, -0.74], [1.48, -0.46], [1.02, -0.05], [0.65, 0.5], [0.12, 0.95], [-0.42, 0.62], [-0.75, 0.1], [-1.15, -0.18]],
         [[-1.6, -0.36], [-0.85, -0.3], [0.1, -0.42], [0.85, -0.3], [1.6, -0.4]], [[0.04, 0.2], [-0.4, 0.1], [0.46, 0.06]]), // wing
@@ -90,9 +61,12 @@
         [[-1.7, -0.6], [-0.8, -0.14], [0, 0], [0.8, -0.14], [1.7, -0.6]], [[0, 0.5], [-0.5, 0.26], [0.5, 0.26]]), // horseshoe
     ],
     chip: [
-      cornered([[-1, -0.85], [1, -0.85], [1, 0.85], [-1, 0.85]]),
-      cornered([[-1.2, -0.7], [1.2, -0.7], [0, 1.1]]),
-      cornered([[0, -1.15], [1.2, 0], [0, 1.15], [-1.2, 0]]),
+      moulded([[-1.08, -0.4], [-0.7, -0.88], [0.1, -0.98], [0.8, -0.8], [1.1, -0.3], [0.86, 0.45], [0.3, 0.95], [-0.36, 0.9], [-0.92, 0.4]],
+        [[-1.4, -0.1], [0, -0.26], [1.4, -0.05]], [[0, 0.32]]), // nub
+      moulded([[-1.26, -0.6], [-0.8, -0.92], [0, -0.84], [0.8, -0.92], [1.26, -0.6], [0.82, 0.2], [0.24, 0.98], [-0.24, 0.98], [-0.82, 0.2]],
+        [[-1.5, -0.3], [0, -0.16], [1.5, -0.3]], [[0, 0.36]]), // drop
+      moulded([[-1.24, 0], [-0.86, -0.7], [0, -0.96], [0.94, -0.86], [1.28, -0.36], [1, 0.36], [0.24, 0.78], [-0.76, 0.72]],
+        [[-1.5, 0.3], [-0.6, -0.12], [0.3, -0.3], [1.5, -0.1]], [[0.06, 0.26]]), // slab
     ],
     // Drawn for a downward pull, with the catching side on top. `lip` is that side's rim as a curve
     // (start, control, end); `belly` shapes the rest of the rock, from the right end back to the left.
@@ -112,16 +86,44 @@
   const loaf = (w, up, down, square = 1) => Object.assign(
     path([...half(w, -up, 0.45, Math.PI, 0), ...half(w, down, square, 0, Math.PI)]),
     { lip: half(w - 0.16, -(up - 0.17), 0.45, Math.PI * 0.94, Math.PI * 0.06) }); // where the soft light on it runs
-  const ROUND = {
-    jug: [oval(1.25, 1.15), blob([[0, -1.55], [1.05, -0.6], [1.35, 0.6], [0, 1.2], [-1.35, 0.6], [-1.05, -0.6]]), oval(1.4, 1.05, -0.3), oval(1.1, 1.3), oval(1.5, 0.95)],
+  const SMOOTH = {
+    jug: [
+      smooth([[-1.3, 0.25], [-1.1, -0.6], [-0.35, -1.1], [0.5, -1.05], [1.15, -0.5], [1.3, 0.3], [0.8, 0.9], [0, 1.05], [-0.85, 0.9]], [[0, 0.2], [-0.5, 0.3], [0.5, 0.3]]), // dome
+      smooth([[0, -1.3], [0.62, -0.9], [1.02, -0.05], [1.32, 0.6], [0.92, 1.05], [0, 1.12], [-0.92, 1.05], [-1.32, 0.6], [-1.02, -0.05], [-0.62, -0.9]], [[0, 0.25], [-0.5, 0.5], [0.5, 0.5]]), // pear
+      smooth([[-1.45, 0.1], [-1.15, -0.65], [-0.4, -0.88], [0.4, -0.7], [1.1, -0.68], [1.48, -0.05], [1.2, 0.6], [0.5, 0.72], [0, 0.56], [-0.6, 0.82], [-1.2, 0.7]], [[0, 0.02], [-0.6, 0.16], [0.6, 0.1]]), // bean
+      smooth([[-1.35, 0.4], [-1, -0.35], [-0.2, -0.95], [0.7, -1.08], [1.32, -0.55], [1.25, 0.2], [0.6, 0.8], [-0.3, 1.05], [-1.1, 0.98]], [[0, 0.1], [-0.48, 0.42], [0.5, -0.1]]), // egg
+      smooth([[-1.02, 0.3], [-0.95, -0.6], [-0.4, -1.25], [0.35, -1.3], [0.9, -0.7], [1.06, 0.2], [0.85, 1], [0.1, 1.3], [-0.7, 1.08]], [[0, 0.1], [-0.1, 0.62], [0.1, -0.38]]), // tall
+      smooth([[-1.55, 0.2], [-1.2, -0.5], [-0.5, -0.8], [0.4, -0.86], [1.2, -0.56], [1.55, 0.15], [1.1, 0.74], [0, 0.86], [-1.1, 0.76]], [[0, 0.14], [-0.6, 0.18], [0.6, 0.18]]), // loaf
+    ],
     edge: [loaf(1.35, 0.45, 0.6), loaf(1.25, 0.4, 0.95), loaf(1.45, 0.38, 0.5), loaf(1.3, 0.55, 0.8)],
     both: [loaf(1.5, 0.66, 0.66, 0.45), loaf(1.4, 0.72, 0.72, 0.45), loaf(1.55, 0.58, 0.58, 0.45), loaf(1.35, 0.75, 0.75, 0.45)],
-    chip: [oval(1.05, 1), oval(1.35, 0.85), oval(0.95, 1.2)],
+    chip: [
+      smooth([[-1.12, 0.1], [-0.8, -0.75], [0, -1.05], [0.8, -0.75], [1.12, 0.1], [0.75, 0.82], [0, 1], [-0.75, 0.82]], [[0, 0.15]]), // button
+      smooth([[-1.4, 0.15], [-1, -0.6], [0, -0.85], [1, -0.6], [1.4, 0.15], [0.9, 0.72], [0, 0.8], [-0.9, 0.72]], [[0, 0.12]]), // loaf
+      smooth([[-1.15, 0.45], [-0.85, -0.35], [0, -1.02], [0.85, -0.95], [1.18, -0.25], [0.8, 0.62], [-0.1, 1.02], [-0.9, 0.95]], [[0, 0.1]]), // egg
+    ],
+  };
+  // Edges in the style of the rest. Only on poses.html for now, to choose from. A two-way one has its top mirrored below
+  const EDGES = [
+    [[[-1.5, -0.2], [-1.25, -0.48], [-0.4, -0.45], [0.5, -0.47], [1.25, -0.48], [1.5, -0.18]], [[1.15, 0.24], [0.4, 0.44], [-0.4, 0.44], [-1.15, 0.24]], [-0.12, -0.1, -0.1, -0.1, -0.12]], // rail
+    [[[-1.42, -0.2], [-1.18, -0.5], [-0.4, -0.42], [0.4, -0.42], [1.18, -0.5], [1.42, -0.2]], [[0.98, 0.45], [0.36, 0.88], [-0.36, 0.88], [-0.98, 0.45]], [-0.12, -0.08, -0.04, -0.08, -0.12]], // flange
+    [[[-1.55, -0.3], [-1.25, -0.56], [-0.4, -0.32], [0.5, -0.26], [1.3, -0.52], [1.55, -0.24]], [[1.1, 0.28], [0.3, 0.56], [-0.5, 0.46], [-1.15, 0.16]], [-0.22, -0.08, 0.08, -0.02, -0.18]], // wave
+    [[[-1.35, -0.2], [-1.1, -0.58], [-0.2, -0.64], [0.7, -0.44], [1.3, -0.32], [1.5, -0.02]], [[1.05, 0.42], [0.2, 0.58], [-0.5, 0.92], [-1.08, 0.46]], [-0.1, -0.24, -0.22, -0.04, 0.12]], // chunk
+  ];
+  const shelf = (both) => ([top, belly, lip]) => {
+    const up = both ? 0.24 : 0;
+    const high = top.map(([x, y]) => [x, y - up]);
+    return moulded([...high, ...(both ? high.map(([x, y]) => [x, -y]).reverse() : belly)], lip.map((y, i) => [(i - 2) * 0.82, y - up]),
+      both ? [[0, 0], [-1.05, 0], [1.05, 0]] : [[0, 0.22], [-0.62, 0.17], [0.62, 0.17]]);
+  };
+  const MOULDED = {
+    edge: EDGES.map(shelf(false)),
+    both: EDGES.map(shelf(true)),
   };
   const designsOf = (hold) => {
     const kind = kindOf(hold);
-    if (hold.moulded && kind === 'jug' && hold.sloper) return MOULDED;
-    return !hold.sloper ? SQUARE[kind] : ROUND[kind === 'edge' && hold.both ? 'both' : kind];
+    if (hold.moulded && kind === 'edge' && !hold.sloper) return MOULDED[hold.both ? 'both' : 'edge'];
+    return !hold.sloper ? LIPPED[kind] : SMOOTH[kind === 'edge' && hold.both ? 'both' : kind];
   };
   const numberOf = (hold) => (hold.shape || 0) % designsOf(hold).length;
   const randomShape = (hold) => Math.floor(Math.random() * designsOf(hold).length);
@@ -145,7 +147,7 @@
 
   // What is drawn, and how it is stretched: a big edge is a longer rail rather than a fatter one
   const designOf = (hold) => designsOf(hold)[numberOf(hold)];
-  const shapeOf = (hold) => (kindOf(hold) === 'edge' && !hold.sloper ? edgeBody(designOf(hold), hold.both) : designOf(hold));
+  const shapeOf = (hold) => (kindOf(hold) === 'edge' && !hold.sloper && !hold.moulded ? edgeBody(designOf(hold), hold.both) : designOf(hold));
   const stretchOf = (hold) => (!hold.big ? [1, 1] : kindOf(hold) === 'edge' ? [1.15, 0.7] : [1.12, 0.92]);
 
   // Where the editor's rotation handles sit: one, or one for each way a two-way edge can be loaded
@@ -266,9 +268,9 @@
   // Where they go on a normal edge: in the rock behind the slot
   const EDGE_BOLTS = [[0.21, 0.17, 0.6], [0.5, 0.4, 0.6], [0.35, 0.3, 0.55], [0.24, 0.24, 0.55]];
 
-  // What is on the rock, inside its outline. The side of a sloper edge you use takes a wide, soft light
-  function dressRound(ctx, r, hold, design) {
-    if (kindOf(hold) !== 'edge') return bolts(ctx, r, [0.1]);
+  // What is on the rock, inside its outline.
+  // The side of a sloper edge you use takes a wide, soft light
+  function dressSlickEdge(ctx, r, hold, design) {
     for (const side of hold.both ? [1, -1] : [1]) {
       for (const [width, alpha] of [[0.3, 0.35], [0.15, 0.4]]) {
         ctx.strokeStyle = `rgba(255, 255, 255, ${alpha})`;
@@ -322,9 +324,9 @@
       ctx.fill();
       ctx.restore();
     }
-    sunkBolts(ctx, r, design.bolts, pal);
   }
-  function dressJug(ctx, r, { lip, bolts: holes }, pal) {
+  // The lip and the scoop under it. `thick` is for how much of a lip there is: less on an edge
+  function dressLip(ctx, r, { lip }, pal, thick = 1) {
     const along = (down, width, style, alpha) => {
       ctx.globalAlpha = alpha;
       ctx.strokeStyle = style;
@@ -334,7 +336,8 @@
       ctx.stroke();
     };
     // The scoop, darkest right under the lip and fading out below
-    for (const [width, alpha] of [[1.15, 0.22], [0.8, 0.28], [0.45, 0.4]]) along(0, width, pal.dark, alpha);
+    for (const [width, alpha] of [[1.15, 0.22], [0.8, 0.28], [0.45, 0.4]]) along(0, width * thick, pal.dark, alpha);
+    if (thick < 1) along(0, 0.2, '#0f172a', 0.45); // a slot for the fingers
     // The lip over it, lighter, with the light along its top
     ctx.globalAlpha = 1;
     ctx.beginPath();
@@ -344,21 +347,10 @@
     ctx.closePath();
     ctx.fillStyle = pal.fill;
     ctx.fill();
-    along(-0.24, 0.26, pal.rim, 0.35);
-    along(-0.27, 0.12, pal.rim, 0.75);
+    along(-0.24 * thick, 0.26 * thick, pal.rim, 0.35);
+    along(-0.27 * thick, 0.12 * thick, pal.rim, 0.75);
     ctx.globalAlpha = 1;
-    sunkBolts(ctx, r, holes, pal);
   }
-  function dressChip(ctx, r, pal) {
-    ctx.strokeStyle = pal.rim;
-    ctx.lineWidth = 0.24 * r;
-    ctx.beginPath();
-    ctx.moveTo(-0.45 * r, -0.5 * r);
-    ctx.lineTo(0.45 * r, -0.5 * r);
-    ctx.stroke();
-    bolts(ctx, r, [0.15]);
-  }
-
   // Draws the hold centred on (sx, sy) with a radius of r pixels
   function drawHold(ctx, sx, sy, r, hold) {
     const kind = kindOf(hold);
@@ -388,7 +380,7 @@
     place();
     ctx.restore();
     ctx.fillStyle = pal.fill;
-    if (round) { // a smooth dome
+    if (edge && round) { // smooth
       const dome = ctx.createRadialGradient(sx - r * 0.4, sy - r * 0.5, r * 0.1, sx, sy, r * 1.6);
       dome.addColorStop(0, pal.rim);
       dome.addColorStop(0.5, pal.fill);
@@ -403,11 +395,23 @@
     place();
     ctx.clip();
     ctx.lineCap = 'round';
-    if (round && hold.moulded && kind === 'jug') dressSmooth(ctx, r, design, pal, hold.dir);
-    else if (round) dressRound(ctx, r, hold, design);
-    else if (edge) dressEdge(ctx, r, hold, design, pal);
-    else if (kind === 'chip') dressChip(ctx, r, pal);
-    else dressJug(ctx, r, design, pal);
+    if (edge && round) dressSlickEdge(ctx, r, hold, design);
+    else if (edge && !hold.moulded) dressEdge(ctx, r, hold, design, pal);
+    else {
+      if (round) dressSmooth(ctx, r, design, pal, hold.dir);
+      else for (const side of hold.both ? [1, -1] : [1]) {
+        ctx.save();
+        ctx.scale(1, side);
+        if (hold.both) { // each lip has its own half
+          ctx.beginPath();
+          ctx.rect(-3 * r, -3 * r, 6 * r, 3 * r);
+          ctx.clip();
+        }
+        dressLip(ctx, r, design, pal, edge ? 0.55 : 1);
+        ctx.restore();
+      }
+      sunkBolts(ctx, r, design.bolts, pal);
+    }
     ctx.restore();
   }
 

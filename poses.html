@@ -192,13 +192,13 @@
   </header>
   <section class="grips">
     <h2>How holds are grabbed</h2>
-    <p class="note"><b>For review:</b> six new slopers, in the style of the new jugs. They are only on this page: the game still has the ones before. "New slopers" switches between the two on the wall and the climber.</p>
+    <p class="note"><b>For review:</b> four new edges, in the style of the jugs. They are only on this page: the game still has the ones before. "New edges" switches between the two on the wall and the climber.</p>
     <p><a href="#designs">See all the designs of holds ↓</a></p>
     <p class="note">The pink dot is the exact point that takes the hand or foot: where you would really hold on or stand. It turns with the hold, and a big hold has two. On anything but an edge the turn is only for the looks: hands and feet stay upright, on whatever is on top. All of this is the game's own code. The snap here is only for trying: the game takes a hold from 10 cm.</p>
     <div class="bar">
       <span id="gripLimb" role="group" aria-label="Limb"><button type="button" data-limb="hand" aria-pressed="true">Hand</button> <button type="button" data-limb="foot" aria-pressed="false">Foot</button></span>
       <button type="button" id="gripSlopers" aria-pressed="false">All slopers</button>
-      <button type="button" id="gripFresh" aria-pressed="true">New slopers</button>
+      <button type="button" id="gripFresh" aria-pressed="true">New edges</button>
       <label>Turn the holds <input type="range" id="gripTurn" min="0" max="355" step="5" value="0" /> <output id="gripTurnValue">0°</output></label>
       <label>Snap <input type="range" id="gripSnap" min="4" max="14" step="1" value="10" /> <output id="gripSnapValue">10 cm</output></label>
     </div>
@@ -221,7 +221,7 @@
       </div>
     </div>
     <h2 id="designs">All the designs</h2>
-    <p class="note">Every shape of every kind: on the left its normal size, on the right Big. Foot chips have no Big one. A lip or corners are a normal hold, smooth all over is a sloper.</p>
+    <p class="note">Every shape of every kind: on the left its normal size, on the right Big. Foot chips have no Big one. A lip is a normal hold, smooth all over is a sloper.</p>
     <div class="bar" id="designColours" role="group" aria-label="Colour"></div>
     <div class="bar"><button type="button" id="designGrabs" aria-pressed="true">Grab points</button> <span><span class="dot" style="background:#ec4899"></span>hand</span> <span><span class="dot" style="background:none;border:2px solid #38bdf8"></span>foot</span></div>
     <div id="designList"></div>
@@ -303,12 +303,12 @@
 
     const grabFrom = () => Number($('gripSnap').value) / 100; // how close takes the hold (m)
     let allSlopers = false;
-    let newSlopers = true;
+    let newEdges = true;
     // A hold as the controls have it: turned, and a sloper or not
     const turned = (hold) => ({
       ...hold,
       sloper: allSlopers || Boolean(hold.sloper),
-      moulded: newSlopers,
+      moulded: newEdges,
       dir: ((hold.dir || 0) + Number($('gripTurn').value)) % 360,
     });
     // The closest spot in sight of (x, y) that a hand or foot can use
@@ -737,13 +737,16 @@
     // ---- Every kind of hold ----
     const edge = (shape, dir, more = {}) => ({ kind: 'edge', shape, dir, color: 'blue', ...more });
     const JUGS = ['Wing', 'Wave', 'Fan', 'Shell', 'Corner', 'Horseshoe'];
-    const NEW_SLOPERS = ['Dome', 'Pear', 'Bean', 'Egg', 'Tall', 'Loaf'];
+    const SLOPERS = ['Dome', 'Pear', 'Bean', 'Egg', 'Tall', 'Loaf'];
+    const EDGES = ['Rail', 'Flange', 'Wave', 'Chunk'];
+    const CHIPS = ['Nub', 'Drop', 'Slab'];
     const CARDS = [
-      ...NEW_SLOPERS.map((name, shape) => [`New sloper · ${name}`, { shape, sloper: true, moulded: true, color: 'blue' }]),
-      ['Big new sloper', { shape: 0, big: true, sloper: true, moulded: true, color: 'blue' }],
-      ...[45, 135, 270].map((dir) => [`Big new sloper turned ${dir}°`, { shape: 1, big: true, sloper: true, moulded: true, dir, color: 'blue' }]),
+      ...EDGES.map((name, shape) => [`New edge · ${name}`, edge(shape, 0, { moulded: true, color: 'blue' })]),
+      ['New edge turned 60°', edge(0, 60, { moulded: true, color: 'blue' })],
+      ['New two-way edge', edge(1, 0, { both: true, moulded: true, color: 'blue' })],
+      ['Big new two-way edge', edge(0, 0, { both: true, big: true, moulded: true, color: 'blue' })],
       ...JUGS.map((name, shape) => [`Jug · ${name}`, { shape, color: 'yellow' }]),
-      ...['Round', 'Triangle', 'Leaning', 'Tall', 'Wide'].map((name, shape) => [`Sloper · ${name}`, { sloper: true, shape, color: 'orange' }]),
+      ...SLOPERS.map((name, shape) => [`Sloper · ${name}`, { sloper: true, shape, color: 'orange' }]),
       ...['Rail', 'Flange', 'Wave', 'Chunk'].map((name, shape) => [`Edge · ${name}`, edge(shape, 0)]),
       ...[45, 90, 135, 180, 270].map((dir) => [`Edge turned ${dir}°`, edge(0, dir)]),
       ['Two-way edge', edge(1, 0, { both: true })],
@@ -759,7 +762,7 @@
       ['Big edge turned 90°', edge(0, 90, { big: true })],
       ['Big two-way edge', edge(0, 0, { big: true, both: true })],
       ['Big two-way edge turned 60°', edge(0, 60, { big: true, both: true })],
-      ...['Square', 'Triangle', 'Diamond'].map((name, shape) => [`Foot chip · ${name}`, { kind: 'chip', shape, color: 'teal' }]),
+      ...CHIPS.map((name, shape) => [`Foot chip · ${name}`, { kind: 'chip', shape, color: 'teal' }]),
       ['Sloper foot chip', { kind: 'chip', shape: 0, color: 'orange', sloper: true }],
     ];
     function drawCards() {
@@ -784,14 +787,15 @@
     // ---- The designs: every shape of every kind ----
     const DESIGNS = [
       ['Jug', {}, JUGS],
-      ['Jug, sloper: new style', { sloper: true, moulded: true }, NEW_SLOPERS],
-      ['Jug, sloper: as in the game now', { sloper: true }, ['Round', 'Triangle', 'Leaning', 'Tall', 'Wide']],
-      ['Edge', { kind: 'edge' }, ['Rail', 'Flange', 'Wave', 'Chunk']],
+      ['Jug, sloper', { sloper: true }, SLOPERS],
+      ['Edge: new style', { kind: 'edge', moulded: true }, EDGES],
+      ['Edge: as in the game now', { kind: 'edge' }, EDGES],
       ['Edge, sloper', { kind: 'edge', sloper: true }, ['Rail', 'Flange', 'Slim', 'Chunk']],
-      ['Two-way edge', { kind: 'edge', both: true }, ['Rail', 'Flange', 'Wave', 'Chunk']],
+      ['Two-way edge: new style', { kind: 'edge', both: true, moulded: true }, EDGES],
+      ['Two-way edge: as in the game now', { kind: 'edge', both: true }, EDGES],
       ['Two-way edge, sloper', { kind: 'edge', both: true, sloper: true }, ['Rail', 'Flange', 'Slim', 'Chunk']],
-      ['Foot chip', { kind: 'chip' }, ['Square', 'Triangle', 'Diamond']],
-      ['Foot chip, sloper', { kind: 'chip', sloper: true }, ['Round', 'Wide', 'Tall']],
+      ['Foot chip', { kind: 'chip' }, CHIPS],
+      ['Foot chip, sloper', { kind: 'chip', sloper: true }, ['Button', 'Loaf', 'Egg']],
     ];
     let designColour = 'blue';
     let showGrabs = true;
@@ -850,8 +854,8 @@
     for (const b of $('gripLimb').querySelectorAll('button')) b.addEventListener('click', () => { limb = b.dataset.limb; press('gripLimb', 'limb', limb); drawWall(); drawCards(); });
     $('gripTurn').addEventListener('input', () => { $('gripTurnValue').textContent = `${$('gripTurn').value}°`; drawWall(); regrip(); drawDummy(); });
     $('gripFresh').addEventListener('click', () => {
-      newSlopers = !newSlopers;
-      $('gripFresh').setAttribute('aria-pressed', String(newSlopers));
+      newEdges = !newEdges;
+      $('gripFresh').setAttribute('aria-pressed', String(newEdges));
       drawWall();
       regrip();
       drawDummy();
