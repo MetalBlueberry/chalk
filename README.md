@@ -1,29 +1,73 @@
+<div align="center">
+
 # Chalk
-Chalk is a game about climbing.
 
-The game is designed for mobile devices with a touch screen.
-The goal is to reach a finish block using as little effort as you can, clipped into the auto belay or the rope; boulders need neither. The pencil button edits the wall; the layout is JSON and is saved in your browser. The controls focus on phisics stability and making good movements.
+**A climbing game where you move every hand and foot yourself.**
 
-# Screen
+Climb as hard as you can, with as little effort as you can.
 
-It has to be divided in two parts, top displays the character that is climbing and the route, it should display roughly 2.5 the hight of the character and position the caracter in the lower part. 
-Then the rest bottom of the screen is for the controls. it has to be divided in 4 places with a +, top is hands and bottomis feet, then right and left refer to respective limbs. Last controls fits in the middle of the screen, where the + crosses. this is the control for the body position. 
+### [▶ Play it in your browser](https://metalblueberry.github.io/chalk/)
 
-## Controls
+Made for phones and touch screens. Free, nothing to install.
 
-When you tap one of the limbs, you start the movement of that limb. First you need to drag to the center of the +, then the character will release the limb and allow you to move like if you were moving a joystick. The idea is that every limb movement starts at the middle of the screen, so you always have the same freedom and you don't release by accident. The distance you can move depends on the body position. When you move your limb over a hold, you must show a visual indication that will allow the character to grab on release.
-For the body control, it doesn't have to release anything, you can just tap the middle and position your body taking into account you limbs limit where you can move. If you have all 4 holds, when you move way from one (IE, a foot left bellow) it will show a visual indication of that limb being about to release and if you keep pulling, it will just release and the character will try to hold itself with the others.
+<img src="docs/banner.png" alt="A climber reaching for the next purple hold of a boulder, with a partner watching from the mat" />
 
-## Holds
+</div>
 
-There are several kinds of holds: jugs, slopers, edges that load one way, and foot chips; some are big enough for two limbs.
+## How it plays
 
-## More
+The top of the screen is the wall. The bottom is your body: a card for each hand and foot, and a round control for your hips in the middle.
 
-How every move, hold, fall and rope action should behave is in [RULES.md](RULES.md). `poses.html` checks the benchmark poses against it.
+1. **Drag a card to the middle** and that limb lets go. Keep dragging to reach for the next hold.
+2. **Let go on a hold** to grab it.
+3. **Drag the middle** to move your body: stand up, lean, or get your weight over a foot.
 
-The bot that tries routes for you is in `bot/`. To run it without a browser: `node bot/try.mjs pebbles 15`, or `node bot/try.mjs sampler 15 rope`.
+There are no scripted moves. The game works out how hard each arm and leg has to work to keep you on the wall, and shows it in its colour:
 
-# License
+| Colour | What it means |
+|---|---|
+| 🟢 Green | Resting. It recovers. |
+| 🟡 Yellow | Holding steady. |
+| 🟠 Orange | Getting tired. |
+| 🔴 Red | Tiring as fast as it can. Move, or you will slip! |
+
+So climb like on a real wall: long arms, push with your legs, and rest when you can. Your score is the effort you spent, and less is better.
+
+## What is in it
+
+- 🧗 **15 maps**, from a first easy wall to an 8a, with bouldering, auto belays and lead climbing on rope.
+- 🪢 **Real rope work:** tie your figure 8, clip the quickdraws, ask your partner to take, and get lowered from the top.
+- 🪨 **Holds that matter:** jugs, slopers, edges that only work one way, and tiny foot chips.
+- 🤍 **Chalk and sweat:** hands get sweaty when they work hard. Chalk up, and leave your marks on the holds.
+- 🎓 **Four lessons** with your partner, from your first steps to rope climbing.
+- 👀 **Show me how:** stuck? Your partner climbs the route while you watch.
+- ✏️ **A wall editor:** set your own routes, let the bot try them, and share them with a link.
+
+## Pick your wall
+
+<table>
+  <tr>
+    <td><img src="docs/wall-painted.png" alt="Pale wall with big painted shapes" /></td>
+    <td><img src="docs/wall-folded.png" alt="Wooden wall with angled faces" /></td>
+    <td><img src="docs/wall-night.png" alt="Dark blue wall" /></td>
+    <td><img src="docs/wall-used.png" alt="Birch wall with chalk and shoe marks" /></td>
+  </tr>
+  <tr>
+    <td align="center"><b>Painted</b></td>
+    <td align="center"><b>Folded</b></td>
+    <td align="center"><b>Night</b></td>
+    <td align="center"><b>Used</b></td>
+  </tr>
+</table>
+
+## For the curious
+
+Chalk is plain JavaScript on a canvas, with no libraries and no build step.
+
+- **Run it yourself:** serve this folder with any web server. On Windows, `start-server.bat` does it, and prints the address to open on your phone.
+- **The rules:** [RULES.md](RULES.md) says how every move, hold, fall and rope action should behave. `poses.html` checks the benchmark poses against it.
+- **The bot:** it plays the real game. Try it without a browser with `node bot/try.mjs pebbles 15`, or `node bot/try.mjs sampler 15 rope`.
+
+## License
 
 [PolyForm Noncommercial 1.0.0](LICENSE.md). You may play, change and share Chalk for noncommercial purposes. Commercial use, including selling it, is not allowed.
