@@ -332,17 +332,24 @@
     else updateIK();
   }
 
+  // Back on the mat after a fall or the belay: your hands are as chalked and as sweaty as they were
+  function standAt(x) {
+    const { LH, RH } = state.limbs;
+    resetGame(x);
+    for (const { key, chalk, sweat } of [LH, RH]) Object.assign(state.limbs[key], { chalk, sweat });
+  }
+
   function restart() {
     if (show) return;
     if (test) placeClimber(test.x, test.y);
     else if (state.mode === 'fallen') {
       // Back on the mat right below the fall; after a broken knot your quickdraws are still up
       const left = state.knotGone ? state.placed : [];
-      resetGame(state.fallX);
+      standAt(state.fallX);
       state.placed = left;
       state.leftover = gearOnWall();
     }
-    else if (state.mode === 'down') resetGame(state.pelvisX); // stay where the belay put you
+    else if (state.mode === 'down') standAt(state.pelvisX); // stay where the belay put you
     else resetGame(window.ChalkMaps.startNear(state.pelvisX)); // the start of the map you are on
   }
 
@@ -1305,7 +1312,7 @@
     const limb = state.limbs[aiming];
     if (state.hooked !== null) {
       // The hand has to stay there a while: passing by your waist must not take the belay off
-      const onIt = state.isOnFloor && !inp.clipLock && fromWaist(limb) <= CONFIG.chalkSnapRadius;
+      const onIt = state.isOnFloor && inp.atWaist === 'clip' && !inp.clipLock && fromWaist(limb) <= CONFIG.chalkSnapRadius;
       inp.unhookT = onIt ? inp.unhookT + dt / CONFIG.unhookTime : 0;
       if (inp.unhookT < 1) return;
       inp.unhookT = 0;
@@ -2768,17 +2775,17 @@
   function waistTargets(key) {
     if (!LIMB_META[key].isArm) return [];
     const near = (kind, spot, r = CONFIG.chalkSnapRadius) => ({ kind, r, ...spot });
-    const chalk = () => (state.isOnFloor ? [] : [near('chalk', chalkBag())]); // not needed on the mat
+    const chalk = near('chalk', chalkBag());
     if (!level.rope) {
       // Clip the belay cord on or off, or chalk up
-      if (state.cord?.key === key || (state.hooked !== null && state.isOnFloor)) return [near('clip', harness())];
-      return chalk();
+      if (state.cord?.key === key) return [near('clip', harness())];
+      return state.hooked !== null && state.isOnFloor ? [near('clip', harness()), chalk] : [chalk];
     }
     if (state.rope.carry === key) return state.rope.tied ? [] : [near('tie', harness())];
     const draw = near('draw', holster(key), CONFIG.holsterRadius);
     if (state.draws[key]) return [draw];
-    if (state.rope.tied && clippable().length && !state.rope.carry) return [draw, near('rope', harness()), ...chalk()];
-    return [draw, ...(state.rope.tied && state.isOnFloor ? [near('untie', harness())] : chalk())];
+    if (state.rope.tied && clippable().length && !state.rope.carry) return [draw, near('rope', harness()), chalk];
+    return state.rope.tied && state.isOnFloor ? [draw, near('untie', harness()), chalk] : [draw, chalk];
   }
 
   // The one (x, y) is on, the closest if two overlap
@@ -2794,7 +2801,7 @@
   // A hand kept in the bag for a moment comes out dry
   function chalkUp(dt) {
     const inp = state.input;
-    if (inp.mode !== 'aiming' || inp.atWaist !== 'chalk' || state.cord?.key === inp.limbKey || state.isOnFloor) return;
+    if (inp.mode !== 'aiming' || inp.atWaist !== 'chalk' || state.cord?.key === inp.limbKey) return;
     const bag = chalkBag();
     inp.aimTargetX = bag.x; // the bag moves with the hips
     inp.aimTargetY = bag.y;
@@ -2823,9 +2830,8 @@
     limb.chalk = Math.max(0, limb.chalk - wear);
   }
 
-  // Hands wear whenever they hold on, the harder the faster; only chalk (or standing on the mat) dries them
+  // Hands wear whenever they hold on, the harder the faster; only chalk dries them
   function updateSweat(limb, dt, onWall) {
-    if (state.isOnFloor) dryHand(limb);
     if (!onWall || !LIMB_META[limb.key].isArm || limb.holdId === null) return;
     const before = limb.sweat;
     wearHand(limb, dt);
@@ -4309,9 +4315,9 @@
     for (const k of ['LH', 'RH']) {
       const limb = state.limbs[k];
       const holding = spotAt(k, limb.x, limb.y) !== undefined;
-      if (seconds < 0 || state.isOnFloor) dryHand(limb);
+      if (seconds < 0) dryHand(limb);
       else if (holding) wearHand(limb, seconds);
-      const atBag = !state.isOnFloor && !holding && state.cord?.key !== k && state.rope.carry !== k &&
+      const atBag = !holding && state.cord?.key !== k && state.rope.carry !== k &&
         dist(limb.x, limb.y, bag.x, bag.y) < 0.1;
       if (atBag && !state.atBag[k]) {
         dryHand(limb);

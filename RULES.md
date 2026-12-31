@@ -111,8 +111,8 @@ Standing below a route with bolts, ask your partner with **Rope, please!**, and 
 | H1 | Holding on wears off the chalk, the harder the hand works the faster. While any is left the hand is as good as dry. Only then does it get sweaty, over the same time again. Resting does not dry it. The hand is white with chalk and fades to skin; drops show sweat. | `sweatRate` |
 | H2 | A sweaty hand tires faster, up to twice as fast, so it slips sooner. Grabbing is no harder. Feet don't sweat. | `sweatPenalty` |
 | H0 | A hold behind your waist, or behind a hanging quickdraw, shares the spot with it: lift the finger to grab the hold, or keep it still and the hand chalks up, takes a quickdraw or rope, or unhooks. Having done that, lifting there leaves the hand posed, not grabbing. | |
-| H3 | On the wall, drag a free hand to the chalk bag, low at the back of the waist, and keep it there for about a second to dry it. There is no chalking on the mat (H4). | `chalkTime`, `chalkSnapRadius`, `chalkDrop` |
-| H4 | Standing on the mat dries and chalks both hands, so a climb starts with chalk on. | |
+| H3 | On the wall or on the mat, drag a free hand to the chalk bag, low at the back of the waist, and keep it there for about a second to dry it. The belay and the rope come off just above it, each with its own circle. | `chalkTime`, `chalkSnapRadius`, `chalkDrop` |
+| H4 | Nothing chalks your hands for you: back on the mat, climbing down, lowered or after a fall, they are as sweaty as they were. Only arriving at a map or restarting it gives you fresh chalked hands. | |
 
 ## Holds
 
