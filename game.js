@@ -1309,25 +1309,58 @@
     triggerHaptic(20);
   }
 
-  // While you still have to tie in, your belayer stands by you, holding the rope out. After that
-  // they keep you company three quarters of the way across the screen, or one quarter when the
-  // wall ends on that side. Too far to see, they turn up just off screen and walk in.
+  // Holding the rope out, your belayer stands right by you. After that they stand anywhere with room between you and
+  // the edge of the screen, on your right unless the wall ends there. They stay put while you climb nearby, take
+  // a moment to notice that you have moved on, and now and then shift for no reason. Too far to see, they turn
+  // up just off screen and walk in.
   function walkBelayer(dt) {
     const bel = state.belayer;
     const visibleW = view.width / view.scale;
-    const off = state.rope.tied ? visibleW * 0.25 : 1.02;
-    const spot = (distance) => {
-      const right = state.pelvisX + distance;
-      return clamp(right <= bounds.right - 0.3 ? right : state.pelvisX - distance, bounds.left + 0.3, bounds.right - 0.3);
+    const offering = offeringRope();
+    const near = offering ? 0.84 : 0.75;
+    const far = offering ? 1.2 : Math.max(1.1, visibleW / 2 - 0.35);
+    const onMat = (x) => clamp(x, bounds.left + 0.3, bounds.right - 0.3);
+    const pick = () => {
+      const right = bounds.right - 0.3 - state.pelvisX;
+      const left = state.pelvisX - bounds.left - 0.3;
+      // Having crossed over, they only come back once there is plenty of room again
+      bel.side = right >= near + (bel.side < 0 ? 0.5 : 0) || right >= left ? 1 : -1;
+      const most = Math.max(near, Math.min(far, bel.side > 0 ? right : left));
+      return onMat(state.pelvisX + bel.side * (offering ? Math.min(1.02, most) : lerp(near, most, Math.random())));
     };
     if (!bel.here) bel.arriving = true; // they had left: they come back in from off screen
     bel.here = true;
     if (bel.arriving || Math.abs(bel.x - state.pelvisX) > visibleW) {
-      bel.x = spot(visibleW * 0.5 + 0.3);
+      bel.spot = pick();
+      bel.x = onMat(state.pelvisX + bel.side * (visibleW * 0.5 + 0.3));
+      bel.speed = 0;
       bel.arriving = false;
     }
-    const step = clamp(spot(off) - bel.x, -CONFIG.belayerSpeed * dt, CONFIG.belayerSpeed * dt);
-    bel.x += step;
+    bel.spot ??= bel.x;
+    const away = (bel.spot - state.pelvisX) * (bel.side || 1);
+    if (away < near - 0.01 || away > far + 0.01) {
+      // Nearly under you or out of sight, they notice sooner
+      const now = Math.abs(bel.x - state.pelvisX);
+      const urgent = now < 0.5 || now > visibleW / 2 - 0.1;
+      bel.notice = (bel.notice ?? (offering ? 0.25 : 0.4 + Math.random() * 0.8)) - dt * (urgent ? 3 : 1);
+      if (bel.notice <= 0) {
+        bel.spot = pick();
+        bel.notice = null;
+      }
+    } else {
+      bel.notice = null;
+      bel.restless = (bel.restless ?? 5 + Math.random() * 8) - dt;
+      if (bel.restless <= 0) {
+        if (!offering) bel.spot = pick();
+        bel.restless = null;
+      }
+    }
+    // An easy walk, quicker with far to go, that starts and stops gently
+    const gap = bel.spot - bel.x;
+    const top = Math.abs(gap) > 1 ? CONFIG.belayerSpeed : CONFIG.belayerStroll;
+    bel.speed = lerp(bel.speed || 0, clamp(gap * 4, -top, top), Math.min(1, dt * 6));
+    const step = bel.speed * dt;
+    bel.x += Math.abs(gap) < 0.005 || step / gap > 1 ? gap : step;
   }
 
   // The rope in a hand goes into a quickdraw or anchor held near it long enough, whether you
