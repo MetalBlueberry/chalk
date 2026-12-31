@@ -368,7 +368,7 @@
         (s) => s.limbs.LF.holdId === null || s.limbs.RF.holdId === null),
     },
     {
-      ...move('Your last foot holds on much harder, and so does your last hand. Pull further up to peel the foot.', 1.8, null,
+      ...move('Your last foot holds on harder, and so does your last hand. Pull further up to peel the foot.', 1.8, null,
         (s) => s.limbs.LF.holdId === null && s.limbs.RF.holdId === null),
     },
     { say: () => 'That is it: swap, pose, and let your body do the reaching. Posing works with a quickdraw or the rope in your hand too.', last: true },

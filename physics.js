@@ -30,7 +30,7 @@
     demoSpeed: 0.6,           // m/s: the hips of your partner showing a step in a lesson; their hands and feet go faster
     grabStretch: 1.08,        // how far past its reach a limb still grabs, let go of itself or left in the air when you let go of the body
     snapStretchRatio: 1.22,
-    lastFootStretchRatio: 1.8, // the last foot on holds out much longer, so a pull-up has to be deliberate
+    lastFootStretchRatio: 1.4, // the last foot on holds out longer, so a pull-up is deliberate, but it comes off before your hands do
     lastHandStretchRatio: 1.5,  // ...and so does the last hand
     campusMoveCost: 20,         // core spent moving a hand with no leg helping, however fast you are
     gravitySagRate: 0.09,
