@@ -512,9 +512,7 @@
       if (s.input.mode === 'body') s.dragged = true;
       if (run.follow) {
         // Your partner walks along with you
-        const step = (s.pelvisX + 1 - s.belayer.x) * Math.min(1, dt * 2);
-        s.belayer.x += step;
-        if (Math.abs(step) > 0.002) s.belayer.walk += dt * 9;
+        s.belayer.x += (s.pelvisX + 1 - s.belayer.x) * Math.min(1, dt * 2);
       }
       const step = run.steps[run.index];
       const free = s.input.mode === 'idle';

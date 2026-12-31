@@ -84,7 +84,7 @@ Turned on with the rope button in the top bar (or in the editor); it replaces th
 
 | # | Rule | Setting |
 |---|---|---|
-| RP1 | The belayer keeps up with you along the mat, three quarters of the way across the screen (one quarter at the right edge of the wall). | `belayerSpeed` |
+| RP1 | The belayer keeps up with you along the mat, three quarters of the way across the screen (one quarter at the right edge of the wall). Whoever stands on the mat (belaying, teaching or watching) faces the wall with the same body as the climber, drawn a little lower because they stand further back. | `belayerSpeed` |
 | RP2 | A free hand takes the rope end from the belayer's hand and keeps it (until you tie in they stand by you, holding it out; they walk in from off screen, and walk off when you put the rope away); taking it back and letting go there returns it. Bringing it to your waist asks you to draw a figure 8 in one stroke. | `ropeReach` |
 | RP3 | A bad 8 gives no warning from the game: it looks tied, but will not hold. Untie (RP4) to draw it again. Your partner comments on every knot in the same speech bubble, approving or doubting it, and shouts about a bad one once you climb on it. | |
 | RP4 | Untying only works standing on the mat: hold a free hand at your waist. | |
@@ -161,7 +161,7 @@ Note moves that feel wrong here, with what you did and what you expected.
 | M8 | The game opens where you last stood. |
 | M5 | A climb is recorded from grabbing the cord, rope or first hold until you are back on the mat; if it reached the end it can be saved, unless you died on the way down. It must start with no quickdraws or clipped rope on the wall (restart, or remove them first). It counts only for the exact map it was made on: any change to a hold, bolt, anchor or auto belay ends it, even one it never touched. Names, labels, pictures and the start spot do not count. Before you edit a map, the game warns if that can end climbs of yours that no other map has. They are deleted when you finish editing a changed map; undoing the change first saves them. The game's own climbs are never deleted, only hidden. Sharing or loading a map with unclimbed routes warns but does not forbid. A shared map carries the climb of each route that took least effort on rope, and the one without; sharing from "Show me how" carries only the chosen one. Built-in maps come with those climbs; any others are yours and stay on your device. |
 | M7 | Topped and clipped to the auto belay, a JUMP! button lets go, and the belay lowers you. |
-| M6 | "Show me how", the yellow button at the bottom right while you stand on the mat, plays a saved climb of the map you stand on: your partner climbs, and on rope you hold it. Nobody teleports: they walk in from off screen (on rope, from beside you) while you step aside, climb once, and walk away while you go back to your place. **Back to my climb** brings them down early; a second tap skips the walk. Test mode records nothing. |
+| M6 | "Show me how", the yellow button at the bottom right while you stand on the mat, plays a saved climb of the map you stand on: your partner climbs, and on rope you hold it. Nobody teleports: they walk in from off screen (on rope, from beside you) while you step back and aside, climb once, and walk away while you go back to your place. **Back to my climb** brings them down early; a second tap skips the walk. Test mode records nothing. |
 
 ## Editor
 

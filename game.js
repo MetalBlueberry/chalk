@@ -112,6 +112,9 @@
     };
   }
 
+  const STAND_BACK = 0.13; // how much lower (m) someone standing back from the wall is drawn
+  const YOU = { shirt: '#0ea5e9', hair: '#1e293b' };
+  const PARTNER = { shirt: '#a855f7', hair: '#facc15' };
   const freshRope = () => ({ tied: false, secure: false, carry: null, length: null, clip: -1, lowering: false });
 
   function resetGame(spawnX = level.spawn.x) {
@@ -137,7 +140,7 @@
       placed: [],         // bolts that have a quickdraw
       clipped: [],        // quickdraws the rope runs through
       knot: null,         // drawing the figure 8: { points, pointerId }
-      belayer: { x: spawnX + 0.9, walk: 0, arriving: true }, // they walk in from off screen
+      belayer: { x: spawnX + 0.9, arriving: true }, // they walk in from off screen
 
       // Climber core (relaxed upright athletic stance on mat with zero strain)
       pelvisX: spawnX,
@@ -473,19 +476,19 @@
   }
 
   // Feet on the mat take alternating steps to stay under the hips
-  function stepFeet(dt) {
-    const { LF, RF } = state.limbs;
+  function stepFeet(dt, who = state) {
+    const { LF, RF } = who.limbs;
     for (const foot of [LF, RF]) {
-      if (foot.step && !(state.isOnFloor && foot.onFloor)) {
+      if (foot.step && !(who.isOnFloor && foot.onFloor)) {
         if (foot.onFloor) foot.y = 0;
         foot.step = null;
       }
     }
-    if (!state.isOnFloor) return;
+    if (!who.isOnFloor) return;
 
     // However fast you walk, a foot never trails far behind
     for (const foot of [LF, RF]) {
-      const rest = state.pelvisX + LIMB_META[foot.key].side * 0.14;
+      const rest = who.pelvisX + LIMB_META[foot.key].side * 0.14;
       foot.x = clamp(foot.x, rest - 0.4, rest + 0.4);
     }
 
@@ -502,7 +505,7 @@
       return;
     }
 
-    const gap = (foot) => state.pelvisX + LIMB_META[foot.key].side * 0.14 - foot.x;
+    const gap = (foot) => who.pelvisX + LIMB_META[foot.key].side * 0.14 - foot.x;
     const foot = Math.abs(gap(LF)) > Math.abs(gap(RF)) ? LF : RF;
     const g = gap(foot);
     // Overshoot a little in the walking direction so the stride keeps up
@@ -1332,7 +1335,6 @@
     }
     const step = clamp(spot(off) - bel.x, -CONFIG.belayerSpeed * dt, CONFIG.belayerSpeed * dt);
     bel.x += step;
-    if (Math.abs(step) > 0.001) bel.walk += dt * 9;
   }
 
   // The rope in a hand goes into a quickdraw or anchor held near it long enough, whether you
@@ -1362,7 +1364,6 @@
     const side = bel.x >= state.pelvisX ? 1 : -1;
     const out = state.pelvisX + side * ((view.width / view.scale) * 0.5 + 0.4);
     bel.x += clamp(out - bel.x, -CONFIG.belayerSpeed * dt, CONFIG.belayerSpeed * dt);
-    bel.walk += dt * 9;
     const sx = worldToScreenX(bel.x);
     if (Math.abs(out - bel.x) < 0.01 || sx < -0.3 * view.scale || sx > view.width + 0.3 * view.scale) bel.here = false;
   }
@@ -1925,64 +1926,37 @@
     ctx.restore();
   }
 
-  // The belayer and the rope, drawn before the climber: it ties on at the front
-  function drawBelayer() {
+  // The rope from your belayer's hand to you, drawn before the climber: it ties on at the front
+  function drawRope() {
+    const figure = state.belayer.figure;
     const x = state.belayer.x;
     const toward = x >= state.pelvisX ? -1 : 1;
-    const step = Math.sin(state.belayer.walk) * 0.05;
     const at = (wx, wy) => [worldToScreenX(wx), worldToScreenY(wy)];
-    const line = (points, color, width) => {
-      ctx.beginPath();
-      points.forEach((p, i) => (i ? ctx.lineTo(...at(...p)) : ctx.moveTo(...at(...p))));
-      ctx.strokeStyle = '#0f172a';
-      ctx.lineWidth = width + 3;
-      ctx.stroke();
-      ctx.strokeStyle = color;
-      ctx.lineWidth = width;
-      ctx.stroke();
-    };
+    const u = view.scale;
+    const heap = x + toward * 0.34;
+    const ground = -STAND_BACK * figure.back;
+    const holding = figure.limbs[toward < 0 ? 'LH' : 'RH'];
+    const hand = [holding.x, holding.y + ground];
+    const rope = state.rope;
     ctx.save();
     ctx.lineCap = ctx.lineJoin = 'round';
-    const u = view.scale;
-    const hip = [x, 0.82];
-    const chest = [x, 1.28];
-    line([hip, [x - 0.1 + step, 0.02]], '#334155', 0.09 * u);
-    line([hip, [x + 0.1 - step, 0.02]], '#334155', 0.09 * u);
-    line([hip, chest], show ? '#0ea5e9' : '#a855f7', 0.19 * u);
-    circle(...at(x, 1.47), 0.1 * u, '#f1c29b');
-    circle(...at(x, 1.53), 0.08 * u, show ? '#1e293b' : '#facc15');
-
-    const brake = [x + toward * 0.14, 0.86];
-    const offered = ropeEnd();
-    const tail = [offered.x, offered.y];
-    const rope = state.rope;
-    // Holding the rope out, their arm points at its end but is only so long; the rope
-    // covers the rest
-    let hand = brake;
-    if (!rope.tied && !rope.carry) {
-      const d = dist(...chest, ...tail) || 1;
-      const reach = Math.min(1, 0.5 / d);
-      hand = [chest[0] + (tail[0] - chest[0]) * reach, chest[1] + (tail[1] - chest[1]) * reach];
-    }
-    line([chest, [(chest[0] + hand[0]) / 2 - toward * 0.02, (chest[1] + hand[1]) / 2 - 0.1], hand], '#f1c29b', 0.055 * u);
-
-    // The rope lies in a heap at their feet
+    // It lies in a heap beside their feet
     for (let i = 0; i < 3; i++) {
       ctx.beginPath();
-      ctx.ellipse(...at(x + toward * 0.05, 0.03 + i * 0.025), 0.15 * u, 0.035 * u, 0, 0, Math.PI * 2);
+      ctx.ellipse(...at(heap, ground + 0.03 + i * 0.025), 0.15 * u, 0.035 * u, 0, 0, Math.PI * 2);
       ctx.strokeStyle = '#38bdf8';
       ctx.lineWidth = 2.5;
       ctx.stroke();
     }
     // From the belayer up through the clipped quickdraws, then to your hand and harness
-    const points = [[x, 0.08], hand];
+    const points = [[heap, ground + 0.08], hand];
     for (const i of [...state.clipped].sort((a, b) => clipPoint(a).y - clipPoint(b).y)) {
       const c = clipPoint(i);
       points.push([c.x, c.y]);
     }
     if (rope.carry) points.push([state.limbs[rope.carry].x, state.limbs[rope.carry].y]);
     if (rope.tied || state.knot) points.push([harness().x, harness().y]);
-    else if (!rope.carry) points.push(tail);
+    else if (!rope.carry) points.push([ropeEnd().x, ropeEnd().y]);
     ctx.beginPath();
     ctx.moveTo(...at(...points[0]));
     for (let i = 1; i < points.length; i++) {
@@ -1990,7 +1964,7 @@
       const b = points[i];
       // Slack sags; rope that runs through a quickdraw or holds you is straight
       const sag = !ropeLocked() && (i === 1 || (i === 2 && !state.clipped.length)) ? 0.3 : 0;
-      ctx.quadraticCurveTo(...at((a[0] + b[0]) / 2, sag ? Math.max(0, Math.min(a[1], b[1]) - sag) : (a[1] + b[1]) / 2), ...at(...b));
+      ctx.quadraticCurveTo(...at((a[0] + b[0]) / 2, sag ? Math.max(ground, Math.min(a[1], b[1]) - sag) : (a[1] + b[1]) / 2), ...at(...b));
     }
     ctx.strokeStyle = '#0f172a';
     ctx.lineWidth = 5;
@@ -2002,33 +1976,64 @@
     ctx.restore();
   }
 
-  // Watching a climb with no rope to hold: you, on the mat, looking up
-  function drawWatcher(shirt = '#0ea5e9', hair = '#1e293b') {
-    const x = state.belayer.x;
-    const step = Math.sin(state.belayer.walk) * 0.05;
-    const look = x >= state.pelvisX ? -0.03 : 0.03;
-    const u = view.scale;
-    const at = (wx, wy) => [worldToScreenX(wx), worldToScreenY(wy)];
-    const line = (points, color, width) => {
-      ctx.beginPath();
-      points.forEach((p, i) => (i ? ctx.lineTo(...at(...p)) : ctx.moveTo(...at(...p))));
-      ctx.strokeStyle = '#0f172a';
-      ctx.lineWidth = width + 3;
-      ctx.stroke();
-      ctx.strokeStyle = color;
-      ctx.lineWidth = width;
-      ctx.stroke();
+  // Whoever stands on the mat has the same body as the climber, seen from behind like them, and is
+  // drawn a little lower: `back` is 1 there, a step away from the wall, and 0 right at it
+  const stepBack = (back, to, dt) => back + clamp(to - back, -dt * 2, dt * 2);
+
+  function copyFigure(who, back) {
+    const { pelvisX, pelvisY, tilt } = who;
+    const figure = { pelvisX, pelvisY, tilt, back, isOnFloor: true, ik: structuredClone(who.ik), limbs: structuredClone(who.limbs) };
+    for (const limb of Object.values(figure.limbs)) Object.assign(limb, { holdId: null, poise: null, fatigue: 0, pullStrain: 0, slipFlash: 0 });
+    return figure;
+  }
+
+  // Moves the body of whoever stands on the mat along with `belayer.x`
+  function standTick(dt) {
+    const bel = state.belayer;
+    const figure = bel.figure ||= {
+      pelvisX: bel.x, pelvisY: 0.72, tilt: 0, back: 1, isOnFloor: true, ik: {},
+      limbs: {
+        LH: createLimbState('LH', bel.x - 0.34, 0.7),
+        RH: createLimbState('RH', bel.x + 0.34, 0.7),
+        LF: createLimbState('LF', bel.x - 0.14, 0, true),
+        RF: createLimbState('RF', bel.x + 0.14, 0, true),
+      },
     };
-    ctx.save();
-    ctx.lineCap = ctx.lineJoin = 'round';
-    line([[x, 0.82], [x - 0.1 + step, 0.02]], '#334155', 0.09 * u);
-    line([[x, 0.82], [x + 0.1 - step, 0.02]], '#334155', 0.09 * u);
-    // Arms hanging relaxed from the shoulders, swinging a little when walking
-    for (const side of [-1, 1]) line([[x + side * 0.09, 1.25], [x + side * 0.15, 1.04], [x + side * (0.15 + step * side * 0.6), 0.82]], '#f1c29b', 0.055 * u);
-    line([[x, 0.82], [x, 1.28]], shirt, 0.19 * u);
-    circle(...at(x + look, 1.48), 0.1 * u, '#f1c29b');
-    circle(...at(x + look, 1.53), 0.08 * u, hair);
-    ctx.restore();
+    const own = bel.home && show ? show.state : null; // you, going back to how you stood before a playback
+    const soon = Math.min(1, dt * 6);
+    const move = bel.x - figure.pelvisX;
+    figure.pelvisX = bel.x;
+    figure.pelvisY = lerp(figure.pelvisY, own ? own.pelvisY : 0.72, soon);
+    figure.tilt = lerp(figure.tilt, own ? own.tilt : 0, soon);
+    figure.back = stepBack(figure.back, own ? 0 : 1, dt);
+    const { anchors } = getBodyAnchors(figure.pelvisX, figure.pelvisY, figure.tilt);
+    // The hand on your side has the rope: held out until you take it, then by their hip
+    const toward = bel.x >= state.pelvisX ? -1 : 1;
+    const holding = level.rope && !own ? (toward < 0 ? 'LH' : 'RH') : null;
+    const offering = !state.rope.tied && !state.rope.carry;
+    for (const k of LIMB_KEYS) {
+      const limb = figure.limbs[k];
+      limb.tension = lerp(limb.tension, own ? own.limbs[k].tension : 0, soon);
+      if (LIMB_META[k].isArm) {
+        let spot = hangSpot(k, anchors[k]);
+        if (own) spot = { x: own.limbs[k].x - own.pelvisX + bel.x, y: own.limbs[k].y };
+        else if (k === holding) {
+          spot = offering
+            ? { x: ropeEnd().x, y: ropeEnd().y + STAND_BACK * figure.back }
+            : { x: bel.x + toward * 0.32, y: 0.95 };
+        }
+        limb.x = lerp(limb.x + move, spot.x, soon);
+        limb.y = lerp(limb.y, spot.y, soon);
+      } else {
+        limb.onFloor = true;
+        if (!limb.step) {
+          limb.y = lerp(limb.y, 0, soon);
+          if (own?.limbs[k].onFloor && Math.abs(move) < 0.001) limb.x = lerp(limb.x, own.limbs[k].x, soon);
+        }
+      }
+    }
+    stepFeet(dt, figure);
+    updateIK(dt, figure);
   }
 
   // Around a playback everybody walks: the further to go, the quicker, so that nobody waits long
@@ -2040,14 +2045,13 @@
   // You, watching, walk to x. True once there
   function walkYou(x, dt) {
     const bel = state.belayer;
-    const move = walkStep(bel.x, x, dt);
-    bel.x += move;
-    if (Math.abs(move) > 0.001) bel.walk += dt * 9;
+    bel.x += walkStep(bel.x, x, dt);
     return Math.abs(x - bel.x) < 0.001;
   }
 
-  // The climber of a playback walks along the mat to x. True once there
-  function stroll(x, dt) {
+  // The climber of a playback walks along the mat to x, up to the wall or back from it. True once there
+  function stroll(x, dt, back) {
+    state.back = stepBack(state.back, back, dt);
     const move = walkStep(state.pelvisX, x, dt);
     state.pelvisX = state.desiredPelvisX = state.pelvisX + move;
     state.isOnFloor = true;
@@ -2065,7 +2069,7 @@
       }
     }
     stepFeet(dt);
-    return Math.abs(x - state.pelvisX) < 0.001;
+    return Math.abs(x - state.pelvisX) < 0.001 && state.back === back;
   }
 
   // What every moment of a playback ends with
@@ -2183,16 +2187,16 @@
     ctx.restore();
   }
 
-  function updateIK(dt = 0) {
-    const body = getBodyAnchors(state.pelvisX, state.pelvisY, state.tilt);
-    state.body = body;
+  function updateIK(dt = 0, who = state) {
+    const body = getBodyAnchors(who.pelvisX, who.pelvisY, who.tilt);
+    who.body = body;
     for (const k of LIMB_KEYS) {
       const meta = LIMB_META[k];
       const anchor = body.anchors[k];
-      const limb = state.limbs[k];
+      const limb = who.limbs[k];
       const L1 = meta.isArm ? CONFIG.upperArm : CONFIG.thigh;
       const L2 = meta.isArm ? CONFIG.foreArm : CONFIG.shin;
-      state.ik[k] = solveTwoBoneIK(
+      who.ik[k] = solveTwoBoneIK(
         anchor.x,
         anchor.y,
         limb.x,
@@ -2201,7 +2205,7 @@
         L2,
         meta.side,
         meta.isArm,
-        { prev: state.ik[k], dt, anchored: limb.holdId !== null || limb.onFloor }
+        { prev: who.ik[k], dt, anchored: limb.holdId !== null || limb.onFloor }
       );
     }
   }
@@ -2223,7 +2227,9 @@
     // Keep your feet above anything written along the bottom (a lesson always has something)
     const spoken = state.say ? (state.say.h || 40) + 16 : 0;
     const covered = Math.max(spoken + bannerRoom(), coach ? 90 : 0);
-    if (covered) clampedTarget = Math.min(clampedTarget, Math.min(state.limbs.LF.y, state.limbs.RF.y) - (covered + 8) / view.scale);
+    const feet = Math.min(state.limbs.LF.y, state.limbs.RF.y);
+    const lowest = feet < 0.3 ? feet - STAND_BACK : feet; // whoever stands behind you too
+    if (covered) clampedTarget = Math.min(clampedTarget, lowest - (covered + 8) / view.scale);
     state.camBottom = lerp(state.camBottom, clampedTarget, Math.min(1, dt * 5.2));
     const pan = (targetX - state.camX) * Math.min(1, dt * 8);
     state.camX += show ? clamp(pan, -5 * dt, 5 * dt) : pan; // to and from a playback, it glides
@@ -2761,12 +2767,8 @@
     drawHolds();
     if (level.rope) {
       drawFixtures();
-      if (!editing) drawBelayer();
-    } else {
-      drawBelays();
-      if (show) drawWatcher();
-      else if (!editing && state.belayer.here) drawWatcher('#a855f7', '#facc15'); // your partner: leaving, or teaching
-    }
+      if (!editing) drawRope();
+    } else drawBelays();
     if (!editing) drawReachAndAimOverlay();
     if (editing) {
       drawSpawn();
@@ -2780,9 +2782,14 @@
         ctx.restore();
       }
     }
+    // Whoever stands further back from the wall is in front. In a playback your partner climbs and you watch
+    const figure = !editing && (level.rope || state.belayer.here) ? state.belayer.figure : null;
+    const behind = figure && figure.back < (state.back || 0);
+    if (behind) drawClimber(figure, show ? YOU : PARTNER);
     ctx.globalAlpha = editing ? 0.6 : 1;
-    if (!editing || (test && state.mode === 'playing')) drawClimber();
+    if (!editing || (test && state.mode === 'playing')) drawClimber(state, show ? PARTNER : YOU);
     ctx.globalAlpha = 1;
+    if (figure && !behind) drawClimber(figure, show ? YOU : PARTNER);
     if (!editing) drawForces();
     if (!editing) drawPullStrainArcs();
     if (!editing && level.rope) drawQuickdraws();
@@ -3128,9 +3135,11 @@
     };
   }
 
-  function drawClimber() {
-    const body = state.body;
+  function drawClimber(who, look) {
+    const body = who.body;
     if (!body) return;
+    ctx.save();
+    ctx.translate(0, (who.back || 0) * STAND_BACK * view.scale);
 
     const pelvisSX = worldToScreenX(body.pelvisX);
     const pelvisSY = worldToScreenY(body.pelvisY);
@@ -3139,16 +3148,15 @@
     const headSX = worldToScreenX(body.headX);
     const headSY = worldToScreenY(body.headY);
 
-    const drawOrder = ['LF', 'RF', 'LH', 'RH'];
     // Draw legs behind torso, torso, then arms
     for (const k of ['LF', 'RF']) {
-      drawSingleLimb(k);
+      drawSingleLimb(k, who);
     }
 
     // Torso (back-view athletic tank)
     ctx.save();
     ctx.translate(pelvisSX, pelvisSY);
-    ctx.rotate(-state.tilt);
+    ctx.rotate(-who.tilt);
     const torsoH = CONFIG.torsoHeight * view.scale;
     const shW = CONFIG.shoulderHalfWidth * view.scale;
     const hipW = CONFIG.hipHalfWidth * view.scale;
@@ -3177,7 +3185,7 @@
     ctx.stroke();
 
     // Subtle shoulder / shirt color band
-    ctx.fillStyle = show ? '#a855f7' : '#0ea5e9';
+    ctx.fillStyle = look.shirt;
     ctx.beginPath();
     ctx.moveTo(-hipW * 0.96, -torsoH * 0.14);
     ctx.lineTo(hipW * 0.96, -torsoH * 0.14);
@@ -3207,7 +3215,7 @@
     ctx.restore();
 
     // Subtle Center-of-Mass (CoM) marker when off floor; drawForces shows the real one while moving
-    if (!state.isOnFloor && state.mode === 'playing' && state.input.mode !== 'body') {
+    if (who === state && !state.isOnFloor && state.mode === 'playing' && state.input.mode !== 'body') {
       ctx.save();
       ctx.strokeStyle = 'rgba(255,255,255,0.65)';
       ctx.lineWidth = 1.5;
@@ -3219,7 +3227,7 @@
 
     // Arms on top
     for (const k of ['LH', 'RH']) {
-      drawSingleLimb(k);
+      drawSingleLimb(k, who);
     }
 
     // Head (back view with dark hair cap)
@@ -3234,18 +3242,17 @@
     ctx.stroke();
 
     // Back of hair
-    ctx.fillStyle = show ? '#facc15' : '#1e293b';
+    ctx.fillStyle = look.hair;
     ctx.beginPath();
     ctx.arc(headSX, headSY - headR * 0.1, headR * 0.94, Math.PI * 0.95, Math.PI * 2.05);
     ctx.fill();
     ctx.restore();
-
-    void drawOrder;
+    ctx.restore();
   }
 
-  function drawSingleLimb(k) {
-    const ik = state.ik[k];
-    const limb = state.limbs[k];
+  function drawSingleLimb(k, who) {
+    const ik = who.ik[k];
+    const limb = who.limbs[k];
     const meta = LIMB_META[k];
     const shake = getLimbShake(limb);
 
@@ -4000,6 +4007,7 @@
       if (coach) coach.tick(dt);
       else window.ChalkClimbs.record(dt);
     }
+    if (!editing) standTick(guideIsOpen() ? 0 : dt);
     render();
     updateHUD();
     updateHeartbeat();
@@ -4150,15 +4158,16 @@
       const side = (rope ? first[11] < x : you.pelvisX < x - 0.05) ? -1 : 1;
       const outside = side > 0 ? Math.min(you.camX, x - width / 2) - 0.4 : Math.max(you.camX, x - width / 2) + width + 0.4;
       resetGame(you.belayer.here ? you.belayer.x : outside);
+      if (you.belayer.here && you.belayer.figure) Object.assign(state, copyFigure(you.belayer.figure));
       Object.assign(state, {
-        hasInteracted: true, hushed: true, side, lookX: x, camX: you.camX, camBottom: you.camBottom,
-        belayer: { x: you.pelvisX, walk: 0, here: true },
+        back: 1, hasInteracted: true, hushed: true, side, lookX: x, camX: you.camX, camBottom: you.camBottom,
+        belayer: { x: you.pelvisX, here: true, figure: copyFigure(you, 0) }, // the same body steps back from the wall
       });
       hintBannerEl.classList.add('hidden');
     },
     // Your partner walks to the start of the climb and you out of the way. True once both are there
     walkIn(dt, first, ahead) {
-      const there = stroll(first[0], dt);
+      const there = stroll(first[0], dt, 0);
       const clear = level.rope ? walkYou(first[11], dt) : stepAside(dt, ahead);
       showTick(dt);
       if (!there || !clear) return false;
@@ -4174,12 +4183,14 @@
       });
       const stays = yours.rope && you.belayer.here;
       const outside = you.pelvisX + (state.pelvisX >= you.pelvisX ? 1 : -1) * (view.width / view.scale / 2 + 0.4);
-      const gone = stroll(stays ? you.belayer.x : outside, dt);
-      const home = walkYou(you.pelvisX, dt);
+      const gone = stroll(stays ? you.belayer.x : outside, dt, 1);
+      state.belayer.home = true;
+      const home = walkYou(you.pelvisX, dt) && state.belayer.figure.back === 0;
       showTick(dt);
       if (!gone || !home || Math.abs(state.camX - cameraTargetX()) > 0.02) return false;
       Object.assign(you, { camX: state.camX, camBottom: state.camBottom });
-      if (!stays) you.belayer.here = false;
+      if (stays) you.belayer.figure = copyFigure(state, 1);
+      else you.belayer.here = false;
       return true;
     },
     // The climber of a playback as a frame, in metres...
@@ -4222,7 +4233,6 @@
         limb.step = null; // the walk in is over
       });
       if (level.rope) { // holding the rope, you stand where you did
-        state.belayer.walk += Math.abs(frame[11] - state.belayer.x) * 9;
         state.belayer.x = frame[11];
       } else if (ahead) stepAside(dt, ahead);
       if (gear) {
