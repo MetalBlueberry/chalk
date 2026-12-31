@@ -125,7 +125,7 @@
       <div class="editor hidden" id="editorPanel">
         <div class="editor-row editor-tabs" role="group" aria-label="What to edit">
           <button type="button" data-tab="holds">Holds</button>
-          <button type="button" data-tab="gear">Gear</button>
+          <button type="button" data-tab="route">Route</button>
           <button type="button" data-tab="map">Map</button>
         </div>
         <div class="editor-body">
@@ -137,14 +137,15 @@
             <button type="button" data-kind="chip">Foot</button>
             <button type="button" id="bigToggle">Big</button>
           </div>
-          <div class="editor-row" data-page="gear">
+          <div class="editor-row stacked" data-page="route">
+            <button type="button" data-tool="first"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="14" cy="9" r="5"/><path d="M9 14l-6 6"/></svg><span>Start</span></button>
+            <button type="button" data-tool="finish"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V4M5 4h13l-3 4.5 3 4.5H5"/></svg><span>Finish</span></button>
             <button type="button" data-tool="belay"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3h8v6H8zM12 9v6"/><circle cx="12" cy="18" r="3"/></svg><span>Belay</span></button>
             <button type="button" data-tool="bolt"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M12 12v8M9 20h6"/></svg><span>Bolt</span></button>
             <button type="button" data-tool="anchor"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="7" r="3"/><circle cx="18" cy="7" r="3"/><path d="M6 10l6 9 6-9"/></svg><span>Anchor</span></button>
           </div>
-          <div class="editor-row stacked" data-page="map">
-            <button type="button" data-tool="first"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="14" cy="9" r="5"/><path d="M9 14l-6 6"/></svg><span>Start</span></button>
-            <button type="button" data-tool="finish"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V4M5 4h13l-3 4.5 3 4.5H5"/></svg><span>Finish</span></button>
+          <div class="editor-row climb-as" id="climbAs" data-page="route" role="group" aria-label="How it can be climbed"></div>
+          <div class="editor-row" data-page="map">
             <button type="button" data-tool="label"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12V4h8l10 10-8 8z"/><path d="M7.5 8.5h.01"/></svg><span>Label</span></button>
             <button type="button" data-tool="start"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="6" r="2.5"/><path d="M12 9v7M8 21l4-5 4 5M7 12h10"/></svg><span>Stand here</span></button>
           </div>

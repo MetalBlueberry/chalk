@@ -81,6 +81,21 @@
     return [...finishes, ...level.anchors.filter((a) => !finishes.some((f) => beside(f, a)))
       .map((a) => ({ id: `anchor ${a.x} ${a.y}`, x: a.x, y: a.y, kind: 'anchor' }))];
   };
+  // How a map can be climbed: a boulder is a finish with no belay or anchor over it, an auto belay needs one over a
+  // finish, and a rope route ends at an anchor. For each, '' if it can be, else what is missing
+  const styles = (level) => {
+    const finishes = level.holds.filter((h) => h.type === 'finish');
+    const over = (points) => finishes.some((f) => points.some((p) => beside(f, p)));
+    const gear = [...level.belays, ...level.anchors];
+    const none = 'mark a hold as the finish.';
+    return {
+      boulder: !finishes.length ? none : finishes.some((f) => !gear.some((p) => beside(f, p))) ? ''
+        : 'it needs a finish with no belay or anchor over it.',
+      belay: !finishes.length ? none : over(level.belays) ? ''
+        : level.belays.length ? 'the belay is too far to the side. Put it above the finish.' : 'put a belay above the finish.',
+      rope: level.anchors.length ? '' : 'put an anchor where the route ends.',
+    };
+  };
   // The one an anchor belongs to
   const endAt = (level, anchor) => ends(level).filter((e) => beside(e, anchor))
     .sort((a, b) => Math.abs(a.x - anchor.x) - Math.abs(b.x - anchor.x))[0];
@@ -105,5 +120,5 @@
       (level.images?.length ? `,\n  "images": [\n${list(level.images)}\n  ]` : '') + '\n}';
   };
 
-  global.ChalkLevel = { parse, stringify, bounds, mapHash, beside, ends, endAt };
+  global.ChalkLevel = { parse, stringify, bounds, mapHash, beside, ends, styles, endAt };
 })(window);

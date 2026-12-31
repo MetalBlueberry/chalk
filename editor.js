@@ -11,7 +11,7 @@
   const COLORS = ['yellow', 'blue', 'red', 'green', 'purple', 'teal', 'white', 'black'];
   const pick = { tool: 'hold', color: 'yellow', start: 0, kind: 'jug', big: false, both: false, dir: 0 };
   const H = global.ChalkHolds;
-  let tab = 'holds'; // the page of the panel: holds, gear or map. With tool 'none' a tap on empty wall adds nothing
+  let tab = 'holds'; // the page of the panel: holds, route or map. With tool 'none' a tap on empty wall adds nothing
   let note = null;   // what the last tap did, or why it did nothing: { text, bad }
   let selected = -1;
   let chosenFixture = null; // a selected bolt, anchor or belay: { list, index }
@@ -100,11 +100,11 @@
     }[pick.tool];
   }
 
-  // Each page starts with the tool you most likely want; for gear, the last one you used
-  let gear = 'belay';
+  // Each page starts with the tool you most likely want; for the route, the last one you used
+  let routeTool = 'finish';
   function setTab(name) {
     tab = name;
-    pick.tool = { holds: 'hold', gear, map: 'none' }[name];
+    pick.tool = { holds: 'hold', route: routeTool, map: 'none' }[name];
     select(-1);
   }
 
@@ -112,6 +112,11 @@
     for (const b of panel.querySelectorAll('[data-tab]')) mark(b, b.dataset.tab === tab);
     for (const row of panel.querySelectorAll('[data-page]')) row.classList.toggle('hidden', row.dataset.page !== tab);
     $('editorColors').classList.toggle('hidden', tab !== 'holds' && pick.tool !== 'label');
+    const missing = L.styles(game.level);
+    for (const b of $('climbAs').children) {
+      b.classList.toggle('works', !missing[b.dataset.style]);
+      b.setAttribute('aria-label', `${b.textContent}: ${missing[b.dataset.style] ? 'not yet' : 'works'}`);
+    }
     $('editorHelp').textContent = help();
     $('editorHelp').classList.toggle('bad', Boolean(note?.bad));
     $('resetLevelBtn').classList.toggle('hidden', !M.original());
@@ -226,7 +231,7 @@
   for (const b of panel.querySelectorAll('[data-tool]')) {
     b.addEventListener('click', () => {
       pick.tool = tab === 'map' && pick.tool === b.dataset.tool ? 'none' : b.dataset.tool;
-      if (tab === 'gear') gear = pick.tool;
+      if (tab === 'route') routeTool = pick.tool;
       select(-1);
     });
   }
@@ -276,6 +281,26 @@
   function say(text, bad = false) {
     note = { text, bad };
     refresh();
+  }
+
+  // How the map can be climbed so far. Tap one to know what it still needs
+  const STYLES = { boulder: 'Boulder', belay: 'Auto belay', rope: 'Rope' };
+  for (const [style, name] of Object.entries(STYLES)) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.dataset.style = style;
+    b.append(M.styleIcons([style]), name);
+    b.addEventListener('click', () => {
+      const missing = L.styles(game.level)[style];
+      if (missing) return say(`${name}: ${missing}`, true);
+      say({
+        boulder: 'Boulder: ready. You top it with your hands on the finish.',
+        belay: 'Auto belay: ready. You clip in on the mat and touch the finish.',
+        rope: game.level.bolts.length ? 'Rope: ready. You clip the bolts on the way up, and the anchor ends it.'
+          : 'Rope: ready, but there are no bolts to clip on the way up.',
+      }[style]);
+    });
+    $('climbAs').append(b);
   }
 
   // Marks the hold at (x, y) as the finish or a start, or takes the mark off
@@ -462,8 +487,8 @@
     }
     if (e.type !== 'pointerup' || !world) return;
     note = null;
-    // These are for holds only, so an anchor or a label beside one is not in the way
-    if (['first', 'finish'].includes(pick.tool) && selected < 0 && !chosenFixture) return markHold(world.x, world.y);
+    // These are for holds, so an anchor or a label beside one is not in the way
+    if (['first', 'finish'].includes(pick.tool) && (block >= 0 || !fixture) && selected < 0 && !chosenFixture) return markHold(world.x, world.y);
     const gap = (o) => Math.hypot(o.x - world.x, o.y - world.y);
     if (fixture && (block < 0 || gap(game.level[fixture.list][fixture.index]) <= gap(game.level.holds[block]))) return selectFixture(fixture);
     if (block >= 0 && ['hold', 'none'].includes(pick.tool)) select(block);

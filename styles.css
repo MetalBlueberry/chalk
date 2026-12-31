@@ -329,6 +329,8 @@ body {
 .editor svg, .edit-tools svg { flex: none; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .editor .stacked button { flex-direction: column; gap: 2px; font-size: 12px; }
 .kind-icon { width: 34px; height: 24px; border-radius: 8px; pointer-events: none; }
+.editor .climb-as button { min-height: 30px; gap: 5px; font-size: 12px; }
+.editor .climb-as i { display: flex; }
 .editor #editorColors { justify-content: space-between; gap: 4px; padding: 0 2px; }
 .editor button.swatch { flex: none; width: 34px; height: 34px; min-height: 0; padding: 0; border-radius: 50%; }
 .editor button.swatch.on::after { content: '✓'; font-size: 18px; font-weight: 900; color: #fff; text-shadow: 0 0 3px #000, 0 0 2px #000; }

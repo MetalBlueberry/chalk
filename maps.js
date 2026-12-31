@@ -266,8 +266,9 @@
     belay: ['Auto belay', '<path d="M8 3h8v6H8zM12 9v6"/><circle cx="12" cy="18" r="3"/>'],
   };
   function stylesOf(map) {
-    const gear = [...(map.bolts.length || map.anchors.length ? ['rope'] : []), ...(map.belays.length ? ['belay'] : [])];
-    return gear.length ? gear : ['boulder'];
+    const missing = global.ChalkLevel.styles(map);
+    const works = ['boulder', 'rope', 'belay'].filter((s) => !missing[s]);
+    return works.length ? works : ['boulder']; // not finished yet
   }
   function styleIcons(styles) {
     const icons = document.createElement('i');
