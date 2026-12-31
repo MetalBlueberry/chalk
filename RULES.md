@@ -78,8 +78,8 @@ The lessons (`tutorial.js`, T1) teach it by doing. The **?** screen keeps the ho
 
 | # | Rule | Setting |
 |---|---|---|
-| D1 | Without protection, a jump kills only from more than 4 m (your highest hand or foot). Slipping, or any other fall you did not choose, already kills from more than 2.4 m: you are not ready to land. | `deadlyHeight`, `deadlySlip` |
-| D2 | From lower you land on the mat: nothing is lost, but your legs are sore and recover slowly while you stand. | `soreRecoveryRate` |
+| D1 | A jump never kills: you do it on purpose. Slipping, or any other fall you did not choose, kills without protection from more than 2.4 m (your highest hand or foot): you are not ready to land. | `deadlySlip` |
+| D2 | Otherwise you land on the mat and nothing is lost, but your legs get sore, more the further your hips drop, and recover slowly while you stand. A jump only starts to hurt from a drop of 1.3 m and is at its worst at 2.6 m; a slip hurts from 0.2 m, and most from 1.2 m. | `hurtJump`, `hurtSlip`, `soreRecoveryRate` |
 
 ## Rope climbing
 
@@ -148,8 +148,8 @@ Note moves that feel wrong here, with what you did and what you expected.
 | BL5 | Tape marks the start of a boulder: one strip for each hand the hold takes. Once your hands are on the taped holds (one on each, or both on a hold taped for two) and both feet have left the mat, the climb starts: time, effort and slips count from zero and the climber says so. It ends with BL1. One hand on tape is not a start: a boulder needs tape for both, on two holds within 2 m or on one Big hold. |
 | BL6 | A boulder topped without that start does not count and is not recorded. With no tape for both hands, or a finish that is not Big, the map does not work as a boulder: the editor says what is missing. |
 | BL7 | In the editor you place the holds first and then mark them, on the **Route** page. **Start**: tap a hold for one hand, again for both hands if it is Big (others have no room for two), again for none. **Finish**: tap a hold, and again to take it off. A map can have any number of starts, finishes and anchors, of any colour: you start on taped holds of the map and top any finish of it (BL5, BL6). A foothold can be neither, and a hold cannot be both. A tap that cannot be done says why. |
-| BL2 | The route is sent once you are back on the mat alive. A top higher than `deadlyHeight` means climbing down first. |
-| BL3 | With no rope or belay, **JUMP!** shows when every hand and foot is at or below `deadlyHeight`. A jump from low down lands softly; from higher it hurts your legs (D1). |
+| BL2 | The route is sent once you are back on the mat alive. A top higher than `jumpHeight` means climbing down first. |
+| BL3 | With no rope or belay, **JUMP!** shows when every hand and foot is at or below `jumpHeight`. A jump from low down lands softly; the higher, the more it hurts your legs (D2). |
 | BL4 | A boulder that has to be climbed down has a few big holds in another colour (white) beside it. Only the beginner boulder goes straight up. | 
 
 ## Maps

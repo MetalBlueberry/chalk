@@ -54,8 +54,11 @@
     sweatPenalty: 1,          // extra fatigue at full sweat: 1 = tires twice as fast
     chalkTime: 0.9,           // seconds a hand stays in the bag to get dry
     chalkSnapRadius: 0.16,    // how close a dragged hand has to get to the bag (m)
-    deadlyHeight: 4,          // a jump from higher than this (m, your highest hand or foot) kills
-    deadlySlip: 2.4,          // the same for a fall you did not choose: you are not ready to land
+    jumpHeight: 4,            // JUMP! shows up to here (m, your highest hand or foot). A jump never kills
+    deadlySlip: 2.4,          // a fall you did not choose kills from higher than this: you are not ready to land
+    // How far the hips drop (m) before your legs hurt at all, and where they hurt the most
+    hurtJump: [1.3, 2.6],
+    hurtSlip: [0.2, 1.2],
     soreRecoveryRate: 0.15,   // legs hurt by a survived fall recover this fast (per sec)
     holsterOffset: 0.21,      // quickdraws hang this far to each side of the hips (m)
     holsterRadius: 0.12,

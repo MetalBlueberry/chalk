@@ -184,6 +184,7 @@
       reels: reeledIn(),  // cords that are not where they wait, by belay: { x, y, up }
       litter: [],         // quickdraws dropped, on their way to the mat or lying on it
       deadly: false,      // the fall under way is from too high
+      pain: 0,            // 0..1: how much it will hurt your legs
       hurt: 0,            // 1..0 crouch after landing a fall
       rope: freshRope(), // rope climbing: carry is the hand with the rope
       draws: { LH: false, RH: false }, // quickdraws in hand
@@ -1007,10 +1008,12 @@
     updateCamera(dt);
   }
 
-  // Falling. From no higher than deadlyHeight, or deadlySlip if you did not jump, you only hurt your legs (RULES.md D1, D2).
+  // Falling. Only one you did not choose can kill. Otherwise your legs hurt, more the further you drop (RULES.md D1, D2)
+  const STANDING = 0.72; // height of the hips when you stand on the mat (m)
   function triggerFall(reason, jumped = false) {
-    const limit = jumped ? CONFIG.deadlyHeight : CONFIG.deadlySlip;
-    state.deadly = !coach && Math.max(...LIMB_KEYS.map((k) => state.limbs[k].y)) > limit;
+    const [safe, worst] = jumped ? CONFIG.hurtJump : CONFIG.hurtSlip;
+    state.pain = clamp((state.pelvisY - STANDING - safe) / (worst - safe), 0, 1);
+    state.deadly = !coach && !jumped && Math.max(...LIMB_KEYS.map((k) => state.limbs[k].y)) > CONFIG.deadlySlip;
     state.mode = 'fallen';
     window.ChalkAudio?.stopLowering();
     state.cord = null;
@@ -1038,8 +1041,7 @@
   }
 
   function hitFloor() {
-    const soft = state.softLanding;
-    state.softLanding = false;
+    const { pain } = state;
     state.mode = 'playing';
     state.hurt = 1;
     state.pelvisY = state.desiredPelvisY = 0.42;
@@ -1048,10 +1050,11 @@
     state.desiredPelvisX = state.pelvisX;
     plantFeet();
     for (const k of ['LF', 'RF']) {
-      if (!soft) Object.assign(state.limbs[k], { fatigue: 0.95, sore: true });
+      const leg = state.limbs[k];
+      if (pain) Object.assign(leg, { fatigue: Math.max(leg.fatigue, 0.95 * pain), sore: true });
       spawnChalk(state.limbs[k].x, 0.04, 14, 'rgba(226,232,240,0.85)');
     }
-    if (soft) return;
+    if (!pain) return;
     spawnFloater(state.pelvisX, 1.25, 'OUCH!', '#ef4444');
     triggerHaptic(90);
   }
@@ -1077,7 +1080,7 @@
   const canJump = () => state.hooked === null && !state.cord && !(level.rope && state.rope.tied) &&
     !state.isOnFloor && !state.limbs.LF.onFloor && !state.limbs.RF.onFloor &&
     LIMB_KEYS.some((k) => state.limbs[k].holdId !== null) &&
-    Math.max(...LIMB_KEYS.map((k) => state.limbs[k].y)) <= CONFIG.deadlyHeight;
+    Math.max(...LIMB_KEYS.map((k) => state.limbs[k].y)) <= CONFIG.jumpHeight;
 
   // Why a hand on this finish does not end the climb, or ''
   function notYet(hold) {
@@ -1842,9 +1845,7 @@
     if (!call) return;
     if (call === 'JUMP!') {
       if (state.hooked !== null) return loseGrip(); // the auto belay takes you down
-      const low = state.pelvisY < 2; // a short drop is landed properly
       triggerFall('Jumped', true);
-      state.softLanding = low;
       return;
     }
     spawnFloater(state.pelvisX, state.pelvisY + 0.85, call, '#facc15');

@@ -570,7 +570,7 @@
       holds = everyHold;
       brain = planner(holds, { ...manner.plan, down: true, swap: true });
       avoid.clear();
-      const low = CONFIG.deadlyHeight;
+      const low = CONFIG.jumpHeight;
       for (let n = 0; n < 40 && !now().isOnFloor; n++) {
         if (page.shows('shoutBtn') && page.get('shoutBtn').textContent === 'JUMP!') {
           press('shoutBtn');
