@@ -28,7 +28,7 @@
   } = window.ChalkPhysics;
   const { evaluatePose, advise, anglesOf, colour, TIRE_MOST } = window.ChalkStrain;
 
-  const { paletteFor, radiusOf, spotsOf, gripAt, drawHold, drawTip, drawDialArc, drawDialLine } = window.ChalkHolds;
+  const { paletteFor, radiusOf, spotsOf, gripAt, addMark, drawHold, drawTip, drawDialArc, drawDialLine } = window.ChalkHolds;
 
   // The wall layout (see level.js). The editor changes `level` and calls applyLevel().
   let level = window.ChalkMaps.wall(); // every loaded map, side by side
@@ -48,8 +48,13 @@
   let coach = null; // a lesson is running (tutorial.js)
   const sandbox = () => (coach !== null && !coach.risky) || (test !== null && !test.real); // nothing can slip or fall
 
+  // The chalk and rubber on the holds, until the game is closed. Only for the looks, so it is never saved with a map.
+  // Kept by the place of a hold in its own map, which stays the same when the maps move along the wall
+  const marksOn = new Map();
+  const markKey = (h) => [Math.round((h.x - window.ChalkMaps.shiftAt(h.x)) * 100), Math.round(h.y * 100), h.color, h.kind, h.shape, h.dir, h.big, h.both, h.sloper].join();
+
   function applyLevel() {
-    HOLDS = level.holds.map((h, i) => ({ ...h, id: `b${i}`, r: radiusOf(h), spots: { hand: spotsOf(h, 'hand'), foot: spotsOf(h, 'foot') } }));
+    HOLDS = level.holds.map((h, i) => ({ ...h, id: `b${i}`, r: radiusOf(h), marks: marksOn.get(markKey(h)), spots: { hand: spotsOf(h, 'hand'), foot: spotsOf(h, 'foot') } }));
     bounds = window.ChalkLevel.bounds(level);
   }
   applyLevel();
@@ -495,6 +500,32 @@
     }
   }
 
+  // Every new place a hand or foot takes gets a mark: white from a chalked hand, black from a shoe
+  function leaveMark(k, limb, hold, seat) {
+    const place = hold ? `${hold.id}/${seat}` : null;
+    if (place === limb.marked) return;
+    limb.marked = place;
+    if (!hold) return;
+    if (!hold.marks) marksOn.set(markKey(hold), hold.marks = []);
+    const { isArm } = LIMB_META[k];
+    addMark(hold.marks, isArm, hold, seat, isArm ? limb.chalk : 1);
+  }
+  function leaveMarks(who = state) {
+    for (const k of LIMB_KEYS) leaveMark(k, who.limbs[k], getHoldById(who.limbs[k].holdId), who.limbs[k].seat);
+  }
+  // In a recording a limb is on a hold once it has stayed there a moment (s): it may only be passing over it
+  function showMarks(seconds) {
+    for (const k of LIMB_KEYS) {
+      const limb = state.limbs[k];
+      const on = placeAt(k, limb.x, limb.y);
+      const over = on ? `${on.hold.id}/${on.seat}` : null;
+      limb.overT = over === limb.over && seconds >= 0 ? limb.overT + seconds : 0;
+      limb.over = over;
+      if (!on) leaveMark(k, limb, null);
+      else if (limb.overT > 0.15) leaveMark(k, limb, on.hold, on.seat);
+    }
+  }
+
   // ---------------------------------------------------------------------------
   // Layout & Coordinate Conversion
   // ---------------------------------------------------------------------------
@@ -932,6 +963,7 @@
     const onWall = !state.isOnFloor && (activeHands > 0 || state.pelvisY > 0.90);
 
     syncGrips();
+    leaveMarks();
     const evaluation = evaluatePose(
       state.pelvisX,
       state.pelvisY,
@@ -2285,6 +2317,7 @@
 
     // The same rules as you: the colours, the arcs and the lines are real
     syncGrips(figure);
+    leaveMarks(figure);
     const evaluation = evaluatePose(figure.pelvisX, figure.pelvisY, figure.tilt, figure.limbs, true);
     for (const k of LIMB_KEYS) figure.limbs[k].tension = lerp(figure.limbs[k].tension, evaluation.tensions[k], Math.min(1, dt * 10));
     syncDials(figure, evaluation, !figure.isOnFloor, dt);
@@ -3420,7 +3453,7 @@
       if (h.start) drawTape(sx, sy, h);
 
       ctx.save();
-      drawHold(ctx, sx, sy, rPx, h);
+      drawHold(ctx, sx, sy, rPx, h, editing ? null : h.marks);
 
       // A selected hold has a handle to turn it; that of an edge shows which way it loads
       if (editing && selected >= 0 && h.id === `b${selected}`) {
@@ -4305,8 +4338,19 @@
     voiceEffort(efforts);
   }
 
-  // The spot a recorded limb is on, if it is on one
-  const spotAt = (key, x, y) => HOLDS.flatMap((h) => spotsFor(key, h)).find((spot) => dist(spot.x, spot.y, x, y) < 0.03);
+  // Where a recorded limb is, if it is on a hold: { hold, seat }, the seat being the number of the spot
+  function placeAt(key, x, y) {
+    for (const hold of HOLDS) {
+      if (Math.abs(hold.x - x) > 0.5 || Math.abs(hold.y - y) > 0.5) continue;
+      const seat = spotsFor(key, hold).findIndex((spot) => dist(spot.x, spot.y, x, y) < 0.03);
+      if (seat >= 0) return { hold, seat };
+    }
+    return null;
+  }
+  function spotAt(key, x, y) {
+    const on = placeAt(key, x, y);
+    return on ? spotsFor(key, on.hold)[on.seat] : undefined;
+  }
 
   // Sweat and chalk are not recorded: they follow from where the hands were and how hard they worked
   function showSweat(seconds, audible) {
@@ -4628,6 +4672,7 @@
       if (audible) showSounds(before, gear?.low);
       else window.ChalkAudio?.stopLowering();
       showSweat(seconds, audible);
+      showMarks(seconds);
       showTick(dt);
     },
     // Test the wall. A climber left there while editing carries on; otherwise one is dropped mid-view.

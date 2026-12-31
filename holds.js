@@ -306,20 +306,21 @@
   // What climbing leaves on a hold: chalk from the hands and black rubber from the shoes. Every touch is a thin layer over
   // the ones before, so either can cover the other. Each place on a hold keeps its last `most` touches, of hands and
   // feet together: from then on every new one takes the oldest there away
-  const MARKS = { most: 8, chalk: 0.17, rubber: 0.75 }; // how strong one layer is
-  // A touch on place number `slot` of spotsOf. A shoe stands on the rim, so what it leaves goes a little further in. `amount` is how much chalk is on the hand, 0 to 1
+  const MARKS = { most: 8, chalk: 0.17, rubber: 0.95 }; // how strong one layer is
+  // A touch on place number `slot` of spotsOf. A shoe stands on the rim, so what it leaves goes a little further in. `amount`
+  // is how much chalk is on the hand, 0 to 1
   function addMark(marks, isHand, hold, slot, amount = 1) {
     const spot = spotsOf(hold, isHand ? 'hand' : 'foot')[slot];
     if (!spot || amount < 0.05) return;
     const [inX, inY] = turnedBy(spot.turn)([0, isHand ? 0 : -0.04]);
     const [x, y] = [spot.x - hold.x + inX, spot.y - hold.y + inY];
-    marks.push({ isHand, slot, x, y, amount, seed: Math.floor(Math.random() * 1e9) });
+    marks.push({ isHand, slot, x, y, amount, spread: Math.min(0.09, 0.9 * radiusOf(hold)), seed: Math.floor(Math.random() * 1e9) });
     const here = marks.filter((m) => m.slot === slot);
     if (here.length > MARKS.most) marks.splice(marks.indexOf(here[0]), 1);
   }
   // `scale` is pixels per metre
   function drawMarks(ctx, scale, marks) {
-    for (const { isHand, x, y, amount, seed } of marks) {
+    for (const { isHand, x, y, amount, seed, spread } of marks) {
       let n = seed + 1;
       const random = (from, to) => { // the same every time for this mark
         n = (n * 48271) % 2147483647;
@@ -340,11 +341,27 @@
         for (let i = 0; i < 7; i++) dab(random(-0.1, 0.1), random(-0.07, 0.06), random(0.002, 0.006), random(0.002, 0.005), 0, MARKS.chalk * amount * 2.2);
       } else {
         ctx.fillStyle = '#1c1917';
-        for (let i = 0; i < 3; i++) dab(random(-0.065, 0.065), random(-0.03, 0.035), random(0.007, 0.013), random(0.005, 0.009), random(-0.6, 0.6), MARKS.rubber);
-        dab(random(-0.05, 0.05), random(-0.02, 0.03), random(0.016, 0.028), 0.004, random(-0.4, 0.4), MARKS.rubber * 0.6); // a scuff
+        for (let i = 0; i < 4; i++) dab(random(-spread, spread), random(-0.035, 0.035), random(0.009, 0.016), random(0.007, 0.011), random(-0.6, 0.6), MARKS.rubber);
+        dab(random(-0.7, 0.7) * spread, random(-0.02, 0.03), random(0.02, 0.034), 0.005, random(-0.4, 0.4), MARKS.rubber * 0.6); // a scuff
       }
     }
     ctx.globalAlpha = 1;
+  }
+
+  // The marks of a hold as a picture, made again only when there is a new one or the size changes: they are many small
+  // shapes, too many to draw one by one in every frame. `half` is how far it goes to each side (m)
+  const pictures = new WeakMap();
+  function pictureOf(marks, scale, half) {
+    const last = marks[marks.length - 1];
+    const old = pictures.get(marks);
+    if (old && old.last === last && old.scale === scale) return old.canvas;
+    const canvas = old?.canvas || global.document.createElement('canvas');
+    canvas.width = canvas.height = Math.ceil(2 * half * scale); // also wipes it
+    const ctx = canvas.getContext('2d');
+    ctx.translate(half * scale, half * scale);
+    drawMarks(ctx, scale, marks);
+    pictures.set(marks, { canvas, last, scale });
+    return canvas;
   }
 
   // Draws the hold centred on (sx, sy) with a radius of r pixels, and the `marks` on it if there are any
@@ -411,7 +428,9 @@
       const [wide, high] = stretchOf(hold);
       ctx.scale(1 / wide, 1 / high);
       ctx.rotate((hold.dir || 0) * Math.PI / 180);
-      drawMarks(ctx, scale, marks);
+      const half = 2.2 * r / scale;
+      const sharp = Math.min(global.devicePixelRatio || 1, 2);
+      ctx.drawImage(pictureOf(marks, scale * sharp, half), -half * scale, -half * scale, 2 * half * scale, 2 * half * scale);
     }
     ctx.restore();
   }

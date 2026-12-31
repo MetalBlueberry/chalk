@@ -154,6 +154,14 @@ Note moves that feel wrong here, with what you did and what you expected.
 | BL3 | With no rope or belay, **JUMP!** shows when every hand and foot is at or below `jumpHeight`. A jump from low down lands softly; the higher, the more it hurts your legs (D2). |
 | BL4 | A boulder that has to be climbed down has a few big holds in another colour (white) beside it. Only the beginner boulder goes straight up. | 
 
+## Marks on the holds
+
+| # | Rule | Tuning |
+|---|---|---|
+| MK1 | Every grab leaves a mark, only for the looks: white from a hand, fainter the less chalk is on it and none without, and black specks from a shoe. | `MARKS` in holds.js |
+| MK2 | Each place on a hold (each side of a big one, each lip of a two-way edge) keeps its last 8 marks, of hands and feet together, the newest on top. One more takes the oldest away. | `MARKS.most` |
+| MK3 | They stay through falls, restarts and new climbs until the game is closed, and are never saved with a map. Recordings leave them too, and so does your partner in a lesson. The editor shows the holds clean. | |
+
 ## Maps
 
 | # | Rule |
