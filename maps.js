@@ -753,9 +753,11 @@
     setRope(on) { rope = on; write('chalk.rope', on); },
     // Opens map `index` in the editor. A built-in one is never edited: you are offered a copy of it.
     // false: there is no such map. null: you said no.
-    edit(index) {
+    // again: the name of the one that was open before a reload, which asks nothing twice
+    edit(index, again) {
       const entry = list[index];
       if (!entry) return false;
+      if (again !== undefined && (entry.kind === 'builtin' || nameOf(entry) !== again)) return false;
       if (entry.kind === 'builtin') {
         if (!global.confirm(`"${nameOf(entry)}" is built in and cannot be changed. Make your own copy to edit?`)) return null;
         index += 1;
@@ -763,7 +765,7 @@
         persist();
       }
       staked = atStake(index);
-      if (staked.length && !global.confirm(`Any change to the holds, bolts, anchors or belays will delete the ${countOf(staked)} of this map. Edit anyway?`)) return null;
+      if (staked.length && again === undefined && !global.confirm(`Any change to the holds, bolts, anchors or belays will delete the ${countOf(staked)} of this map. Edit anyway?`)) return null;
       editing = index;
       return true;
     },

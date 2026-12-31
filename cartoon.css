@@ -91,14 +91,17 @@
 }
 :is(.editor, .edit-tools) button:active, .edit-name:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--ink); }
 .editor button.on { background: var(--teal); }
+.editor button.off { background: #b3a78f; box-shadow: 0 2px 0 var(--ink); color: rgba(15, 23, 42, 0.5); }
 .editor #testBtn { background: var(--yellow); }
 .editor #editDoneBtn { background: #4ade80; }
 .editor #resetLevelBtn, .edit-tools #deleteBtn { background: #fca5a5; }
 .edit-tools button:disabled { background: #b3a78f; color: rgba(15, 23, 42, 0.45); }
 .kind-icon { background: var(--light); }
 .editor button.swatch { border-radius: 50%; box-shadow: 0 3px 0 var(--ink); }
-.editor button.swatch.on { box-shadow: 0 0 0 3px var(--light), 0 0 0 5.5px var(--ink); }
+.editor button.swatch.on { position: relative; z-index: 1; box-shadow: 0 0 0 2px var(--light), 0 0 0 4.5px var(--ink); }
 .editor-text textarea { border: 2.5px solid var(--ink); border-radius: 14px; background: var(--light); color: var(--ink); }
+.editor button.current.several { background: conic-gradient(#ef4444, #facc15, #22c55e, #06b6d4, #3b82f6, #a855f7, #ef4444); }
+.editor button.swatch.empty { border: 2.5px dashed rgba(255, 243, 218, 0.6); background: rgba(15, 23, 42, 0.3); box-shadow: none; }
 .editor button.current svg { border: 2px solid var(--ink); background: var(--paper); }
 .color-mix label { color: var(--light); font-weight: 700; }
 .color-mix input { border: 2.5px solid var(--ink); border-radius: 999px; }

@@ -331,18 +331,20 @@ body {
 .kind-icon { width: 34px; height: 24px; border-radius: 8px; pointer-events: none; }
 .editor .climb-as button { min-height: 30px; gap: 5px; font-size: 12px; }
 .editor .climb-as i { display: flex; }
-.editor #editorColors { align-items: center; justify-content: space-between; gap: 5px; padding: 2px; }
-.editor button.swatch { flex: 0 1 34px; aspect-ratio: 1; min-height: 0; padding: 0; border-radius: 50%; }
-/* The colour in use, whichever it is; the ones beside it never change */
-.editor button.current { position: relative; flex: none; width: 50px; height: 40px; margin-right: 6px; padding: 0; }
+.editor #editorColors { align-items: center; gap: 10px; padding: 2px 2px 0; }
+/* What is selected, or what you place next: one colour, or a rainbow for several */
+.editor button.current { position: relative; flex: none; width: 54px; height: 54px; padding: 0; }
 .editor button.current svg { position: absolute; right: -7px; bottom: -6px; width: 20px; height: 20px; padding: 2px; border-radius: 50%; }
+/* The palette in a zigzag, so that the dots fit without getting smaller, and then the recent colours */
+.color-dots { flex: 1; display: grid; grid-template: repeat(2, 30px) / repeat(13, 1fr); padding-bottom: 9px; }
+.editor button.swatch { justify-self: center; width: 35px; height: 35px; min-height: 0; padding: 0; border-radius: 50%; }
+.editor button.swatch.on::after { content: '✓'; font-size: 18px; font-weight: 900; color: #fff; text-shadow: 0 0 3px #000, 0 0 2px #000; }
 .color-mix { display: grid; gap: 8px; }
 .color-mix.hidden { display: none; }
 .color-mix label { display: grid; grid-template-columns: 62px 1fr; align-items: center; gap: 8px; font-size: 12px; }
 .color-mix input { width: 100%; height: 24px; margin: 0; appearance: none; -webkit-appearance: none; touch-action: none; cursor: pointer; }
 .color-mix input::-webkit-slider-thumb { appearance: none; -webkit-appearance: none; width: 22px; height: 28px; }
 .color-mix input::-moz-range-thumb { width: 18px; height: 24px; }
-.editor button.swatch.on::after { content: '✓'; font-size: 18px; font-weight: 900; color: #fff; text-shadow: 0 0 3px #000, 0 0 2px #000; }
 .editor .editor-actions button { min-height: 42px; font-size: 15px; }
 .editor-text { position: absolute; inset: 0; z-index: 1; display: flex; flex-direction: column; gap: 10px; padding: 10px 10px calc(14px + env(safe-area-inset-bottom, 0px)); }
 .editor-text textarea { flex: 1; min-height: 0; padding: 8px; resize: none; font: 11px monospace; user-select: text; -webkit-user-select: text; }

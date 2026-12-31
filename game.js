@@ -37,6 +37,10 @@
   let bounds = null;  // edges of the board, from what is on it
   let editing = false;
   let selected = -1;  // block picked in the editor
+  let group = [];     // everything picked at once in the editor: { list, index } each
+  let pivot = null;   // what they turn round: { x, y }
+  const PIVOT_ARM = 44; // px from there down to the knob that moves it, so the finger does not cover it
+  let box = null;     // being drawn round what to pick: { x0, y0, x1, y1 }
   let picked = null;  // bolt, anchor or belay picked in the editor: { list, index }
   let zoom = 1;       // editor only: how far in or out the wall is
   let baseScale = 100; // px per metre at zoom 1, which the climb always uses
@@ -2396,6 +2400,51 @@
     ctx.restore();
   }
 
+  // In the editor: a ring round each thing picked, and the box being drawn
+  function drawGroup() {
+    ctx.save();
+    for (const { list, index } of group) {
+      const item = level[list][index];
+      if (!item) continue;
+      const r = (list === 'holds' ? radiusOf(item) * 1.35 + 0.03 : 0.16) * view.scale;
+      circle(worldToScreenX(item.x), worldToScreenY(item.y), r, null, '#0f172a', 5);
+      circle(worldToScreenX(item.x), worldToScreenY(item.y), r, null, '#5eead4', 2.5);
+    }
+    if (pivot && group.length) {
+      const x = worldToScreenX(pivot.x);
+      const y = worldToScreenY(pivot.y);
+      const lines = () => {
+        ctx.beginPath();
+        ctx.moveTo(x - 13, y);
+        ctx.lineTo(x + 13, y);
+        ctx.moveTo(x, y - 13);
+        ctx.lineTo(x, y + PIVOT_ARM);
+        ctx.stroke();
+      };
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 6;
+      lines();
+      ctx.strokeStyle = '#facc15';
+      ctx.lineWidth = 2.5;
+      lines();
+      circle(x, y + PIVOT_ARM, 12, '#facc15', '#0f172a', 2.5);
+    }
+    if (box) {
+      const x = worldToScreenX(Math.min(box.x0, box.x1));
+      const y = worldToScreenY(Math.max(box.y0, box.y1));
+      const w = Math.abs(box.x1 - box.x0) * view.scale;
+      const h = Math.abs(box.y1 - box.y0) * view.scale;
+      ctx.fillStyle = 'rgba(94, 234, 212, 0.25)';
+      ctx.fillRect(x, y, w, h);
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 2.5;
+      ctx.setLineDash([8, 5]);
+      ctx.strokeRect(x, y, w, h);
+    }
+    ctx.restore();
+  }
+
   function drawBelayBox(x, y) {
     const r = 0.11 * view.scale;
     ctx.fillStyle = '#dc2626';
@@ -3036,6 +3085,7 @@
         circle(x, y, 0.16 * view.scale, null, '#5eead4', 2.5);
         ctx.restore();
       }
+      drawGroup();
     }
     // Whoever stands further back from the wall is in front. In a playback your partner climbs and you watch
     const figure = !editing && (level.rope || state.belayer.here) ? state.belayer.figure : null;
@@ -4370,6 +4420,23 @@
       resetGame(x);
     },
     selectFixture(fixture) { picked = fixture; },
+    selectGroup(list) { group = list; },
+    setBox(b) { box = b; },
+    setPivot(p) { pivot = p; },
+    pivotArm: PIVOT_ARM,
+    // Where the editor is looking, to come back to it
+    get look() { return { x: state.camX, y: state.camBottom, zoom }; },
+    lookAt(to) {
+      if (![to.x, to.y, to.zoom].every(Number.isFinite)) return;
+      zoomTo(to.zoom, 0, 0);
+      state.camX = to.x;
+      state.camBottom = to.y;
+      this.pan(0, 0); // keeps it on the wall
+    },
+    // What part of the wall is on screen
+    get seen() {
+      return { left: state.camX, right: state.camX + view.width / view.scale, bottom: state.camBottom, top: state.camBottom + view.wallHeightPx / view.scale };
+    },
     // What a recording keeps of this instant; null when it would prove nothing
     sample() {
       if (editing || test || (state.mode === 'fallen' && state.deadly)) return null;
