@@ -28,7 +28,7 @@
   } = window.ChalkPhysics;
   const { evaluatePose, advise, anglesOf, TIRE_MOST } = window.ChalkStrain;
 
-  const { paletteFor, radiusOf, spotsOf, gripAt, drawHold, drawTip } = window.ChalkHolds;
+  const { paletteFor, radiusOf, spotsOf, gripAt, drawHold, drawTip, drawDialArc, drawDialLine } = window.ChalkHolds;
 
   // The wall layout (see level.js). The editor changes `level` and calls applyLevel().
   let level = window.ChalkMaps.wall(); // every loaded map, side by side
@@ -917,7 +917,7 @@
       state.limbs,
       onWall
     );
-    // The dials, where the angle matters: which way each limb pulls, eased so the needle glides, and fading in and out
+    // The dials, where the angle matters: which way each limb pulls, eased so the line glides, and fading in
     state.dials = state.dials || {};
     for (const k of LIMB_KEYS) {
       const limb = state.limbs[k];
@@ -932,8 +932,7 @@
         const size = Math.hypot(...pull);
         // Hardly pulling has no direction worth showing: keep the last one
         if (size > 0.04) dial.way = dial.way ? dial.way.map((v, i) => lerp(v, pull[i] / size, Math.min(1, dt * 6))) : pull.map((v) => v / size);
-        const wanted = state.input.mode === 'body' || limb.tension > CONFIG.greenMax;
-        dial.show = clamp(dial.show + (wanted ? dt : -dt) * 4, 0, 1);
+        dial.show = Math.min(1, dial.show + dt * 4);
       } else if (dial) state.dials[k] = null;
     }
     // What the limb cards say, a few times a second
@@ -3073,13 +3072,13 @@
     // Whoever stands further back from the wall is in front. In a playback your partner climbs and you watch
     const figure = !editing && (level.rope || state.belayer.here) ? state.belayer.figure : null;
     const behind = figure && figure.back < (state.back || 0);
-    if (!editing) drawDials();
+    if (!editing) eachDial(drawDialArc);
     if (behind) drawClimber(figure, show ? YOU : PARTNER);
     ctx.globalAlpha = editing ? 0.6 : 1;
     if (!editing || (test && state.mode === 'playing')) drawClimber(state, show ? PARTNER : YOU);
     ctx.globalAlpha = 1;
     if (figure && !behind) drawClimber(figure, show ? YOU : PARTNER);
-    if (!editing) drawNeedles();
+    if (!editing) eachDial((...on) => on[4].way && drawDialLine(...on));
     if (!editing) drawGrabHelp();
     if (!editing) drawPullStrainArcs();
     if (!editing && level.rope) drawQuickdraws();
@@ -3593,56 +3592,18 @@
     }
   }
 
-  // Where the angle matters, on an edge and for a foot on a sloper, a dial: the green slice is where the hold works, the
-  // yellow beside it where it gets poorer, and the needle is the way you pull or push on it now. Shown when the limb is
-  // not green and while the body is being moved. The dial goes behind the climber, and the needle in front
-  const DIAL = 0.27; // its radius (m)
+  // Where the angle matters, on an edge and for a foot on a sloper, how well the limb loads the hold it is on
+  // (drawDialArc). The arc goes behind the climber, and the line in front
   function eachDial(draw) {
     if (state.mode !== 'playing' || state.isOnFloor || !state.dials) return;
     ctx.save();
-    ctx.lineCap = 'round';
     for (const k of LIMB_KEYS) {
       const dial = state.dials[k];
-      if (!dial?.way || dial.show <= 0) continue;
+      if (!dial) continue;
       ctx.globalAlpha = dial.show;
-      const works = Math.PI / 2 - dial.dir * Math.PI / 180; // on screen, where y points down
-      draw(worldToScreenX(state.limbs[k].x), worldToScreenY(state.limbs[k].y), DIAL * view.scale, works, dial);
+      draw(ctx, worldToScreenX(state.limbs[k].x), worldToScreenY(state.limbs[k].y), view.scale, dial);
     }
     ctx.restore();
-  }
-  function drawDials() {
-    eachDial((x, y, r, works, { angles }) => {
-      const [good, poor] = angles.map((a) => a * Math.PI / 180);
-      const pie = (from, to, color) => {
-        ctx.beginPath();
-        ctx.moveTo(x, y);
-        ctx.arc(x, y, r, from, to);
-        ctx.closePath();
-        ctx.fillStyle = color;
-        ctx.fill();
-      };
-      pie(0, Math.PI * 2, 'rgba(15, 23, 42, 0.28)');
-      pie(works - good, works + good, 'rgba(34, 197, 94, 0.6)');
-      pie(works - poor, works - good, 'rgba(250, 204, 21, 0.6)');
-      pie(works + good, works + poor, 'rgba(250, 204, 21, 0.6)');
-    });
-  }
-  function drawNeedles() {
-    eachDial((x, y, r, works, { way, angles }) => {
-      const now = Math.atan2(-way[1], way[0]);
-      const within = (angle) => Math.cos(now - works) >= Math.cos(angle * Math.PI / 180);
-      const ex = x + Math.cos(now) * r;
-      const ey = y + Math.sin(now) * r;
-      for (const [color, width] of [['#0f172a', 6], ['#ffffff', 3]]) {
-        ctx.strokeStyle = color;
-        ctx.lineWidth = width;
-        ctx.beginPath();
-        ctx.moveTo(x, y);
-        ctx.lineTo(ex, ey);
-        ctx.stroke();
-      }
-      circle(ex, ey, 7, within(angles[0]) ? '#22c55e' : within(angles[1]) ? '#facc15' : '#ef4444', '#0f172a', 2.5);
-    });
   }
 
   function drawPullStrainArcs() {

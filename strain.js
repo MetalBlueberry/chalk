@@ -136,7 +136,7 @@
     return { u: [0, 1], along: grippy, across: grippy, pullOut: grip?.sloper ? PULL_OUT.sloper : PULL_OUT.jug };
   }
 
-  // Where the green and the yellow of a limb's dial end, if its angle matters
+  // Where the green and the yellow of a limb's arc end, if its angle matters
   const anglesOf = (k, grip) => (grip?.kind === 'edge' ? ANGLES.edge : grip?.sloper && !P.LIMB_META[k].isArm ? ANGLES.round : null);
 
   // The parts of a limb's strain: its two joints, the turn of a bent arm, then holding on. Each is per unit of [fx, fy, pull], where the
@@ -198,7 +198,7 @@
       tensions: each(0),                  // the same on the game's green, yellow and red scale
       bands: each('green'),
       tire: each(-RECOVER), // fatigue per second; negative recovers
-      offAngle: {},                       // 0..1, how far it loads its hold outside the green of the dial
+      offAngle: {},                       // 0..1, how far it loads its hold outside the green of its arc
       parts: {},                          // strain of each part of a limb, by the names in `weakest`
       weakest: {},                        // what gives out first: 'joint' (elbow, knee), 'root' (shoulder, hip), 'turn' (of the arm) or 'hold'
     };

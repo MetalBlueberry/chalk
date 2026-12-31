@@ -309,7 +309,7 @@
         <p>The most load, as a share of your weight, that keeps a <b>hand</b> green on a straight arm:</p>
         ${table(['Hand on', 'Its way', 'Across', 'Backwards', 'Holding you in'], limits(S.LIMITS.hands))}
         <p>Your body hangs a bit out from the wall, so your hands always have to <b>hold you in</b> as well. That is what makes slopers and edges tiring. The loads add up.</p>
-        <p>An edge only holds you in while you pull its own way at least as hard. If not, your fingers start to slip and the hand tires fast, <b>even when the dial is green</b>: the dial shows the angle, the colour of the hand shows the work.</p>
+        <p>An edge only holds you in while you pull its own way at least as hard. If not, your fingers start to slip and the hand tires fast, <b>even when the line is green</b>: the line shows the angle, the colour of the hand shows the work.</p>
         <p><b>Upside-down edges</b> are best below your shoulders: your fingers curl up behind them, so they need about a third of that pull and hold you in as well as a jug. Above your head they lose that.</p>
         ${table(['Foot on', 'Its way', 'Across', 'Backwards'], limits(S.LIMITS.feet))}
         <p>A foot can carry all your weight on any hold, unless it is an edge turned the wrong way. What tires a leg is its bent knee, or hips far from the foot.</p>`),

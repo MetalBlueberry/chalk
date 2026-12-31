@@ -206,7 +206,7 @@
       <canvas id="dummyWall" aria-label="A climber to try it: drag a hand, a foot or the body"></canvas>
       <div class="dummy-side">
         <h3>Try a climber</h3>
-        <p class="note">Drag a hand, a foot or the body. The strain is the game's own: % of that limb's full strength. Purple arrows: how you pull or push on a hold. On an edge, the game's dial instead: the needle is the way you load it. Green is where it holds much like a jug, yellow gets poorer until it is like a sloper, straight across, and outside you load it backwards. A sloper edge has the same dial, but holds half as much all round. A foot on any other sloper has a narrow one that always points down: pushing sideways, it slips. Here it always shows; in the game only when it matters. Nobody falls or tires here. The turn, the slopers and the snap above count here too.</p>
+        <p class="note">Drag a hand, a foot or the body. The strain is the game's own: % of that limb's full strength. Purple arrows: how you pull or push on a hold. On an edge, the game's arc instead: the coloured line is the way you load it. Green is where it holds much like a jug, yellow gets poorer until it is like a sloper, straight across, and outside, where the line turns red, you load it backwards. A sloper edge has the same arc, but holds half as much all round. A foot on any other sloper has a narrow one that always points down: pushing sideways, it slips. Nobody falls or tires here. The turn, the slopers and the snap above count here too.</p>
         <div id="dummyRows"></div>
         <button type="button" id="dummyReset">Start again</button>
         <details open>
@@ -467,46 +467,6 @@
       drawDummy();
     }
 
-    // The dial itself goes behind the climber, and its needle in front
-    function drawDial(ctx, x, y, grip, angles, [fx, fy], needle) {
-      const r = 0.27 * ZOOM;
-      const [good, poor] = angles.map((a) => a * Math.PI / 180);
-      const works = Math.PI / 2 - (grip.kind === 'edge' ? grip.dir || 0 : 0) * Math.PI / 180; // on screen, where y points down
-      const now = Math.atan2(-fy, fx);
-      const within = (slice) => Math.cos(now - works) >= Math.cos(slice);
-      const pie = (from, to, colour) => {
-        ctx.beginPath();
-        ctx.moveTo(x, y);
-        ctx.arc(x, y, r, from, to);
-        ctx.closePath();
-        ctx.fillStyle = colour;
-        ctx.fill();
-      };
-      if (!needle) {
-        pie(0, Math.PI * 2, 'rgba(15, 23, 42, 0.28)');
-        pie(works - good, works + good, 'rgba(34, 197, 94, 0.6)');
-        pie(works - poor, works - good, 'rgba(250, 204, 21, 0.6)');
-        pie(works + good, works + poor, 'rgba(250, 204, 21, 0.6)');
-        return;
-      }
-      const [ex, ey] = [x + Math.cos(now) * r, y + Math.sin(now) * r];
-      for (const [colour, width] of [['#0f172a', 6], ['#ffffff', 3]]) {
-        ctx.strokeStyle = colour;
-        ctx.lineWidth = width;
-        ctx.beginPath();
-        ctx.moveTo(x, y);
-        ctx.lineTo(ex, ey);
-        ctx.stroke();
-      }
-      ctx.beginPath();
-      ctx.arc(ex, ey, 7, 0, Math.PI * 2);
-      ctx.fillStyle = within(good) ? '#22c55e' : within(poor) ? '#facc15' : '#ef4444';
-      ctx.fill();
-      ctx.strokeStyle = '#0f172a';
-      ctx.lineWidth = 2.5;
-      ctx.stroke();
-    }
-
     // How long a limb lasts at this strain, or takes from spent to fresh, as in the game with a dry hand
     const S = window.ChalkStrain;
     const time = (seconds) => (seconds < 90 ? `${Math.round(seconds)} s` : seconds < 600 ? `${Math.round(seconds / 60)} min` : 'many minutes');
@@ -597,9 +557,9 @@
       };
       // What you do to each hold, if it is worth showing
       const loads = Object.entries(ev.forces).map(([k, onYou]) => [k, onYou.map((v) => -v)]).filter(([, force]) => Math.hypot(...force) >= 0.03);
-      const dial = (k, force, needle) => drawDial(ctx, sx(me.limbs[k].x), sy(me.limbs[k].y), limbs[k].grip, hasDial(k), force, needle);
+      const dial = (k, way, draw) => draw(ctx, sx(me.limbs[k].x), sy(me.limbs[k].y), ZOOM, { dir: limbs[k].grip.kind === 'edge' ? limbs[k].grip.dir || 0 : 0, angles: hasDial(k), way });
       const hasDial = (k) => S.anglesOf(k, limbs[k].grip); // where its green and its yellow end
-      for (const [k, force] of loads) if (hasDial(k)) dial(k, force, false);
+      for (const [k, force] of loads) if (hasDial(k)) dial(k, force, H.drawDialArc);
       drawLimb('LF');
       drawLimb('RF');
       ctx.save();
@@ -632,7 +592,7 @@
         const size = Math.hypot(fx, fy);
         const { x, y } = me.limbs[k];
         if (hasDial(k)) {
-          dial(k, [fx, fy], true);
+          dial(k, [fx, fy], H.drawDialLine);
           continue;
         }
         const [ux, uy] = [fx / size, fy / size];

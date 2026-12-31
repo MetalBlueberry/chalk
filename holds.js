@@ -394,5 +394,50 @@
     ctx.restore();
   }
 
-  global.ChalkHolds = { SEAT, designsOf, paletteFor, radiusOf, randomShape, spotsOf, gripAt, handles, drawHold, drawTip };
+  // Which way a limb loads a hold, where that matters. The arc is where the hold works: green well, and yellow poorer.
+  // `angles` is where those end, in degrees from `dir`, the way it works best. The line goes the `way` it is loaded now
+  // ([x, y], +y up), in the colour of how well that works: from green it fades to yellow, and is red outside the arc
+  const GREEN = [34, 197, 94];
+  const YELLOW = [250, 204, 21];
+  const RED = [220, 38, 38];
+  const DIAL = 0.27; // its radius (m)
+  const thick = (scale, least) => Math.max(least, least * scale / 200); // thin, but still there with the wall far away
+  const onDial = (dir) => Math.PI / 2 - dir * Math.PI / 180; // on screen, where y points down
+  function drawDialArc(ctx, x, y, scale, { dir, angles }) {
+    const [good, poor] = angles.map((a) => a * Math.PI / 180);
+    const at = onDial(dir);
+    ctx.lineCap = 'butt';
+    for (const [reach, colour, width] of [[poor + 0.03, '#0f172a', 3.5], [poor, `rgb(${YELLOW})`, 2], [good, `rgb(${GREEN})`, 2]]) {
+      ctx.strokeStyle = colour;
+      ctx.lineWidth = thick(scale, width);
+      ctx.beginPath();
+      ctx.arc(x, y, DIAL * scale, at - reach, at + reach);
+      ctx.stroke();
+    }
+  }
+  function drawDialLine(ctx, x, y, scale, { dir, angles: [good, poor], way }) {
+    const now = Math.atan2(-way[1], way[0]);
+    const off = Math.acos(Math.max(-1, Math.min(1, Math.cos(now - onDial(dir))))) * 180 / Math.PI;
+    const k = Math.max(0, (off - good) / (poor - good));
+    const colour = `rgb(${k > 1 ? RED : GREEN.map((v, i) => Math.round(v + (YELLOW[i] - v) * k))})`;
+    const [ex, ey] = [x + Math.cos(now) * DIAL * scale, y + Math.sin(now) * DIAL * scale];
+    ctx.lineCap = 'round';
+    for (const [style, width] of [['#0f172a', 4], [colour, 2.2]]) {
+      ctx.strokeStyle = style;
+      ctx.lineWidth = thick(scale, width);
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(ex, ey);
+      ctx.stroke();
+    }
+    ctx.beginPath();
+    ctx.arc(ex, ey, thick(scale, 3), 0, Math.PI * 2);
+    ctx.fillStyle = colour;
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = thick(scale, 1.2);
+    ctx.fill();
+    ctx.stroke();
+  }
+
+  global.ChalkHolds = { SEAT, designsOf, paletteFor, radiusOf, randomShape, spotsOf, gripAt, handles, drawHold, drawTip, drawDialArc, drawDialLine };
 })(typeof window === 'undefined' ? globalThis : window);
