@@ -340,6 +340,16 @@
     foot('RF', FEET[1], 'And the other foot.'),
     move('Stand up a little: drag the + upwards.', 0.9, null, (s) => s.pelvisY >= 0.85),
     {
+      use: 'LH',
+      tap: true,
+      say: () => 'Tired arm? A quick tap on its card lets go of the hold, and it hangs and rests. Try it with your left hand.',
+      done: (s) => s.limbs.LH.holdId === null && !s.limbs.LH.poise,
+    },
+    {
+      ...hand('LH', HANDS[0], 'Good. Careful: with nothing else holding you, a tap drops you. Now put it back.'),
+      done: (s) => s.limbs.LH.holdId !== null, // the other hand is on already
+    },
+    {
       ...swap('LH', 'RH', HANDS[1], 'A traverse. Try reaching the next hold with your right hand: too far! So swap: left hand onto the right one.'),
       goal: (s) => (reaching(s, 'RH') ? HANDS[2] : HANDS[1]),
     },

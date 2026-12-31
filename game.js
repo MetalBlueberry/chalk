@@ -163,6 +163,8 @@
   // What a touch starts from, and leaves behind
   const freshTouch = () => ({
     pointerId: null,
+    since: state?.time ?? 0,
+    strayed: 0,        // how far the finger has been from where it went down (px)
     mode: 'idle',      // 'idle' | 'arming' | 'aiming' | 'body'
     limbKey: null,
     hoveredHold: null,
@@ -2756,6 +2758,8 @@
     inp.px = pt.x;
     inp.py = pt.y;
 
+    inp.strayed = Math.max(inp.strayed, Math.hypot(pt.x - inp.startPx, pt.y - inp.startPy));
+
     if (inp.mode === 'arming') {
       // Reaching the center dot picks the limb up; it stays on its hold until the finger moves
       const dCenter = Math.hypot(pt.x - view.centerX, pt.y - view.centerY);
@@ -2878,13 +2882,11 @@
     }
   }
 
-  // The first joystick movement is what actually takes the limb off its hold
-  function releaseAimedLimb() {
-    const inp = state.input;
-    const limb = state.limbs[inp.limbKey];
-    chargeArmOnlyMove(inp.limbKey);
+  function comeOff(key) {
+    const limb = state.limbs[key];
+    chargeArmOnlyMove(key);
     // A new move: an empty hand may take back the quickdraw it last used, however close it has stayed
-    if (LIMB_META[inp.limbKey].isArm && !state.draws[inp.limbKey]) state.boltLock[inp.limbKey] = -1;
+    if (LIMB_META[key].isArm && !state.draws[key]) state.boltLock[key] = -1;
     if (limb.holdId || limb.onFloor) {
       spawnChalk(limb.x, limb.y, 7);
     }
@@ -2892,6 +2894,12 @@
     limb.onFloor = false;
     limb.pullStrain = 0;
     limb.poise = null;
+  }
+
+  // The first joystick movement is what actually takes the limb off its hold
+  function releaseAimedLimb() {
+    const inp = state.input;
+    comeOff(inp.limbKey);
     inp.aimMoved = true;
     inp.hadRope = state.rope.carry === inp.limbKey; // carried from an earlier touch
   }
@@ -3071,12 +3079,19 @@
     if (state.knot?.pointerId === e.pointerId) return knotUp();
     if (inp.pointerId !== e.pointerId) return;
 
-    // A tap on a posed limb's button, without dragging, ends the pose
-    const tapped = inp.mode === 'arming' && Math.hypot(inp.px - inp.startPx, inp.py - inp.startPy) < 10;
-    if (tapped && e.type === 'pointerup' && state.limbs[inp.limbKey].poise) {
-      state.limbs[inp.limbKey].poise = null;
-      dropHeld(inp.limbKey);
-      triggerHaptic(10);
+    // A tap on a limb's card lets go: of its hold, or of its pose and what it carries. Then it hangs. Pressing
+    // for longer, or starting to drag, is a change of mind and does nothing
+    const tapped = inp.mode === 'arming' && inp.strayed < CONFIG.tapSlack && state.time - inp.since < CONFIG.tapTime;
+    if (tapped && e.type === 'pointerup' && state.mode === 'playing') {
+      const limb = state.limbs[inp.limbKey];
+      if (limb.poise) {
+        limb.poise = null;
+        dropHeld(inp.limbKey);
+        triggerHaptic(10);
+      } else if (limb.holdId !== null) {
+        comeOff(inp.limbKey);
+        triggerHaptic(10);
+      }
     }
 
     if (inp.mode === 'body') {

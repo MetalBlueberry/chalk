@@ -264,6 +264,7 @@
       <li><b>Feet first.</b> Legs are stronger than arms.</li>
       <li><b>Arms long, legs straight.</b> Bent ones tire.</li>
       <li><b>Hips over your feet.</b></li>
+      <li><b>Rest an arm.</b> Tap its card: it lets go and hangs.</li>
       <li><b>Spread the load.</b> One limb working hard costs more than four working a little.</li>
     </ul>`);
 
