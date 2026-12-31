@@ -11,6 +11,7 @@
     { id: 'first-steps', name: 'First Steps · 3' },
     { id: 'blue-sky', name: 'Blue Sky · 4+' },
     { id: 'sampler', name: 'Sampler · 6a' },
+    { id: 'grand-tour', name: 'Grand Tour · 6a' },
     { id: 'zigzag', name: 'Zigzag · 6a+' },
     { id: 'razors-edge', name: "Razor's Edge · 6c" },
     { id: 'long-reach', name: 'Long Reach · 6a' },
