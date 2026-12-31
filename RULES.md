@@ -46,7 +46,7 @@ The lessons (`tutorial.js`, T1) teach it by doing. The **?** screen keeps the ho
 
 | # | Rule | Tuning |
 |---|---|---|
-| B1 | Elbows and knees don't fold flat or jump from one side to the other. | `minElbowDeg`, `minKneeDeg`, `bendHysteresis` |
+| B1 | Elbows and knees don't fold flat or jump from one side to the other. A knee points outwards, or up when the foot is far out to a side or crossed over: it never sags below the leg. | `minElbowDeg`, `minKneeDeg`, `bendHysteresis` |
 | B2 | A foot can't be lifted much above the hip while you move it. | `footMaxAboveHip` |
 
 ## Controls

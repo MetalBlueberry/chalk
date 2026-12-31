@@ -219,7 +219,8 @@
 
     // Outward X strongly preferred (prevents elbows/knees from flipping across torso).
     // lean >= 0 means the +1 side of the root->target line is the better looking one.
-    const yWeight = isArm ? -0.18 : 0.18;
+    // A knee also wants to be up: with the foot far out to a side, or crossed over, it must not sag below the leg
+    const yWeight = isArm ? -0.18 : 0.8;
     const lean = -ny * side * 1.4 + nx * yWeight;
 
     let bend = lean >= 0 ? 1 : -1;
