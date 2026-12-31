@@ -4361,6 +4361,9 @@
     watch(rope, first) {
       const you = state;
       show = { state, level, banner: topBannerEl.textContent, over: !endOverlayEl.classList.contains('hidden') };
+      // Clean it before the replay: your gear comes down now, so the wall is clean when you come back.
+      // The playback runs on the fresh state below and gets its gear from the recording.
+      Object.assign(you, { hooked: null, cord: null, rope: freshRope(), placed: [], clipped: [], draws: { LH: false, RH: false } });
       level = { ...show.level, rope };
       const x = first[0];
       const width = view.width / view.scale;
