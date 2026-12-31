@@ -76,6 +76,36 @@
 .map-name b.part { color: #713f12; }
 .map-name b.todo { color: #7c2d12; }
 
+/* The bot: its bar in test mode, and its attempts */
+.test-bar, .show-bar {
+  background:
+    radial-gradient(circle, rgba(0, 0, 0, 0.2) 2px, transparent 2.6px) 0 0 / 34px 34px,
+    linear-gradient(#75573a, #5c432c);
+  color: var(--light);
+  font-family: var(--rounded);
+}
+.test-bar { border: 3px solid var(--ink); box-shadow: 0 5px 0 var(--ink); font-weight: 600; }
+.show-bar { border-top: 3px solid var(--ink); }
+.test-bar :is(button, label), .show-bar button {
+  border: 2.5px solid var(--ink);
+  border-radius: 14px;
+  background: var(--paper);
+  box-shadow: 0 4px 0 var(--ink);
+  color: var(--ink);
+  font-family: var(--rounded);
+  font-size: 13px;
+  font-weight: 800;
+}
+.show-bar button { font-size: 15px; }
+.show-bar #showStopBtn { background: var(--yellow); }
+:is(.test-bar, .show-bar) button:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--ink); }
+.test-bar label:has(input:checked), .bot-go button.on, #botRoutes button.on { background: var(--teal); }
+.bot-progress { border: 2.5px solid var(--ink); background: var(--light); }
+.bot-progress i { background: var(--teal); }
+.map-row.topped { background: #a7e8c4; }
+.map-row.best .map-name::after { border: 2px solid var(--ink); background: var(--yellow); }
+.maps-panel .map-row .round.kept { background: var(--teal); }
+
 /* Climbing tips, and the picture your partner shows you in a lesson */
 .guide-panel .guide-card, .coach-picture { border: 2.5px solid var(--ink); background: var(--paper); color: var(--ink); }
 .coach-picture { box-shadow: 0 4px 0 var(--ink); }

@@ -1,0 +1,196 @@
+/* Chalk — the bot's screen (RULES.md M10): ask it to try a route, see every attempt, watch any of them and keep the
+ * good ones. It climbs in the background (bot/worker.js), a few attempts at once.
+ */
+(function (global) {
+  'use strict';
+
+  const BATCH = 6;       // attempts each time you ask
+  const PATIENCE = 120;  // seconds a batch may take, on a slow phone
+  const OFF_THE_MAT = 0.5; // an attempt that got no higher (m) is not worth watching
+  const version = new URL(document.currentScript.src).search;
+
+  const $ = (id) => document.getElementById(id);
+  const { ChalkLevel: L, ChalkMaps: M, ChalkClimbs: C, ChalkBotAttempts: A } = global;
+
+  const tried = new Map(); // what it did on each route, until the game is closed: { attempts, next, best }
+  let route = null;        // the one on screen: { key, map, finish, index, rope, did }
+  let job = null;          // the search under way
+
+  // Rope only if the route has an anchor, and you have the rope out or there is no other way
+  function routeOf(map, finish, index) {
+    const over = (list) => list.some((p) => L.beside(finish, p));
+    const rope = over(map.anchors) && (M.rope || !over(map.belays));
+    const key = `${L.mapHash(map)} ${index} ${rope}`;
+    if (!tried.has(key)) tried.set(key, { attempts: [], next: 0, best: null });
+    return { key, map, finish, index, rope, did: tried.get(key) };
+  }
+
+  const make = (tag, className, ...inside) => {
+    const el = document.createElement(tag);
+    el.className = className;
+    el.append(...inside);
+    return el;
+  };
+  function button(className, action, ...inside) {
+    const b = make('button', className, ...inside);
+    b.type = 'button';
+    b.addEventListener('click', action);
+    return b;
+  }
+
+  // ---------------------------------------------------------------------------
+  // The list
+  // ---------------------------------------------------------------------------
+  const watchable = (a) => a.climb && (a.ok || a.height >= OFF_THE_MAT);
+  const capital = (text) => text[0].toUpperCase() + text.slice(1);
+
+  function rowOf(a, number) {
+    const title = a.ok ? `Effort ${Math.round(a.effort)} · ${a.time.toFixed(1)}s` : `${a.height.toFixed(1)} m up`;
+    const note = a.ok ? (a.slips ? `${a.slips} slip${a.slips > 1 ? 's' : ''}` : 'no slips') : capital(a.why);
+    const name = button('map-name', () => watch(a), `▶ ${title}`, make('small', '', `Attempt ${number} · ${note}`));
+    const row = make('div', a.ok ? 'map-row topped' : 'map-row', name);
+    if (a.ok) {
+      const save = M.iconButton('save', 'Save to the recordings of this map', () => {
+        M.stake(C.add(a.climb)); // if you are editing the map, a change to it ends this climb too
+        mark();
+      });
+      const mark = () => {
+        const kept = C.has(a.climb.id);
+        save.disabled = kept;
+        save.classList.toggle('kept', kept);
+        save.title = kept ? 'Saved' : 'Save to the recordings of this map';
+        save.setAttribute('aria-label', save.title);
+      };
+      mark();
+      row.append(save);
+    }
+    a.row = row;
+    return row;
+  }
+
+  // Rows are only added, never made again, so nothing moves away from under a finger more than it has to
+  function list(a) {
+    const number = route.did.attempts.indexOf(a) + 1;
+    if (watchable(a)) $(a.ok ? 'botTopped' : 'botFailed').append(rowOf(a, number));
+  }
+
+  function refresh() {
+    const { attempts, best } = route.did;
+    const tops = attempts.filter((a) => a.ok).length;
+    const flat = attempts.filter((a) => !watchable(a)).length;
+    const running = job?.key === route.key;
+    $('botToppedTitle').classList.toggle('hidden', !tops);
+    $('botFailedTitle').classList.toggle('hidden', attempts.length - tops - flat === 0);
+    for (const a of attempts) a.row?.classList.toggle('best', a === best && a.ok);
+    $('botFlat').textContent = flat ? `${flat} attempt${flat > 1 ? 's' : ''} never got off the mat.` : '';
+    $('botFlat').classList.toggle('hidden', !flat);
+
+    let text = 'It plays the real game out of sight. Then you can watch every attempt.';
+    if (running) text = `Climbing… ${job.tries} of ${BATCH} attempts done`;
+    else if (tops) text = `Topped ${tops} of ${attempts.length}. Tap one to watch it.`;
+    else if (attempts.length) {
+      text = `Not one of ${attempts.length} made it${best.height >= OFF_THE_MAT
+        ? `: ${best.height.toFixed(1)} m up, of ${route.finish.y.toFixed(1)} m` : ''}. That does not mean it is impossible: try it yourself.`;
+    } else if (route.did.broken) text = 'The bot could not finish one attempt here. Try again, or on a faster device.';
+    $('botStatus').textContent = text;
+    $('botGoBtn').textContent = running ? 'Stop' : attempts.length ? `Try ${BATCH} more` : 'Let it try';
+    $('botGoBtn').classList.toggle('on', !running);
+    $('botProgress').classList.toggle('hidden', !running);
+    if (running) $('botProgress').firstElementChild.style.width = `${Math.max(4, job.tries / BATCH * 100)}%`;
+  }
+
+  function show(map, finish, index) {
+    route = routeOf(map, finish, index);
+    if (job && job.key !== route.key) stop();
+    const ends = L.ends(map);
+    $('botRoute').textContent = C.routeName(map, finish);
+    // Which route, if the map has more than one
+    $('botRoutes').replaceChildren(...(ends.length < 2 ? [] : ends.map((end, i) => {
+      const b = button(i === index ? 'on' : '', () => show(map, end, i), C.routeName(map, end));
+      b.setAttribute('aria-pressed', i === index);
+      return b;
+    })));
+    $('botTopped').replaceChildren();
+    $('botFailed').replaceChildren();
+    route.did.attempts.forEach(list);
+    refresh();
+    $('botOverlay').classList.remove('hidden');
+  }
+
+  // The map you stand on, or the one in the editor's test mode
+  function open() {
+    const map = M.mapAt(global.ChalkGame.x);
+    const ends = L.ends(map);
+    if (!ends.length) {
+      global.alert('Give the map a finish first, so the bot knows where to go.');
+      return;
+    }
+    const near = ends.reduce((a, b) => (Math.abs(b.x - global.ChalkGame.x) < Math.abs(a.x - global.ChalkGame.x) ? b : a));
+    show(map, near, ends.indexOf(near));
+  }
+
+  // It goes on climbing while you watch, and you come back to the list
+  function watch(a) {
+    const [climb] = C.clean([a.climb]);
+    if (!climb) return;
+    $('botOverlay').classList.add('hidden');
+    C.watch(climb, { back: 'Back to the bot', then: () => $('botOverlay').classList.remove('hidden') });
+  }
+
+  // ---------------------------------------------------------------------------
+  // The search
+  // ---------------------------------------------------------------------------
+  function stop() {
+    if (!job) return;
+    job.workers.forEach((w) => w.terminate());
+    if (!job.did.attempts.length) job.did.broken = true;
+    job = null;
+    refresh();
+  }
+
+  function start() {
+    stop();
+    const { map, index, rope, key, did } = route;
+    const { climbs, ...plain } = map; // it has to find its own way
+    const many = Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 2) - 1));
+    const mine = { key, did, workers: [], running: many, tries: 0 };
+    job = mine;
+    const first = did.next; // more attempts are other attempts
+    did.next += BATCH;
+    const over = () => { if (job === mine && !--mine.running) stop(); };
+    for (let i = 0; i < many; i++) {
+      const worker = new Worker(new URL(`bot/worker.js${version}`, document.baseURI));
+      mine.workers.push(worker);
+      worker.onerror = over;
+      worker.onmessage = ({ data }) => {
+        if (job !== mine) return;
+        if (data.over) return over();
+        did.attempts.push(data);
+        if (A.better(data, did.best)) did.best = data;
+        mine.tries++;
+        if (route.key === key) list(data);
+        if (mine.tries >= BATCH) stop();
+        else refresh();
+      };
+      worker.postMessage({ map: plain, index, rope, first: first + i, every: many, end: did.next, until: Date.now() + PATIENCE * 1000 });
+    }
+    refresh();
+  }
+
+  $('botGoBtn').addEventListener('click', () => (job ? stop() : start()));
+  $('botCloseBtn').addEventListener('click', () => {
+    stop();
+    $('botOverlay').classList.add('hidden');
+  });
+
+  // The way in from "Show me how", under each route
+  function askButton(map, finish, index) {
+    const { attempts } = routeOf(map, finish, index).did;
+    return button('bot-ask', () => {
+      $('howOverlay').classList.add('hidden');
+      show(map, finish, index);
+    }, M.icon('bot'), attempts.length ? `Bot attempts (${attempts.length})` : 'Ask the bot');
+  }
+
+  global.ChalkBot = { open, askButton };
+})(window);

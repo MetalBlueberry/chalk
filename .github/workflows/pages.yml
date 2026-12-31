@@ -28,6 +28,8 @@ jobs:
         run: |
           mkdir _site
           cp index.html poses.html styles.css guide.css cartoon.css knot.js holds.js level.js editor.js game.js guide.js physics.js strain.js audio.js maps.js climbs.js tutorial.js LICENSE.md _site/
+          cp bot.js _site/
+          cp -r bot _site/
           cp -r sounds _site/
           cp -r maps _site/
 
@@ -37,7 +39,7 @@ jobs:
         run: |
           hash="$(git log -1 --format=%h)"
           day="$(git log -1 --format=%cs)"
-          sed -i -E "s#id=\"appVersion\">local<#id=\"appVersion\">$hash · $day<#; s#(src|href)=\"([a-z]+\.(js|css))\"#\1=\"\2?v=$hash\"#g" _site/index.html
+          sed -i -E "s#id=\"appVersion\">local<#id=\"appVersion\">$hash · $day<#; s#(src|href)=\"([a-z/]+\.(js|css))\"#\1=\"\2?v=$hash\"#g" _site/index.html
           grep -q "appVersion\">$hash" _site/index.html
           echo "$hash" > _site/version.txt
 

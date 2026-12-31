@@ -251,7 +251,14 @@
     show: '<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
     hide: '<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM4 20L20 4"/>',
     remove: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/>',
+    save: '<path d="M12 4v10M8 10l4 4 4-4M4 16v4h16v-4"/>',
+    bot: '<rect x="4" y="8" width="16" height="11" rx="3"/><path d="M12 8V4M9 13v.01M15 13v.01M10 16h4"/>',
   };
+  function icon(name) {
+    const i = document.createElement('i');
+    i.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[name]}</svg>`;
+    return i;
+  }
   // How a map is climbed, from the gear on it. Mixed ones show what they have
   const STYLES = {
     boulder: ['Boulder', '<path d="M3 19l3-9 6-5 6 3 3 11z"/><path d="M12 5l1 6 5 2"/>'],
@@ -779,10 +786,13 @@
     together: (a, b) => editing !== null || indexAt(a) === indexAt(b),
     startNear: (x) => spans[indexAt(x)]?.start,
     // For climbs: the map around x, in its own coordinates, and how far along the wall it sits
-    mapAt: (x) => mapOf(list[indexAt(x)] || {}),
+    mapAt: (x) => mapOf(list[editing ?? indexAt(x)] || {}),
+    // A climb saved while its map is being edited can be ended by that edit, like the ones from before
+    stake(climb) { if (editing !== null && climb) staked.push(climb); },
     shiftAt: (x) => (editing === null ? spans[indexAt(x)]?.shift || 0 : 0),
     packed: (level) => packed('', level),
     climbsOf,
+    icon,
     iconButton,
     styleIcons,
   };

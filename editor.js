@@ -468,6 +468,7 @@
   $('editDoneBtn').addEventListener('click', () => setOpen(false));
   $('mapsBtn').addEventListener('click', () => { setOpen(false); maps.open(); });
   $('testBackBtn').addEventListener('click', () => setOpen(true));
+  $('testBotBtn').addEventListener('click', () => global.ChalkBot.open());
   function startTest() {
     open = false;
     drag = null;

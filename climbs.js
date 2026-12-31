@@ -25,7 +25,8 @@
   const proves = (climb, map) => climb.map === mapHash(map);
   // Least effort first, then quickest. Older climbs did not note their effort, so they come last
   const effortOf = (c) => (Number.isFinite(c.effort) ? c.effort : Infinity);
-  const better = (a, b) => effortOf(a) - effortOf(b) || a.time - b.time;
+  // And people before the bot
+  const better = (a, b) => (a.bot ? 1 : 0) - (b.bot ? 1 : 0) || effortOf(a) - effortOf(b) || a.time - b.time;
   const proofOf = (map, finish, climbs) => climbs
     .filter((c) => fits(c.finish, finish) && proves(c, map))
     .sort(better)[0];
@@ -154,10 +155,19 @@
     persist();
   }
 
-  const isMine = (climb) => saved.some((c) => c.id === climb.id && !c.theirs);
+  const isMine = (climb) => saved.some((c) => c.id === climb.id && !c.theirs && !c.bot);
+  const has = (id) => known().some((c) => c.id === id);
+  // Keeps a climb of the bot. It shows the route can be done, but it is not one of yours
+  function add(climb) {
+    const [whole] = clean([{ ...climb, bot: true }]);
+    if (!whole || has(whole.id)) return null;
+    saved.push(whole);
+    if (!persist()) global.alert('There is no room left to save it. Delete some old climbs.');
+    return whole;
+  }
   // How many of a map's routes you have climbed yourself, with the recording to show for it
   function progress(map) {
-    const mine = saved.filter((c) => !c.theirs && proves(c, map));
+    const mine = saved.filter((c) => !c.theirs && !c.bot && proves(c, map));
     const tops = finishes(map);
     return { total: tops.length, done: tops.filter((h) => mine.some((c) => fits(c.finish, h))).length };
   }
@@ -199,6 +209,7 @@
   // Recording
   // ---------------------------------------------------------------------------
   let tape = null;   // the movement of the go under way: { frames, void }
+  let latest = null; // the last there was, also once it proves nothing
   let pending = [];  // topped, waiting to be saved
   let elapsed = 0;
 
@@ -216,7 +227,15 @@
     elapsed = 0;
     // Tying in, clipping in or hanging a first quickdraw from the mat is part of it. Standing about is not
     if (!now.started && (now.idle || now.leftover)) tape = { frames: [], void: false };
+    latest = tape;
     film(tape, now);
+  }
+
+  // The go up to here as a climb to watch, though it proves nothing: where the bot got stuck
+  function soFar(hold) {
+    if (!latest?.frames.length) return null;
+    const { level, practice: { state } } = global.ChalkGame;
+    return slim(pack(latest.frames, level.rope, { hold, time: state.elapsedTime, effort: state.effort }));
   }
 
   function film(reel, now) {
@@ -246,7 +265,7 @@
   }
 
   // Turns a go into a climb of the map the finish is on
-  function keep(filmed, rope, { hold, time, effort }) {
+  function pack(filmed, rope, { hold, time, effort }) {
     const map = mapHash(global.ChalkMaps.mapAt(hold.x));
     const shift = global.ChalkMaps.shiftAt(hold.x);
     const local = (x) => Math.round((x - shift) * 100) / 100;
@@ -271,7 +290,7 @@
         ...(s.up ? { up: s.up.map(move) } : {}),
       }]);
     });
-    pending.push({
+    return {
       id: `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`,
       date: Date.now(),
       rope,
@@ -282,7 +301,13 @@
       map,
       gear,
       frames,
-    });
+    };
+  }
+
+  // Offers the go that has just ended, to be saved
+  function keep(filmed, rope, score) {
+    pending.push(pack(filmed, rope, score));
+    const { time, effort } = score;
     showPrompt(`Topped in ${time.toFixed(1)}s, effort ${Math.round(effort)}. Save this climb?`, true);
   }
 
@@ -311,8 +336,12 @@
   // moves the climber smoothly from how they are to how the next part begins
   let show = null;
 
-  function watch(climb) {
+  // back: what the button to leave says. then: what to do once it is over
+  let afterwards = null;
+  function watch(climb, { back = 'Back to my climb', then = null } = {}) {
     stop();
+    afterwards = then;
+    $('showStopBtn').textContent = back;
     const game = global.ChalkGame;
     const M = global.ChalkMaps;
     const shift = M.shiftAt(game.x);
@@ -407,6 +436,8 @@
     global.ChalkGame.unwatch();
     document.body.classList.remove('watching');
     $('showBar').classList.add('hidden');
+    afterwards?.();
+    afterwards = null;
   }
 
   // ---------------------------------------------------------------------------
@@ -427,7 +458,7 @@
     const map = global.ChalkMaps.mapAt(global.ChalkGame.x);
     const rows = [];
     const carried = proof(map); // what goes along when this map is shared
-    for (const finish of finishes(map)) {
+    for (const [index, finish] of finishes(map).entries()) {
       const climbs = known().filter((c) => fits(c.finish, finish) && proves(c, map)).sort(better);
       const title = document.createElement('h3');
       title.textContent = routeName(map, finish);
@@ -455,7 +486,7 @@
         const kind = { rope: 'rope', 'auto belay': 'belay' }[style(climb)] || 'boulder';
         go.append(global.ChalkMaps.styleIcons([kind]), Object.assign(document.createElement('small'), { textContent: [
           when(climb),
-          isMine(climb) ? 'yours' : isShipped(climb) ? 'comes with the game' : 'shared with you',
+          climb.bot ? 'by the bot' : isMine(climb) ? 'yours' : isShipped(climb) ? 'comes with the game' : 'shared with you',
         ].join(' · ') }));
         go.addEventListener('click', () => {
           $('howOverlay').classList.add('hidden');
@@ -473,6 +504,7 @@
         if (!isShipped(climb)) row.append(remove); // the game's own cannot be deleted
         rows.push(row);
       }
+      rows.push(global.ChalkBot.askButton(map, finish, index));
     }
     if (!rows.length) rows.push(Object.assign(document.createElement('p'), { textContent: 'This map has no finish hold.' }));
     $('howList').replaceChildren(...rows);
@@ -504,5 +536,5 @@
     $('showStopBtn').addEventListener('click', leave);
   }
 
-  global.ChalkClimbs = { start, record, end, play, stop, absorb, adopt, yours, forget, proves, ship, isShipped, proof, progress, warning, clean, slim };
+  global.ChalkClimbs = { start, record, end, soFar, add, has, routeName, watch, play, stop, absorb, adopt, yours, forget, proves, ship, isShipped, proof, progress, warning, clean, slim };
 })(window);

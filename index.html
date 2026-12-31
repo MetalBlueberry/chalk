@@ -93,9 +93,10 @@
 
       <!-- Test mode: tap the wall to drop the climber anywhere -->
       <div class="test-bar hidden" id="testBar">
-        <span>Tap the wall to place the climber</span>
-        <label><input type="checkbox" id="realToggle" /> Real falls</label>
-        <button type="button" id="testBackBtn">Edit wall</button>
+        <p>Tap the wall to place the climber</p>
+        <label><input type="checkbox" id="realToggle" />Real falls</label>
+        <button type="button" id="testBotBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="8" width="16" height="11" rx="3"/><path d="M12 8V4M9 13v.01M15 13v.01M10 16h4"/></svg>Bot</button>
+        <button type="button" id="testBackBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-4L16 5l3 3L8 19zM14 7l3 3"/></svg>Edit wall</button>
       </div>
 
       <!-- Ask your partner for a recorded climb, while you stand on the mat -->
@@ -193,6 +194,28 @@
         </div>
       </div>
 
+      <!-- What the bot did on a route (pauses the climb) -->
+      <div class="overlay maps hidden" id="botOverlay" role="dialog" aria-modal="true" aria-label="The bot">
+        <div class="maps-panel">
+          <h2>The bot</h2>
+          <p id="botRoute"></p>
+          <div class="map-filters" id="botRoutes" role="group" aria-label="Route"></div>
+          <div class="bot-go">
+            <p id="botStatus" role="status"></p>
+            <button type="button" id="botGoBtn">Let it try</button>
+          </div>
+          <div class="bot-progress hidden" id="botProgress" aria-hidden="true"><i></i></div>
+          <div>
+            <h4 id="botToppedTitle">Topped</h4>
+            <div id="botTopped"></div>
+            <h4 id="botFailedTitle">Did not make it</h4>
+            <div id="botFailed"></div>
+            <p id="botFlat"></p>
+          </div>
+          <button type="button" class="primary-btn" id="botCloseBtn">Back to the wall</button>
+        </div>
+      </div>
+
       <!-- A link to share -->
       <div class="overlay maps hidden" id="shareOverlay" role="dialog" aria-modal="true" aria-label="Share">
         <div class="maps-panel">
@@ -265,5 +288,7 @@
   <script src="game.js"></script>
   <script src="editor.js"></script>
   <script src="tutorial.js"></script>
+  <script src="bot/attempts.js"></script>
+  <script src="bot.js"></script>
 </body>
 </html>

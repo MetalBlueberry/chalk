@@ -351,26 +351,26 @@ body {
 
 .editor button:disabled { opacity: 0.35; }
 
+/* One line that says what to do, and three keys under it */
 .test-bar {
   position: absolute;
   top: 58px;
-  left: 50%;
-  transform: translateX(-50%);
+  left: 10px;
+  right: 10px;
   z-index: 4;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  white-space: nowrap;
-  padding: 6px 8px 6px 12px;
-  border-radius: 999px;
-  background: rgba(15, 23, 42, 0.85);
-  color: #fff;
-  font: 700 11px system-ui, sans-serif;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  padding: 8px 10px 12px;
+  border-radius: 18px;
+  font-size: 13px;
 }
+.test-bar p { grid-column: 1 / -1; margin: 0; font-size: 12px; text-align: center; }
+.test-bar :is(button, label) { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 38px; padding: 6px; white-space: nowrap; cursor: pointer; }
+.test-bar input { width: 16px; height: 16px; margin: 0; accent-color: #0f172a; }
+.test-bar svg, .bot-ask svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 
 .test-bar.hidden { display: none; }
-.test-bar label { display: flex; align-items: center; gap: 4px; }
-.test-bar button { padding: 5px 10px; border-radius: 999px; border: 0; background: #0ea5e9; color: #fff; font: inherit; }
 .kind-icon { width: 34px; height: 24px; background: #e0d3bc; border-radius: 6px; pointer-events: none; }
 .edit-tools { position: absolute; top: 60px; right: 10px; z-index: 6; display: flex; flex-direction: column; gap: 6px; }
 .edit-tools.hidden { display: none; }
@@ -444,7 +444,7 @@ body {
 /* The same card as the climbing tips, with raised buttons like the sign of the map name */
 .maps-panel { width: 100%; margin: auto; padding: 16px 10px 12px; border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 22px; background: #232b35; box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45); color: #fff; font: 13px/1.4 system-ui, sans-serif; display: flex; flex-direction: column; gap: 10px; }
 /* The way back floats at the bottom of the screen however long the list is */
-:is(#mapsCloseBtn, #howCloseBtn, #shareCloseBtn) { position: sticky; bottom: env(safe-area-inset-bottom, 0px); z-index: 3; }
+:is(#mapsCloseBtn, #howCloseBtn, #botCloseBtn, #shareCloseBtn) { position: sticky; bottom: env(safe-area-inset-bottom, 0px); z-index: 3; }
 .maps-panel h2, .maps-panel h3, .maps-panel p { margin: 0; }
 .maps-panel h2 { font-size: 20px; font-weight: 800; text-align: center; overflow-wrap: anywhere; }
 .maps-panel h3 { margin-top: 4px; font-size: 15px; font-weight: 800; }
@@ -503,6 +503,19 @@ body {
 .show-bar button { padding: 14px 18px; font-size: 14px; }
 .save-prompt.hidden, .save-prompt button.hidden, .show-bar.hidden { display: none; }
 body.watching .map-nav, body.watching .map-arrow, body.watching .hud-right .icon-btn, body.watching .shout, body.watching .hint-banner { display: none; }
+body.watching .test-bar { display: none; }
+/* The bot: what it is doing and its button, then its attempts */
+.bot-ask { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; margin-bottom: 12px; }
+.bot-ask i { display: flex; }
+.bot-go { display: flex; align-items: center; gap: 10px; }
+.bot-go p { flex: 1; }
+.bot-go button { flex: none; min-width: 96px; }
+.bot-progress { height: 12px; border-radius: 999px; overflow: hidden; }
+.bot-progress i { display: block; width: 0; height: 100%; transition: width 0.25s linear; }
+.bot-progress.hidden, #botOverlay :is(h4, p).hidden, #botRoutes:empty { display: none; }
+#botRoutes { flex-wrap: wrap; }
+.map-row.best .map-name::after { content: '★ Best'; position: absolute; top: -9px; right: 52px; padding: 1px 8px; border-radius: 999px; font-size: 11px; }
+.map-row .round.kept { opacity: 1; }
 .maps-panel h4 { margin: 4px 0; font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; opacity: 0.7; }
 #shareText { min-height: 96px; word-break: break-all; font-weight: 400; font-size: 11px; opacity: 0.8; }
 .share-warning { padding: 8px 10px; border-radius: 10px; border: 1px solid #facc15; color: #facc15; }

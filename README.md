@@ -22,6 +22,8 @@ There are several kinds of holds: jugs, slopers, edges that load one way, and fo
 
 How every move, hold, fall and rope action should behave is in [RULES.md](RULES.md). `poses.html` checks the benchmark poses against it.
 
+The bot that tries routes for you is in `bot/`. To run it without a browser: `node bot/try.mjs pebbles 15`, or `node bot/try.mjs sampler 15 rope`.
+
 # License
 
 [PolyForm Noncommercial 1.0.0](LICENSE.md). You may play, change and share Chalk for noncommercial purposes. Commercial use, including selling it, is not allowed.

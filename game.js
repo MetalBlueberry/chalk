@@ -2990,7 +2990,7 @@
   // Position guide: the climb is paused while it is open
   const guideOverlayEl = document.getElementById('guideOverlay');
   const guideIsOpen = () => !guideOverlayEl.classList.contains('hidden') ||
-    ['mapsOverlay', 'howOverlay', 'shareOverlay'].some((id) => !document.getElementById(id).classList.contains('hidden')); // these lists pause too
+    ['mapsOverlay', 'howOverlay', 'botOverlay', 'shareOverlay'].some((id) => !document.getElementById(id).classList.contains('hidden')); // these lists pause too
   document.getElementById('guideBtn').addEventListener('click', () => {
     window.ChalkGuide.renderGuide(document.getElementById('guideGrid'));
     guideOverlayEl.classList.remove('hidden');
@@ -4269,7 +4269,7 @@
       else window.ChalkClimbs.record(dt);
     }
     if (!editing) standTick(guideIsOpen() ? 0 : dt);
-    render();
+    if (!window.ChalkHeadless) render(); // the bot plays without a screen
     updateHUD();
     updateHeartbeat();
 
@@ -4406,6 +4406,7 @@
     // Playback: your partner takes the wall while you watch, and all is put back afterwards.
     // `first` is the frame the climb starts with. They come in from off screen, or from where they stand
     watch(rope, first) {
+      if (test) placeClimber(state.pelvisX, 0); // from wherever you were dropped, down to the mat
       const you = state;
       stripWall(); // so you come back to a clean wall
       unlockRope(); // it may have been held tight by a quickdraw
