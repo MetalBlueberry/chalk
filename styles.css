@@ -178,12 +178,14 @@ body {
   top: 57%;
   transform: translate(-50%, -50%);
   padding: 6px 13px;
-  border-radius: 999px;
+  border-radius: 16px;
   background: rgba(20, 26, 34, 0.9);
   border: 1px solid rgba(255, 255, 255, 0.2);
   backdrop-filter: blur(8px);
   color: rgba(255, 255, 255, 0.95);
   font-size: 11px;
+  line-height: 1.5;
+  text-align: center;
   white-space: nowrap;
   pointer-events: none;
   z-index: 5;

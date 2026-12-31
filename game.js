@@ -44,6 +44,7 @@
   let zoom = 1;       // editor only: how far in or out the wall is
   let baseScale = 100; // px per metre at zoom 1, which the climb always uses
   let show = null;    // watching a recorded climb: what to put back afterwards
+  let look = null;    // you are looking around the wall: { fingers on it, strayed, active } (see lookDown)
   let test = null;    // test mode: { x, y, real } where the climber was dropped
   let coach = null; // a lesson is running (tutorial.js)
   const sandbox = () => test !== null && !test.real; // nothing can slip or fall. Never in a lesson: it is the same game
@@ -184,6 +185,7 @@
   });
 
   function resetGame(spawnX = level.spawn.x) {
+    stopLooking();
     window.ChalkAudio?.stopLowering();
     window.ChalkAudio?.setHeartRate(0);
     state = {
@@ -2663,6 +2665,14 @@
   }
 
   function updateCamera(dt) {
+    if (look?.active) {
+      if (state.mode === 'playing' && !state.knot) return; // it stays where you left it
+      lookHome();
+    }
+    if (view.scale !== baseScale) { // back from a zoom
+      const next = lerp(view.scale, baseScale, Math.min(1, dt * 8));
+      scaleTo(Math.abs(next / baseScale - 1) < 0.01 ? baseScale : next, view.width / 2, view.wallHeightPx / 2);
+    }
     const visibleH = view.wallHeightPx / view.scale;
     // Place climber's pelvis in the lower ~32% of the top viewport
     let desiredBottom = state.pelvisY - visibleH * 0.30;
@@ -2720,6 +2730,50 @@
     }
   }
 
+  // Looking around: a finger on the wall drags the view, and two zoom it. It stays there until you touch the controls
+  // or tap the wall, and then goes back to following you. The climb goes on meanwhile
+  const LOOK_ZOOM = [0.35, 1.6];
+  function lookDown(e, pt) {
+    if (coach) return; // a lesson looks after the view
+    look ||= { fingers: new Map(), active: false };
+    if (!look.fingers.size) look.strayed = 0;
+    look.fingers.set(e.pointerId, pt);
+    if (look.fingers.size > 1) look.strayed = Infinity; // never a tap
+  }
+  function lookMove(e, pt) {
+    const { fingers } = look;
+    const was = fingers.get(e.pointerId);
+    const other = [...fingers].find(([id]) => id !== e.pointerId)?.[1];
+    look.strayed += dist(pt.x, pt.y, was.x, was.y);
+    if (look.strayed < CONFIG.tapSlack) return void fingers.set(e.pointerId, pt);
+    look.active = true;
+    dismissHint();
+    fingers.set(e.pointerId, pt);
+    if (!other) return panView(pt.x - was.x, pt.y - was.y);
+    const [x, y] = [(pt.x + other.x) / 2, (pt.y + other.y) / 2];
+    panView((pt.x - was.x) / 2, (pt.y - was.y) / 2);
+    lookZoom(dist(pt.x, pt.y, other.x, other.y) / Math.max(20, dist(was.x, was.y, other.x, other.y)), x, y);
+  }
+  function lookUp(e) {
+    const pt = look.fingers.get(e.pointerId);
+    look.fingers.delete(e.pointerId);
+    if (look.fingers.size) return;
+    const tapped = e.type === 'pointerup' && look.strayed < CONFIG.tapSlack;
+    if (tapped && test) placeClimber(state.camX + pt.x / view.scale, state.camBottom + (view.wallHeightPx - pt.y) / view.scale);
+    if (tapped || !look?.active) lookHome();
+  }
+  function lookZoom(factor, x, y) {
+    scaleTo(clamp(view.scale * factor, baseScale * LOOK_ZOOM[0], baseScale * LOOK_ZOOM[1]), x, y);
+    panView(0, 0); // keeps it on the wall
+  }
+  // Back to the climber: updateCamera takes it there
+  function lookHome() { look = null; }
+  // At once
+  function stopLooking() {
+    look = null;
+    if (!editing) view.scale = baseScale;
+  }
+
   function onPointerDown(e) {
     if (editing || show) return; // the editor has its own gestures, and a playback none
     if (state.mode !== 'playing') return;
@@ -2729,15 +2783,18 @@
     const pt = getCanvasPoint(e);
     const hit = hitTestPad(pt.x, pt.y);
     if (hit.type === 'wall') {
-      if (test) placeClimber(state.camX + pt.x / view.scale, state.camBottom + (view.wallHeightPx - pt.y) / view.scale);
-      return;
+      canvas.setPointerCapture?.(e.pointerId);
+      return lookDown(e, pt);
     }
 
     dismissHint();
+    const looked = Boolean(look?.active);
+    lookHome();
     canvas.setPointerCapture?.(e.pointerId);
 
     const inp = state.input;
     Object.assign(inp, freshTouch(), { pointerId: e.pointerId, px: pt.x, py: pt.y, startPx: pt.x, startPy: pt.y });
+    if (looked) inp.strayed = Infinity; // that touch was to come back, not a tap to let go
 
     if (hit.type === 'center') {
       // Body control engages directly without releasing any limb
@@ -2766,6 +2823,7 @@
 
   function onPointerMove(e) {
     const inp = state.input;
+    if (look?.fingers.has(e.pointerId)) return lookMove(e, getCanvasPoint(e));
     if (state.knot?.pointerId === e.pointerId) return state.knot.points.push(getCanvasPoint(e));
     if (inp.pointerId !== e.pointerId || state.mode !== 'playing') return;
 
@@ -3091,6 +3149,7 @@
 
   function onPointerUp(e) {
     const inp = state.input;
+    if (look?.fingers.has(e.pointerId)) return lookUp(e);
     if (state.knot?.pointerId === e.pointerId) return knotUp();
     if (inp.pointerId !== e.pointerId) return;
 
@@ -3164,6 +3223,14 @@
   }
 
   canvas.addEventListener('pointerdown', onPointerDown);
+  canvas.addEventListener('wheel', (e) => {
+    const pt = getCanvasPoint(e);
+    if (editing || show || coach || state.knot || state.mode !== 'playing' || state.input.pointerId !== null || hitTestPad(pt.x, pt.y).type !== 'wall') return;
+    e.preventDefault();
+    look ||= { fingers: new Map() };
+    look.active = true;
+    lookZoom(Math.exp(-e.deltaY * 0.0015), pt.x, pt.y);
+  }, { passive: false });
   window.addEventListener('pointermove', onPointerMove);
   window.addEventListener('pointerup', onPointerUp);
   window.addEventListener('pointercancel', onPointerUp);
@@ -4409,14 +4476,24 @@
     ctx.restore();
   }
 
-  // Changes the editor zoom while the wall point under (px, py) stays put
-  function zoomTo(next, px, py) {
+  // Changes the scale while the wall point under (px, py) stays put
+  function scaleTo(scale, px, py) {
     const wx = state.camX + px / view.scale;
     const wy = state.camBottom + (view.wallHeightPx - py) / view.scale;
-    zoom = clamp(next, 0.3, 2.5);
-    view.scale = baseScale * zoom;
+    view.scale = scale;
     state.camX = wx - px / view.scale;
     state.camBottom = wy - (view.wallHeightPx - py) / view.scale;
+  }
+  // The editor keeps its own zoom
+  function zoomTo(next, px, py) {
+    zoom = clamp(next, 0.3, 2.5);
+    scaleTo(baseScale * zoom, px, py);
+  }
+  // Moves the view by so many pixels, never off the wall
+  function panView(dxPx, dyPx) {
+    const w = view.width / view.scale;
+    state.camX = clamp(state.camX - dxPx / view.scale, bounds.left - w, bounds.right);
+    state.camBottom = clamp(state.camBottom + dyPx / view.scale, -0.6, bounds.top);
   }
 
   // What a lesson may see and do
@@ -4504,7 +4581,7 @@
       zoomTo(to.zoom, 0, 0);
       state.camX = to.x;
       state.camBottom = to.y;
-      this.pan(0, 0); // keeps it on the wall
+      panView(0, 0); // keeps it on the wall
     },
     // What part of the wall is on screen
     get seen() {
@@ -4546,6 +4623,7 @@
     // Playback: your partner takes the wall while you watch, and all is put back afterwards.
     // `first` is the frame the climb starts with. They come in from off screen, or from where they stand
     watch(rope, first) {
+      stopLooking();
       if (test) placeClimber(state.pelvisX, 0); // from wherever you were dropped, down to the mat
       const you = state;
       stripWall(); // so you come back to a clean wall
@@ -4697,6 +4775,7 @@
       selected = -1;
       endOverlayEl.classList.add('hidden');
       hintBannerEl.classList.add('hidden');
+      stopLooking();
       editing = on;
       state.knot = null;
       if (on) showBanner('');
@@ -4719,12 +4798,7 @@
       if (py > view.wallHeightPx) return null;
       return { x: state.camX + px / view.scale, y: state.camBottom + (view.wallHeightPx - py) / view.scale };
     },
-    pan(dxPx, dyPx) {
-      const w = view.width / view.scale;
-      const h = view.wallHeightPx / view.scale;
-      state.camX = clamp(state.camX - dxPx / view.scale, bounds.left - w, bounds.right);
-      state.camBottom = clamp(state.camBottom + dyPx / view.scale, -0.6, bounds.top);
-    },
+    pan: panView,
   };
 
   // Boot
