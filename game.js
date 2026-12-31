@@ -1687,7 +1687,8 @@
   const clippable = () => [...state.placed, ...level.anchors.map((_, j) => ANCHOR + j)].filter((i) => !state.clipped.includes(i) &&
     dist(state.pelvisX, state.pelvisY, clipPoint(i).x, clipPoint(i).y) <= 1.3);
   const supported = () => LIMB_KEYS.some((k) => state.limbs[k].holdId !== null || state.limbs[k].onFloor);
-  const topClip = () => state.clipped.reduce((top, i) => (top < 0 || clipPoint(i).y > clipPoint(top).y ? i : top), -1);
+  // The last quickdraw clipped, in clip order: state.clipped is kept in the order the clips happened
+  const lastClip = () => (state.clipped.length ? state.clipped[state.clipped.length - 1] : -1);
   const ropeLocked = () => state.rope.length !== null;
 
   // Sitting on the rope: it takes your weight, so everything rests
@@ -1725,9 +1726,9 @@
     state.knotGone = true;
   }
 
-  // A tied climber comes off: the highest clipped quickdraw catches you, if the knot and the height allow
+  // A tied climber comes off: the last clipped quickdraw catches you, if the knot and the height allow
   function catchFall() {
-    const clip = topClip();
+    const clip = lastClip();
     if (clip < 0 || !state.rope.secure) {
       const reason = clip < 0 ? 'No quickdraw clipped!' : 'Your knot came undone!';
       if (!state.rope.secure) dropRope();
@@ -1920,7 +1921,7 @@
       rope.lowering = true;
     } else if (call === 'SLACK!') unlockRope();
     else {
-      const clip = topClip();
+      const clip = lastClip();
       const h = harness();
       if (clip >= 0 && clipPoint(clip).y > h.y) {
         const c = clipPoint(clip);
@@ -2220,7 +2221,7 @@
     } else {
       const slack = state.clipped.length ? 0 : 0.3;
       const from = points.length;
-      for (const i of [...state.clipped].sort((a, b) => clipPoint(a).y - clipPoint(b).y)) {
+      for (const i of state.clipped) { // in clip order, not by height: the rope runs through them as clipped
         const c = clipPoint(i);
         points.push([c.x, c.y, 0]);
       }
