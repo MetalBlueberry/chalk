@@ -603,6 +603,10 @@
     }
   }
 
+  const handsOn = () => ['LH', 'RH'].filter((k) => state.limbs[k].holdId !== null).length;
+  // No hand on, no foot on the mat, and no feet on holds to stand on
+  const comingOff = () => !handsOn() && !state.limbs.LF.onFloor && !state.limbs.RF.onFloor && !standing();
+
   function updatePhysicsAndEnergy(dt) {
     state.time += dt;
     state.effortSince += dt;
@@ -726,9 +730,7 @@
       (k) => !LIMB_META[k].isArm && (state.limbs[k].holdId !== null || state.limbs[k].onFloor)
     ).length;
     // Live count so we NEVER pull-release both hands (one hand stays anchored; both feet may release)
-    let handsStillHolding =
-      (state.limbs.LH.holdId !== null ? 1 : 0) +
-      (state.limbs.RH.holdId !== null ? 1 : 0);
+    let handsStillHolding = handsOn();
 
     for (const k of LIMB_KEYS) {
       const limb = state.limbs[k];
@@ -833,11 +835,7 @@
     if (state.mode !== 'playing') return;
 
     // Lose both hands while off the floor mat -> instant fall
-    const anyFootOnFloor = state.limbs.LF.onFloor || state.limbs.RF.onFloor;
-    const handsHolding =
-      (state.limbs.LH.holdId !== null ? 1 : 0) +
-      (state.limbs.RH.holdId !== null ? 1 : 0);
-    if (!anyFootOnFloor && handsHolding === 0 && !standing() && loseGrip()) return;
+    if (comingOff() && loseGrip()) return;
 
     // Free limbs: dragged, held where they were let go (carried with the body), or dangling
     const body = getBodyAnchors(state.pelvisX, state.pelvisY, state.tilt);
@@ -889,10 +887,8 @@
     // -------------------------------------------------------------------------
     // Per-Limb Tension, Recovery, Slip & Effort (strain.js)
     // -------------------------------------------------------------------------
-    const activeHands = LIMB_KEYS.filter(
-      (k) => LIMB_META[k].isArm && state.limbs[k].holdId !== null
-    );
-    const onWall = !state.isOnFloor && (activeHands.length > 0 || state.pelvisY > 0.90);
+    const activeHands = handsOn();
+    const onWall = !state.isOnFloor && (activeHands > 0 || state.pelvisY > 0.90);
 
     syncGrips();
     const evaluation = evaluatePose(
@@ -930,7 +926,7 @@
     }
 
     // With no hand on, the legs hold everything, and give out fast unless they are well placed
-    const legsOnly = !sandbox() && activeHands.length === 0 && !state.limbs.LF.onFloor && !state.limbs.RF.onFloor;
+    const legsOnly = !sandbox() && activeHands === 0 && !state.limbs.LF.onFloor && !state.limbs.RF.onFloor;
     const legDrain = legsOnly ? noHandDrain() : 0;
     let poiseDrain = 0;
     const efforts = {}; // how hard each limb is working, for the voice
@@ -998,11 +994,7 @@
     voiceEffort(efforts);
 
     // Also catch losing the last hand due to a fatigue slip on this same frame
-    const anyFootOnFloorAfter = state.limbs.LF.onFloor || state.limbs.RF.onFloor;
-    const handsHoldingAfter =
-      (state.limbs.LH.holdId !== null ? 1 : 0) +
-      (state.limbs.RH.holdId !== null ? 1 : 0);
-    if (!anyFootOnFloorAfter && handsHoldingAfter === 0 && !standing() && loseGrip()) return;
+    if (comingOff() && loseGrip()) return;
 
     if (onWall && state.started && !state.done && !ropeTaut()) {
       const rate = evaluation.coreDrain + poiseDrain;
@@ -1028,9 +1020,7 @@
     showBanner('');
     state.fallX = state.pelvisX;
     state.pelvisVelY = 0;
-    for (const k of LIMB_KEYS) {
-      Object.assign(state.limbs[k], { holdId: null, onFloor: false, pullStrain: 0, poise: null });
-    }
+    letGoAll();
     state.input.mode = 'idle';
     state.input.pointerId = null;
     triggerHaptic(60);
@@ -1056,10 +1046,10 @@
     state.pelvisVelY = 0;
     state.isOnFloor = true;
     state.desiredPelvisX = state.pelvisX;
+    plantFeet();
     for (const k of ['LF', 'RF']) {
-      const x = state.pelvisX + LIMB_META[k].side * 0.14;
-      Object.assign(state.limbs[k], { x, y: 0, onFloor: true, ...(soft ? {} : { fatigue: 0.95, sore: true }) });
-      spawnChalk(x, 0.04, 14, 'rgba(226,232,240,0.85)');
+      if (!soft) Object.assign(state.limbs[k], { fatigue: 0.95, sore: true });
+      spawnChalk(state.limbs[k].x, 0.04, 14, 'rgba(226,232,240,0.85)');
     }
     if (soft) return;
     spawnFloater(state.pelvisX, 1.25, 'OUCH!', '#ef4444');
@@ -1355,9 +1345,7 @@
     }
     state.mode = 'lowering';
     window.ChalkAudio?.playLowering();
-    for (const k of LIMB_KEYS) {
-      Object.assign(state.limbs[k], { holdId: null, onFloor: false, pullStrain: 0, poise: null });
-    }
+    letGoAll();
     state.input.mode = 'idle';
     state.input.pointerId = null;
     state.effortRate = 0;
@@ -1388,9 +1376,7 @@
     // Not finished: stay clipped in and carry on from the mat
     window.ChalkAudio?.stopLowering();
     state.mode = state.done ? 'down' : 'playing';
-    for (const k of ['LF', 'RF']) {
-      Object.assign(state.limbs[k], { x: state.pelvisX + LIMB_META[k].side * 0.14, y: 0, onFloor: true });
-    }
+    plantFeet();
     if (state.done) routeSent();
   }
 
@@ -1657,6 +1643,13 @@
     state.pelvisVelY = 0;
   }
 
+  // Both feet on the mat under the hips
+  function plantFeet() {
+    for (const k of ['LF', 'RF']) {
+      Object.assign(state.limbs[k], { x: state.pelvisX + LIMB_META[k].side * 0.14, y: 0, onFloor: true });
+    }
+  }
+
   function letGoAll() {
     for (const k of LIMB_KEYS) {
       Object.assign(state.limbs[k], { holdId: null, onFloor: false, pullStrain: 0, poise: null });
@@ -1736,9 +1729,7 @@
     if (!ropeLocked()) return;
     if (rope.lowering && state.pelvisY <= 0.74) {
       unlockRope();
-      for (const k of ['LF', 'RF']) {
-        Object.assign(state.limbs[k], { x: state.pelvisX + LIMB_META[k].side * 0.14, y: 0, onFloor: true });
-      }
+      plantFeet();
       spawnFloater(state.pelvisX, 1.3, 'DOWN', '#22c55e');
       if (state.done) routeSent();
       return;
@@ -2465,15 +2456,13 @@
       const meta = LIMB_META[k];
       const anchor = body.anchors[k];
       const limb = who.limbs[k];
-      const L1 = meta.isArm ? CONFIG.upperArm : CONFIG.thigh;
-      const L2 = meta.isArm ? CONFIG.foreArm : CONFIG.shin;
       who.ik[k] = solveTwoBoneIK(
         anchor.x,
         anchor.y,
         limb.x,
         limb.y,
-        L1,
-        L2,
+        meta.L1,
+        meta.L2,
         meta.side,
         meta.isArm,
         { prev: who.ik[k], dt, anchored: limb.holdId !== null || limb.onFloor }
