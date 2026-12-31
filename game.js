@@ -46,7 +46,7 @@
   let show = null;    // watching a recorded climb: what to put back afterwards
   let test = null;    // test mode: { x, y, real } where the climber was dropped
   let coach = null; // a lesson is running (tutorial.js)
-  const sandbox = () => (coach !== null && !coach.risky) || (test !== null && !test.real); // nothing can slip or fall
+  const sandbox = () => test !== null && !test.real; // nothing can slip or fall. Never in a lesson: it is the same game
 
   // The chalk and rubber on the holds, until the game is closed. Only for the looks, so it is never saved with a map.
   // Kept by the place of a hold in its own map, which stays the same when the maps move along the wall

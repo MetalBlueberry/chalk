@@ -1,5 +1,6 @@
 /* Chalk — interactive lessons. Your partner stands by a practice wall and asks for one thing at a time,
- * and lights up what to use. Everything else still works: try things. Nothing done here is saved or recorded.
+ * and lights up what to use. The game itself is the same as anywhere: you tire, slip and fall. The lesson only watches
+ * for the moment each step waits for. Nothing done here is saved or recorded.
  */
 (function (global) {
   'use strict';
@@ -488,7 +489,7 @@
 
   const LESSONS = {
     basics: { steps: BASICS, wall: WALL, partner: 1.0, button: 'lessonBasicsBtn', title: '1 · Basics on a belay' },
-    balance: { steps: BALANCE, wall: GYM_WALL, partner: NEXT_TO_YOU, button: 'lessonBalanceBtn', title: '2 · Balance and holds', risky: true },
+    balance: { steps: BALANCE, wall: GYM_WALL, partner: NEXT_TO_YOU, button: 'lessonBalanceBtn', title: '2 · Balance and holds' },
     moves: { steps: MOVES, wall: MOVE_WALL, partner: -0.9, follow: true, button: 'lessonMovesBtn', title: '3 · Advanced moves' },
     rope: { steps: ROPE, wall: ROPE_WALL, partner: 1.0, button: 'lessonRopeBtn', title: '4 · Rope climbing' },
   };
@@ -499,7 +500,7 @@
   // ---------------------------------------------------------------------------
   // Running a lesson
   // ---------------------------------------------------------------------------
-  let run = null; // { steps, index, checkpoint, wrong, from }
+  let run = null; // { steps, index, checkpoint, wrong, sorry, fell, from }
 
   function speak(text) {
     const s = practice.state;
@@ -510,6 +511,7 @@
     const s = practice.state;
     run.index = index;
     run.wrong = 0;
+    run.fell = false;
     const step = run.steps[index];
     s.wasLowered = false;
     step.enter?.(s);
@@ -525,14 +527,19 @@
     }
   }
 
+  // Back to where this step began, rested: a tired start would only make you slip again
+  function again() {
+    practice.restore(run.checkpoint);
+    for (const limb of Object.values(practice.state.limbs)) limb.fatigue = 0;
+    run.fell = false;
+  }
+
   const coach = {
-    get risky() { return Boolean(run?.risky); }, // real falls and slips: see LESSONS
     tick(dt) {
       let s = practice.state;
       // Lowered after topping: you are on the mat and can carry on
       if (s.mode === 'down') s.mode = 'playing';
       if (run.id === 'balance') practice.lookBetween();
-      if (!run.risky) for (const limb of Object.values(s.limbs)) limb.fatigue = Math.min(limb.fatigue, 0.3);
       if (s.rope.lowering) s.wasLowered = true;
       if (run.follow) {
         // Your partner walks along with you
@@ -540,17 +547,29 @@
       }
       const step = run.steps[run.index];
       const free = s.input.mode === 'idle';
-      if (!step.last && free && step.done(s)) {
+      const playing = s.mode === 'playing'; // not on the way down
+      // Came off in the middle of a step that needs you where you were. Where you climb your own way, you start again
+      // from the mat
+      if (step.use !== '*' && !step.last && (s.mode === 'fallen' || (s.mode === 'lowering' && !s.done))) run.fell = true;
+      if (run.fell) {
+        if (free && playing && s.hurt <= 0) { // once you have landed and stood up
+          again();
+          s = practice.state;
+          run.wrong = 2.5;
+          run.sorry = 'You came off. Try again.';
+        }
+      } else if (!step.last && free && playing && step.done(s)) {
         global.navigator.vibrate?.(30);
         enter(run.index + 1);
       } else if (free && step.failed?.(s)) {
         // Something there is no going on from, like a wrong knot: back to where this step began
-        practice.restore(run.checkpoint);
+        again();
         s = practice.state;
         run.wrong = 2.5;
+        run.sorry = 'Not quite. Try again.';
       }
       run.wrong = Math.max(0, run.wrong - dt);
-      speak(run.wrong && free ? 'Not quite. Try again.' : run.steps[run.index].say(s));
+      speak(run.wrong && free ? run.sorry : run.steps[run.index].say(s));
     },
 
     // Over the wall: a ring on the place to go to
@@ -714,7 +733,7 @@
     if (run || global.ChalkMaps.editing !== null) return; // the editor would save the lesson's wall over your map
     const lesson = LESSONS[id];
     write({ ...read(), offered: true }); // closing the page halfway is an answer too
-    run = { id, steps: lesson.steps, follow: lesson.follow, risky: lesson.risky, index: 0, from: game.x };
+    run = { id, steps: lesson.steps, follow: lesson.follow, index: 0, from: game.x };
     document.body.classList.add('tutorial');
     $('lessonOffer').classList.add('hidden');
     $('guideOverlay').classList.add('hidden');
@@ -751,7 +770,7 @@
 
   $('coachExitBtn').addEventListener('click', end);
   $('coachNextBtn').addEventListener('click', () => enter(run.index + 1));
-  $('coachRetryBtn').addEventListener('click', () => practice.restore(run.checkpoint));
+  $('coachRetryBtn').addEventListener('click', again);
   for (const [id, lesson] of Object.entries(LESSONS)) $(lesson.button).addEventListener('click', () => begin(id));
   $('lessonResetBtn').addEventListener('click', () => {
     write(null);
