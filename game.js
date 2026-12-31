@@ -1117,7 +1117,7 @@
     if (state.limbs.LF.onFloor || state.limbs.RF.onFloor) return;
     const hold = startHeld();
     if (!hold) return;
-    Object.assign(state, { launch: hold, top: null, finish: null, effort: 0, elapsedTime: 0 });
+    Object.assign(state, { launch: hold, top: null, finish: null, effort: 0, elapsedTime: 0, slipCount: 0, snapCount: 0 });
     showBanner('');
     const lines = START_LINES.filter((text) => text !== lastStart);
     lastStart = lines[Math.floor(Math.random() * lines.length)];
@@ -2647,7 +2647,7 @@
   function chargeArmOnlyMove(key) {
     const other = state.limbs[key === 'LH' ? 'RH' : 'LH'];
     if (!LIMB_META[key].isArm || state.limbs[key].holdId === null || other.holdId === null) return;
-    if (!state.started) return;
+    if (!state.started || state.done) return; // the score has stopped
     const { footSupport } = evaluatePose(state.pelvisX, state.pelvisY, state.tilt, state.limbs, true);
     const cost = CONFIG.campusMoveCost * (1 - clamp(footSupport / CONFIG.footSupportForRest, 0, 1));
     if (cost < 1) return;
@@ -3528,7 +3528,7 @@
       ctx.strokeStyle = 'rgba(255,255,255,0.65)';
       ctx.lineWidth = 1.5;
       ctx.beginPath();
-      ctx.arc(pelvisSX, (pelvisSY + chestSY) * 0.52, 4.5, 0, Math.PI * 2);
+      ctx.arc(pelvisSX, (pelvisSY + chestSY) * 0.5, 4.5, 0, Math.PI * 2);
       ctx.stroke();
       ctx.restore();
     }

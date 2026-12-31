@@ -64,7 +64,11 @@
       loads.set(file, fetch(file)
         .then((res) => (res.ok ? res.arrayBuffer() : null))
         .then((data) => data && ctx.decodeAudioData(data))
-        .catch(() => null));
+        .catch(() => null)
+        .then((buffer) => {
+          if (!buffer) loads.delete(file); // try again the next time it is wanted
+          return buffer;
+        }));
     }
     return loads.get(file);
   }

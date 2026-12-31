@@ -714,12 +714,14 @@
       // a replay's climber is not you
       if (!['watching', 'tutorial'].some((c) => document.body.classList.contains(c))) rememberSpot();
       showPlace();
+      // A lesson or the editor has the wall to itself: a link opened meanwhile waits until it is over
+      if (linked && $('loading').classList.contains('hidden') && !document.body.classList.contains('tutorial')) {
+        linked = false;
+        importLink();
+      }
     }, 200);
-
-    // A lesson has the wall to itself: what would change it waits until the lesson is over
-    const waiting = [];
-    const whenFree = (action) => (document.body.classList.contains('tutorial') ? waiting.push(action) : action());
-    global.addEventListener('hashchange', () => whenFree(() => { if (editing === null) importLink(); }));
+    let linked = false;
+    global.addEventListener('hashchange', () => { linked = true; });
     ready = updateBuiltins().then((changed) => {
       $('loading').classList.add('hidden');
       if (changed && editing === null) {
@@ -732,7 +734,6 @@
     back = (x) => {
       game.setLevel(wall());
       game.travel(x);
-      for (const action of waiting.splice(0)) action();
     };
     return { open };
   }
