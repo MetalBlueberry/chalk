@@ -228,7 +228,7 @@
   }
 
   // ---------------------------------------------------------------------------
-  // The screen: the arrows to travel between maps, and the list of maps
+  // The screen: the arrows to travel between maps, the name of the one you are on, and the list of maps
   // ---------------------------------------------------------------------------
   let shareOne = () => {}; // set up with the screen
 
@@ -629,7 +629,17 @@
     const step = (by) => () => {
       const index = nextTo(indexAt(game.x), by);
       if (spans[index]) game.travel(spans[index].start);
+      showPlace();
     };
+    // The name of the map you are on, and an arrow for each side that has another
+    function showPlace() {
+      const index = indexAt(game.x);
+      const title = list[index] ? nameOf(list[index]) : 'Maps';
+      if ($('mapNameText').textContent !== title) $('mapNameText').textContent = title;
+      $('mapNameBtn').classList.toggle('builtin', list[index]?.kind === 'builtin');
+      $('mapPrevBtn').classList.toggle('hidden', nextTo(index, -1) < 0);
+      $('mapNextBtn').classList.toggle('hidden', nextTo(index, 1) < 0);
+    }
     $('mapPrevBtn').addEventListener('click', step(-1));
     $('mapNextBtn').addEventListener('click', step(1));
     $('mapNameBtn').addEventListener('click', open);
@@ -639,12 +649,7 @@
       if (editing !== null) return;
       // a replay's climber is not you
       if (!['watching', 'tutorial'].some((c) => document.body.classList.contains(c))) rememberSpot();
-      const index = indexAt(game.x);
-      const title = list[index] ? nameOf(list[index]) : 'Maps';
-      if ($('mapNameBtn').textContent !== title) $('mapNameBtn').textContent = title;
-      $('mapNameBtn').classList.toggle('builtin', list[index]?.kind === 'builtin');
-      $('mapPrevBtn').disabled = nextTo(index, -1) < 0;
-      $('mapNextBtn').disabled = nextTo(index, 1) < 0;
+      showPlace();
     }, 200);
 
     // A lesson has the wall to itself: what would change it waits until the lesson is over

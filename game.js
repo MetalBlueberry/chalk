@@ -71,6 +71,7 @@
   const shoutBtn = document.getElementById('shoutBtn');
   const lowerBtn = document.getElementById('lowerBtn');
   const howBtn = document.getElementById('howBtn');
+  const mapNavEl = document.getElementById('mapNav');
 
   let view = {
     width: 390,
@@ -3960,6 +3961,8 @@
     // Held tight but still on the wall, you can also ask to come down
     lowerBtn.classList.toggle('hidden', !(ropeLocked() && call === 'SLACK!'));
     if (call && shoutBtn.textContent !== call) shoutBtn.textContent = call;
+    // The arrows to the next maps go as soon as you touch the wall, or while the knot needs the screen
+    mapNavEl.classList.toggle('climbing', !state.isOnFloor || Boolean(state.knot));
     // Your partner can only show you while you stand on the mat
     howBtn.classList.toggle('hidden', Boolean(show || editing || test || coach || state.knot) || state.mode !== 'playing' || !state.isOnFloor);
     howBtn.classList.toggle('up', Boolean(call)); // above the shout, when there is one

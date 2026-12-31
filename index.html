@@ -40,12 +40,30 @@
         </div>
       </header>
 
-      <!-- Quick travel between the loaded maps -->
+      <!-- The map you are on: opens the list of maps -->
       <div class="map-nav" id="mapNav">
-        <button type="button" id="mapPrevBtn" aria-label="Previous map">‹</button>
-        <button type="button" id="mapNameBtn">Maps</button>
-        <button type="button" id="mapNextBtn" aria-label="Next map">›</button>
+        <button type="button" id="mapNameBtn" aria-haspopup="dialog" title="All maps">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14M15 6v14"/></svg>
+          <span id="mapNameText">Maps</span>
+          <svg class="more" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9l7 7 7-7"/></svg>
+        </button>
       </div>
+
+      <!-- Quick travel to the maps on either side, while you stand on the mat: arrows bolted to the wall like holds -->
+      <button type="button" class="map-arrow prev hidden" id="mapPrevBtn" aria-label="Previous map" title="Previous map"><svg viewBox="0 0 64 60" aria-hidden="true"><use href="#mapArrowArt"/></svg></button>
+      <button type="button" class="map-arrow next hidden" id="mapNextBtn" aria-label="Next map" title="Next map"><svg viewBox="0 0 64 60" aria-hidden="true"><use href="#mapArrowArt"/></svg></button>
+      <svg width="0" height="0" style="position: absolute" aria-hidden="true">
+        <defs>
+          <path id="mapArrowShape" d="M9 19Q20 17 32 18L31 9Q31 3 36 7L58 24Q62 28 58 32L36 49Q31 53 31 47L32 38Q20 39 9 37Q3 28 9 19Z"/>
+          <g id="mapArrowArt">
+            <use href="#mapArrowShape" y="5" fill="rgba(40, 28, 16, 0.28)"/>
+            <use href="#mapArrowShape" fill="#f97316" stroke="#c2410c" stroke-width="2.5" stroke-linejoin="round"/>
+            <path d="M12 23Q22 21 35 22M37 14L49 23" fill="none" stroke="#fdba74" stroke-width="4" stroke-linecap="round" opacity="0.7"/>
+            <circle cx="16" cy="30" r="3" fill="rgba(15, 23, 42, 0.45)"/>
+            <circle cx="43" cy="29" r="4" fill="rgba(15, 23, 42, 0.45)"/>
+          </g>
+        </defs>
+      </svg>
 
       <!-- How you are protected, next to the map you are on -->
       <button type="button" class="rope-switch" id="ropeBtn" aria-label="Rope climbing" aria-pressed="false" title="Belay or rope"><span>Belay</span><span>Rope</span></button>
