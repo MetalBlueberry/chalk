@@ -197,17 +197,27 @@
     return { ...plain(level), name: typeof data.name === 'string' ? data.name.slice(0, 40) : '', climbs: climbsOf(data, level) };
   }
 
+  // The game waits for the built-in maps before you can play, but not for long if it has them from last time.
+  // What comes later is kept for the next time you open it, so the wall never changes while you climb
+  const PATIENCE = 2000;        // (ms)
+  const FIRST_PATIENCE = 15000; // with nothing from last time there is no wall yet
   async function updateBuiltins() {
-    let changed = false;
-    await Promise.all(BUILTIN.map(async ({ id }) => {
+    const fresh = {};
+    const all = Promise.all(BUILTIN.map(async ({ id }) => {
       try {
         const data = await fetchMap(`maps/${id}.json`);
-        if (JSON.stringify(data) === JSON.stringify(cache[id])) return;
-        cache[id] = data;
-        changed = true;
+        if (JSON.stringify(data) !== JSON.stringify(cache[id])) fresh[id] = data;
       } catch (_) { /* offline or opened as a file: keep what we had */ }
     }));
+    const had = BUILTIN.some((b) => cache[b.id]);
+    const inTime = await Promise.race([
+      all.then(() => true),
+      new Promise((done) => { global.setTimeout(() => done(false), had ? PATIENCE : FIRST_PATIENCE); }),
+    ]);
+    if (!inTime) all.then(() => { if (Object.keys(fresh).length) write('chalk.builtins', { ...cache, ...fresh }); });
+    const changed = (inTime || !had) && Object.keys(fresh).length > 0;
     if (changed) {
+      Object.assign(cache, fresh);
       shipClimbs(); // links need not carry these: everyone has them
       write('chalk.builtins', cache);
     }
@@ -710,13 +720,14 @@
     const waiting = [];
     const whenFree = (action) => (document.body.classList.contains('tutorial') ? waiting.push(action) : action());
     global.addEventListener('hashchange', () => whenFree(() => { if (editing === null) importLink(); }));
-    ready = updateBuiltins().then((changed) => whenFree(() => {
+    ready = updateBuiltins().then((changed) => {
+      $('loading').classList.add('hidden');
       if (changed && editing === null) {
         show(indexAt(0));
-        returnToSpot(); // the maps may only just have arrived
+        returnToSpot(); // the maps have only just arrived
       }
       importLink(); // after the built-ins, so it is not walked away from
-    }));
+    });
     // Put the wall back after a lesson
     back = (x) => {
       game.setLevel(wall());
