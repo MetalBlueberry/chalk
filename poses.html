@@ -252,13 +252,14 @@
     // For an edge, its lip. The same order as SHAPES
     const TOPS = {
       jug: [[0.7, 0.76, 0.82], [0.9, 0.91, 0.93], [0.74, 0.74, 0.74], [0.36, 0.36, 0.36], [1, 0.97, 0.92],
-        ...[0.32, 0.2].map((y) => [y, y, y])], // with a hole: the middle of it
+        ...[0.32, 0.2].map((y) => [y, y, y]), // with a hole: the middle of it
+        [1.17, 1.3, 1.17]],
       edge: [[0.42, 0.42, 0.4], [0.25, 0.26, 0.27], [0.25, 0.24, 0.26], [0.58, 0.55, 0.47]],
       chip: [[0.85, 0.85, 0.85], [0.7, 0.7, 0.7], [1.05, 1.05, 1.05]],
     };
     // The same for the slopers, in the order of ROUND in holds.js
     const ROUND_TOPS = {
-      sloper: [[1.07, 1.15, 1.07], [0.9, 0.95, 0.9], [0.95, 1.08, 1.09], [1.18, 1.3, 1.18]],
+      sloper: [[1.07, 1.15, 1.07], [1.1, 1.31, 1.1], [0.95, 1.08, 1.09], [1.18, 1.3, 1.18], [0.9, 0.95, 0.9]],
       edge: [[0.44, 0.45, 0.44], [0.39, 0.4, 0.39], [0.37, 0.38, 0.37], [0.54, 0.55, 0.54]],
       both: [[0.44, 0.44, 0.44], [0.46, 0.48, 0.46], [0.39, 0.4, 0.39], [0.48, 0.5, 0.48]],
       chip: [[1, 1, 1], [0.85, 0.85, 0.85], [1.2, 1.2, 1.2]],
@@ -279,7 +280,7 @@
         const smooth = kind === 'sloper' || hold.sloper;
         const list = smooth ? ROUND_TOPS[edge && hold.both ? 'both' : kind] : TOPS[kind];
         const tops = list[(hold.shape || 0) % list.length];
-        const inHole = kind === 'jug' && (hold.shape || 0) % list.length >= 5;
+        const inHole = kind === 'jug' && [5, 6].includes((hold.shape || 0) % list.length);
         const by = inHole ? 0 : PLACE[limb][kind] - (edge && smooth && limb === 'hand' ? 0.02 : 0); // the palm lies on the round part
         // No foot stands under an edge: with the lip facing down, it goes on the plain side, which is then on top
         if (edge && !hold.both && limb === 'foot' && Math.cos((hold.dir || 0) * Math.PI / 180) < -0.2) {
@@ -847,10 +848,10 @@
 
     // ---- Every kind of hold, now and proposed ----
     const edge = (shape, dir, more = {}) => ({ kind: 'edge', shape, dir, color: 'blue', ...more });
-    const JUGS = ['Pebble', 'Knob', 'Bucket', 'Horns', 'Kidney', 'Cup', 'Smile'];
+    const JUGS = ['Pebble', 'Knob', 'Bucket', 'Horns', 'Kidney', 'Cup', 'Smile', 'Triangle'];
     const CARDS = [
       ...JUGS.map((name, shape) => [`Jug · ${name}`, { shape, color: 'yellow' }]),
-      ...['Round', 'Wide', 'Leaning', 'Tall'].map((name, shape) => [`Sloper · ${name}`, { kind: 'sloper', shape, color: 'orange' }]),
+      ...['Round', 'Triangle', 'Leaning', 'Tall', 'Wide'].map((name, shape) => [`Sloper · ${name}`, { kind: 'sloper', shape, color: 'orange' }]),
       ...['Rail', 'Flange', 'Wave', 'Chunk'].map((name, shape) => [`Edge · ${name}`, edge(shape, 0)]),
       ...[45, 90, 135, 180, 270].map((dir) => [`Edge turned ${dir}°`, edge(0, dir)]),
       ['Two-way edge', edge(1, 0, { both: true })],
@@ -905,7 +906,7 @@
     // ---- The designs: every shape of every kind ----
     const DESIGNS = [
       ['Jug', {}, JUGS],
-      ['Jug, sloper', { kind: 'sloper' }, ['Round', 'Wide', 'Leaning', 'Tall']],
+      ['Jug, sloper', { kind: 'sloper' }, ['Round', 'Triangle', 'Leaning', 'Tall', 'Wide']],
       ['Edge', { kind: 'edge' }, ['Rail', 'Flange', 'Wave', 'Chunk']],
       ['Edge, sloper', { kind: 'edge', sloper: true }, ['Rail', 'Flange', 'Slim', 'Chunk']],
       ['Two-way edge', { kind: 'edge', both: true }, ['Rail', 'Flange', 'Wave', 'Chunk']],

@@ -119,6 +119,7 @@
         ctx.bezierCurveTo(0.85 * r, 0.45 * r, -0.85 * r, 0.45 * r, -0.95 * r, -0.52 * r);
         ctx.closePath();
       }, [-1, 1, -0.7], [[0, 0.6]]),
+      cornered([[-0.42, -1.3], [0.42, -1.3], [1.42, 0.62], [1.05, 1.02], [-1.05, 1.02], [-1.42, 0.62]], 0.42), // triangle
     ],
     chip: [
       cornered([[-1, -0.85], [1, -0.85], [1, 0.85], [-1, 0.85]]),
@@ -136,7 +137,8 @@
     path([...half(w, -up, 0.45, Math.PI, 0), ...half(w, down, square, 0, Math.PI)]),
     { lip: half(w - 0.16, -(up - 0.17), 0.45, Math.PI * 0.94, Math.PI * 0.06) }); // where the soft light on it runs
   const ROUND = {
-    sloper: [oval(1.25, 1.15), oval(1.5, 0.95), oval(1.4, 1.05, -0.3), oval(1.1, 1.3)],
+    // The second is the triangle the game has always had there
+    sloper: [oval(1.25, 1.15), SHAPES.sloper[1], oval(1.4, 1.05, -0.3), oval(1.1, 1.3), oval(1.5, 0.95)],
     edge: [loaf(1.35, 0.45, 0.6), loaf(1.25, 0.4, 0.95), loaf(1.45, 0.38, 0.5), loaf(1.3, 0.55, 0.8)],
     both: [loaf(1.5, 0.66, 0.66, 0.45), loaf(1.4, 0.72, 0.72, 0.45), loaf(1.55, 0.58, 0.58, 0.45), loaf(1.35, 0.75, 0.75, 0.45)],
     chip: [oval(1.05, 1), oval(1.35, 0.85), oval(0.95, 1.2)],
