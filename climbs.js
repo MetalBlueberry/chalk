@@ -224,7 +224,7 @@
     if (!tape) tape = { frames: [], void: now.started }; // only a go filmed from the mat proves anything
     elapsed += dt;
     if (elapsed < 1 / FPS) return;
-    elapsed = 0;
+    elapsed %= 1 / FPS; // the rest counts for the next one, or it films fewer than FPS and plays back too fast
     // Tying in, clipping in or hanging a first quickdraw from the mat is part of it. Standing about is not
     if (!now.started && (now.idle || now.leftover)) tape = { frames: [], void: false };
     latest = tape;
