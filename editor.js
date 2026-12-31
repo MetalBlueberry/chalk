@@ -924,10 +924,7 @@
     if (!on) game.travel(M.startOf(edited));
     select(-1);
   }
-  $('editBtn').addEventListener('click', () => {
-    if (open && game.testing) startTest();
-    else setOpen(!open);
-  });
+  $('editBtn').addEventListener('click', () => setOpen(!open));
   $('editDoneBtn').addEventListener('click', () => setOpen(false));
   $('mapsBtn').addEventListener('click', () => { setOpen(false); maps.open(); });
   $('testBackBtn').addEventListener('click', () => setOpen(true));
