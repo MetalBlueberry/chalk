@@ -2076,11 +2076,31 @@
     endOverlayEl.classList.remove('hidden');
   }
 
+  // Where a cord waits: a small steel plate bolted to the wall, with an eye the clip closes on.
+  // Always there, so you can see where the cord goes back while you carry or wear it.
+  function drawCordEye(b) {
+    const home = cordEnd(b);
+    const u = view.scale;
+    const x = worldToScreenX(home.x);
+    const y = worldToScreenY(home.y);
+    ctx.beginPath();
+    ctx.roundRect(x - 0.035 * u, y + 0.055 * u, 0.07 * u, 0.09 * u, 0.02 * u);
+    ctx.fillStyle = '#94a3b8';
+    ctx.fill();
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    circle(x, y + 0.112 * u, 0.014 * u, '#334155', '#0f172a', 1); // the bolt
+    circle(x, y + 0.03 * u, 0.036 * u, null, '#0f172a', 0.022 * u + 3);
+    circle(x, y + 0.03 * u, 0.036 * u, null, '#cbd5e1', 0.022 * u);
+  }
+
   // The devices and their cords. A cord in use runs to the hand or the waist. It ties on at the front,
   // and we see the climber from behind, so it is all drawn before the body.
   function drawBelays() {
     ctx.save();
     ctx.lineCap = 'round';
+    level.belays.forEach(drawCordEye); // behind every cord
     level.belays.forEach((b, i) => {
       let end = cordEnd(b);
       if (!editing && state.hooked === i) end = harness();
