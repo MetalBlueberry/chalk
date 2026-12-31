@@ -176,6 +176,9 @@
 .hud .icon-btn:not(.on, .nudge) { background: var(--paper); }
 .hud .icon-btn.on { background: var(--teal); }
 
+/* Messages between the wall and the controls */
+.hint-banner, .top-banner { border: 2.5px solid var(--ink); background: var(--light); box-shadow: 0 3px 0 var(--ink); backdrop-filter: none; color: var(--ink); font-family: var(--rounded); font-weight: 700; }
+
 /* What you say to your partner */
 .shout { border: 2.5px solid var(--ink); background: var(--yellow); box-shadow: 0 4px 0 var(--ink); color: var(--ink); font-family: var(--rounded); }
 .shout:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--ink); }

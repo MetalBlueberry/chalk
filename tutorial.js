@@ -586,19 +586,23 @@
         ctx.restore();
         return;
       }
+      // Teal between two lines of ink, so that it shows on the wood and on the paper
+      const ring = (width) => {
+        for (const [color, w] of [['#0f172a', width + 4], ['#2dd4bf', width]]) {
+          ctx.strokeStyle = color;
+          ctx.lineWidth = w;
+          ctx.stroke();
+        }
+      };
       // A ring round what to use
       if (inp.mode === 'idle' && card) {
-        ctx.strokeStyle = '#2dd4bf';
-        ctx.lineWidth = 3 + Math.sin(s.time * 6);
         ctx.beginPath();
         ctx.roundRect(card.x + 5, card.y + 5, width / 2 - 10, padHeight / 2 - 10, 14);
-        ctx.stroke();
+        ring(3 + Math.sin(s.time * 6));
       } else if (inp.mode === 'idle' && step.use === 'body') {
-        ctx.strokeStyle = '#2dd4bf';
-        ctx.lineWidth = 4 + Math.sin(s.time * 6) * 1.5;
         ctx.beginPath();
         ctx.arc(centerX, centerY, centerRadius + 4, 0, Math.PI * 2);
-        ctx.stroke();
+        ring(4 + Math.sin(s.time * 6) * 1.5);
       }
 
       // The gesture: where the finger starts and where it should end
@@ -627,17 +631,16 @@
       if (from && !step.tap) {
         const t = Math.min(1, ((s.time % 1.6) / 1.1));
         const eased = t * t * (3 - 2 * t);
-        ctx.strokeStyle = 'rgba(45, 212, 191, 0.8)';
-        ctx.lineWidth = 3;
-        ctx.setLineDash([6, 6]);
+        ctx.lineCap = 'round';
+        ctx.setLineDash([6, 9]);
         ctx.beginPath();
         ctx.moveTo(from.x, from.y);
         ctx.lineTo(to.x, to.y);
-        ctx.stroke();
+        ring(3);
         ctx.setLineDash([]);
         ctx.beginPath();
         ctx.arc(to.x, to.y, 12, 0, Math.PI * 2);
-        ctx.stroke();
+        ring(3);
         ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
         ctx.strokeStyle = '#0f172a';
         ctx.lineWidth = 2;

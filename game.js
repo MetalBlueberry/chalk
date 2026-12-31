@@ -2028,26 +2028,27 @@
   }
 
   function drawKnotPad() {
-    const { width, padTop, padHeight, centerX } = view;
+    const { padTop, centerX } = view;
     const knot = state.knot;
     ctx.save();
-    ctx.fillStyle = '#151b22';
-    ctx.fillRect(0, padTop, width, padHeight);
+    drawBoard();
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillStyle = '#f1f5f9';
-    ctx.font = '900 18px system-ui, sans-serif';
+    ctx.lineJoin = 'round';
+    ctx.font = `900 18px ${ROUNDED}`;
+    ctx.strokeStyle = PAD.ink;
+    ctx.lineWidth = 5;
+    ctx.strokeText('TIE IN: DRAW A FIGURE 8', centerX, padTop + 26);
+    ctx.fillStyle = '#ffffff';
     ctx.fillText('TIE IN: DRAW A FIGURE 8', centerX, padTop + 26);
-    ctx.font = '600 11px system-ui, sans-serif';
-    ctx.fillStyle = 'rgba(203, 213, 225, 0.8)';
+    ctx.font = `600 11px ${ROUNDED}`;
+    ctx.fillStyle = PAD.light;
     ctx.fillText('One stroke, upright and large · tap the wall to cancel', centerX, padTop + 46);
     if (knot.points.length > 1) {
-      ctx.strokeStyle = '#38bdf8';
-      ctx.lineWidth = 6;
-      ctx.lineCap = ctx.lineJoin = 'round';
+      ctx.lineCap = 'round';
       ctx.beginPath();
       knot.points.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
-      ctx.stroke();
+      outlined('#38bdf8', 6);
     }
     ctx.restore();
   }
@@ -3917,6 +3918,41 @@
   // ---------------------------------------------------------------------------
   // Bottom '+' Control Pad
   // ---------------------------------------------------------------------------
+  // The same look as the menus (cartoon.css): paper keys on a wooden board, and teal for what you are using
+  const PAD = { ink: '#0f172a', paper: '#ecd9b4', light: '#fff3da', sky: '#8fcdf0', yellow: '#facc15', teal: '#2dd4bf' };
+  const ROUNDED = 'ui-rounded, "SF Pro Rounded", "Arial Rounded MT Bold", "Varela Round", system-ui, sans-serif';
+
+  // The board under the wall, with its rows of bolt holes
+  function drawBoard() {
+    const { width, height, padTop } = view;
+    const wood = ctx.createLinearGradient(0, padTop, 0, height);
+    wood.addColorStop(0, '#75573a');
+    wood.addColorStop(1, '#5c432c');
+    ctx.fillStyle = wood;
+    ctx.fillRect(0, padTop, width, height - padTop);
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.2)';
+    ctx.beginPath();
+    for (let y = padTop + 17; y < height; y += 34) {
+      for (let x = 17; x < width; x += 34) {
+        ctx.moveTo(x + 2.3, y);
+        ctx.arc(x, y, 2.3, 0, Math.PI * 2);
+      }
+    }
+    ctx.fill();
+    ctx.fillStyle = PAD.ink;
+    ctx.fillRect(0, padTop, width, 3);
+  }
+
+  // Strokes the current path in a colour, with ink on both sides of it
+  function outlined(color, width) {
+    ctx.strokeStyle = PAD.ink;
+    ctx.lineWidth = width + 4;
+    ctx.stroke();
+    ctx.strokeStyle = color;
+    ctx.lineWidth = width;
+    ctx.stroke();
+  }
+
   // Your climber in miniature, drawn as on the wall, with one limb picked out in its effort colour
   function drawLimbIcon(key, x, y, size, color) {
     ctx.save();
@@ -3993,13 +4029,7 @@
     ctx.save();
     const { width, padTop, padHeight, centerX, centerY, centerRadius } = view;
     const inp = state.input;
-
-    // Base dark matte slate panel for crisp contrast against bright gym wall
-    const bg = ctx.createLinearGradient(0, padTop, 0, view.height);
-    bg.addColorStop(0, '#1e252e');
-    bg.addColorStop(1, '#151b22');
-    ctx.fillStyle = bg;
-    ctx.fillRect(0, padTop, width, padHeight);
+    drawBoard();
 
     // One card per limb: its picture, name, what it is doing and how fresh it is
     // The gaps between the cards make the '+'
@@ -4007,8 +4037,8 @@
     const quads = [
       { key: 'LH', x: 0,       y: padTop,                 w: width / 2, h: padHeight / 2, lx: width * 0.25, ly: padTop + padHeight * 0.22 },
       { key: 'RH', x: width/2, y: padTop,                 w: width / 2, h: padHeight / 2, lx: width * 0.75, ly: padTop + padHeight * 0.22 },
-      { key: 'LF', x: 0,       y: padTop + padHeight / 2, w: width / 2, h: padHeight / 2, lx: width * 0.25, ly: padTop + padHeight * 0.78 },
-      { key: 'RF', x: width/2, y: padTop + padHeight / 2, w: width / 2, h: padHeight / 2, lx: width * 0.75, ly: padTop + padHeight * 0.78 },
+      { key: 'LF', x: 0,       y: padTop + padHeight / 2, w: width / 2, h: padHeight / 2, lx: width * 0.25, ly: padTop + padHeight * 0.76 },
+      { key: 'RF', x: width/2, y: padTop + padHeight / 2, w: width / 2, h: padHeight / 2, lx: width * 0.75, ly: padTop + padHeight * 0.76 },
     ];
 
     for (const q of quads) {
@@ -4017,25 +4047,38 @@
       const stress = limb.tension;
       const color = stressToColor(stress);
 
-      // Flat card with the dark outline everything else in the game has
-      ctx.beginPath();
-      ctx.roundRect(q.x + 5, q.y + 5, q.w - 10, q.h - 10, 14);
-      ctx.fillStyle = '#27313d';
+      // A paper key, tinted by the effort. The one in use is teal and pressed down
+      const [kx, ky, kw, kh] = [q.x + 5, q.y + 6, q.w - 10, q.h - 14];
+      const key = () => {
+        ctx.beginPath();
+        ctx.roundRect(kx, ky, kw, kh, 14);
+      };
+      ctx.save();
+      ctx.translate(0, 4);
+      key();
+      ctx.fillStyle = PAD.ink;
       ctx.fill();
-      ctx.fillStyle = isActive
-        ? 'rgba(56, 189, 248, 0.2)'
-        : stressToRGBA(stress, limb.holdId || limb.onFloor ? 0.11 : 0.03);
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = PAD.ink;
+      ctx.stroke();
+      ctx.restore();
+      ctx.save();
+      if (isActive) ctx.translate(0, 3);
+      key();
+      ctx.fillStyle = isActive ? PAD.teal : PAD.paper;
       ctx.fill();
-      ctx.strokeStyle = isActive ? '#38bdf8' : '#0f172a';
-      ctx.lineWidth = isActive ? 2.5 : 3;
+      if (!isActive && (limb.holdId || limb.onFloor)) {
+        ctx.fillStyle = stressToRGBA(stress, 0.12 + 0.3 * clamp(stress, 0, 1));
+        ctx.fill();
+      }
       ctx.stroke();
 
-      drawLimbIcon(q.key, q.lx, q.ly - 22 * size, size, isActive ? '#7dd3fc' : color);
+      drawLimbIcon(q.key, q.lx, q.ly - 22 * size, size, isActive ? '#ffffff' : color);
 
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillStyle = isActive ? '#e0f2fe' : 'rgba(241, 245, 249, 0.92)';
-      ctx.font = '800 12px system-ui, sans-serif';
+      ctx.fillStyle = PAD.ink;
+      ctx.font = `800 12px ${ROUNDED}`;
       ctx.fillText(`${q.key[0] === 'L' ? 'LEFT' : 'RIGHT'} ${q.key[1] === 'H' ? 'HAND' : 'FOOT'}`, q.lx, q.ly + 15 * size);
 
       // Status caption
@@ -4062,27 +4105,20 @@
       else if (state.rope.carry === q.key) status = 'HAS ROPE';
       else if (limb.poise) status = limb.fatigue > 0.72 ? 'TIRING' : 'POISED';
 
-      ctx.font = '700 10px system-ui, sans-serif';
-      ctx.fillStyle =
-        status === 'STRAIN!' || status === 'TIRING'
-          ? '#fca5a5'
-          : advice
-            ? 'rgba(241, 245, 249, 0.85)'
-          : isActive
-            ? '#bae6fd'
-            : 'rgba(203, 213, 225, 0.65)';
+      ctx.font = `700 10px ${ROUNDED}`;
+      ctx.fillStyle = status === 'STRAIN!' || status === 'TIRING' ? '#7f1d1d' : isActive || advice ? PAD.ink : '#433a2c';
       const captionY = q.ly + 29 * size;
       // A limb holding a pose says so: tap the card to let it hang
       if (limb.poise && !isActive) {
         ctx.save();
-        ctx.fillStyle = 'rgba(196, 181, 253, 0.18)';
-        ctx.strokeStyle = '#c4b5fd';
+        ctx.fillStyle = '#c4b5fd';
+        ctx.strokeStyle = PAD.ink;
         ctx.lineWidth = 1.5;
         ctx.beginPath();
         ctx.roundRect(q.lx - 46, captionY - 8, 92, 16, 8);
         ctx.fill();
         ctx.stroke();
-        ctx.fillStyle = '#ddd6fe';
+        ctx.fillStyle = PAD.ink;
         ctx.fillText(handFull(q.key) ? 'LET GO ✕' : 'STOP POSE ✕', q.lx, captionY);
         ctx.restore();
       } else {
@@ -4094,79 +4130,47 @@
       const barH = 5;
       const bx = q.lx - barW / 2;
       const by = q.ly + 39 * size;
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.12)';
+      ctx.fillStyle = PAD.light;
       ctx.beginPath();
       ctx.roundRect(bx, by, barW, barH, 3);
+      outlined(PAD.light, 0.5);
       ctx.fill();
 
       const fresh = clamp(1 - limb.fatigue, 0, 1);
-      ctx.fillStyle = '#e2e8f0'; // its length is the stamina left; colours are for strain
+      ctx.fillStyle = '#475569'; // its length is the stamina left; colours are for strain
       ctx.beginPath();
       ctx.roundRect(bx, by, barW * fresh, barH, 3);
       ctx.fill();
 
       if (advice) {
-        ctx.font = '800 11px system-ui, sans-serif';
-        ctx.fillStyle = '#fde68a';
+        ctx.font = `800 11px ${ROUNDED}`;
+        ctx.fillStyle = '#7c2d12';
         ctx.fillText(advice.fix, q.lx, by + barH + 9);
       }
+      ctx.restore();
     }
-
-    // Crisp divider at top of control pad
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.18)';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(0, padTop + 1);
-    ctx.lineTo(width, padTop + 1);
-    ctx.stroke();
 
     // Guide tether while arming (drag from quadrant -> center)
     if (inp.mode === 'arming') {
       ctx.save();
-      ctx.strokeStyle = '#38bdf8';
-      ctx.lineWidth = 3;
-      ctx.setLineDash([6, 5]);
+      ctx.lineCap = 'round';
+      ctx.setLineDash([6, 9]);
       ctx.beginPath();
       ctx.moveTo(inp.px, inp.py);
       ctx.lineTo(centerX, centerY);
-      ctx.stroke();
-      ctx.setLineDash([]);
-
-      // Finger puck
-      ctx.fillStyle = 'rgba(56, 189, 248, 0.35)';
-      ctx.beginPath();
-      ctx.arc(inp.px, inp.py, 20, 0, Math.PI * 2);
-      ctx.fill();
+      outlined(PAD.light, 3);
       ctx.restore();
+      circle(inp.px, inp.py, 20, 'rgba(255, 243, 218, 0.6)', PAD.ink, 2.5); // the finger
     }
 
     // Joystick range ring while aiming a released limb
     if (inp.mode === 'aiming') {
       ctx.save();
-      ctx.strokeStyle = 'rgba(56, 189, 248, 0.38)';
-      ctx.lineWidth = 2;
-      ctx.setLineDash([5, 5]);
+      ctx.lineCap = 'round';
+      ctx.setLineDash([5, 9]);
       ctx.beginPath();
       ctx.arc(centerX, centerY, view.joystickRadius, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.setLineDash([]);
-
-      // Line from center to finger
-      ctx.strokeStyle = inp.hoveredHold ? '#38bdf8' : 'rgba(226, 232, 240, 0.65)';
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.moveTo(inp.originPx, inp.originPy);
-      ctx.lineTo(inp.px, inp.py);
-      ctx.stroke();
-
-      // Active joystick thumb puck
-      ctx.fillStyle = inp.hoveredHold ? '#38bdf8' : '#e2e8f0';
-      ctx.beginPath();
-      ctx.arc(inp.px, inp.py, 17, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = '#0f172a';
-      ctx.lineWidth = 2.5;
-      ctx.stroke();
+      outlined(PAD.light, 2);
       ctx.restore();
     }
 
@@ -4174,21 +4178,11 @@
     const popScale = 1 + inp.centerPop * 0.16;
     const isBodyActive = inp.mode === 'body';
     ctx.save();
-    ctx.fillStyle = isBodyActive
-      ? '#1d4ed8'
-      : inp.mode === 'arming'
-        ? '#0f3a52'
-        : '#27313d';
-    ctx.strokeStyle = isBodyActive
-      ? '#7dd3fc'
-      : inp.mode === 'arming'
-        ? '#38bdf8'
-        : 'rgba(255, 255, 255, 0.36)';
-    ctx.lineWidth = inp.mode === 'arming' || isBodyActive ? 3.5 : 2.5;
-    ctx.beginPath();
-    ctx.arc(centerX, centerY, centerRadius * popScale, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
+    const bodyR = centerRadius * popScale;
+    circle(centerX, centerY + 4, bodyR, PAD.ink, PAD.ink, 3);
+    if (isBodyActive) ctx.translate(0, 3);
+    // Yellow while a limb is on its way to it
+    circle(centerX, centerY, bodyR, isBodyActive ? PAD.teal : inp.mode === 'arming' ? PAD.yellow : PAD.sky, PAD.ink, 3);
 
     // Inner body puck (moves slightly with drag when active)
     let puckX = centerX;
@@ -4203,15 +4197,12 @@
       puckY += dy * scale;
     }
 
-    ctx.fillStyle = isBodyActive ? '#7dd3fc' : 'rgba(241, 245, 249, 0.9)';
-    ctx.beginPath();
-    ctx.arc(puckX, puckY, 10, 0, Math.PI * 2);
-    ctx.fill();
+    circle(puckX, puckY, 10, PAD.light, PAD.ink, 2.5);
 
     // Exact inner release target ring shown while dragging a limb to center
     if (inp.mode === 'arming') {
       const pulse = 1 + Math.sin(state.time * 14) * 0.1;
-      ctx.strokeStyle = '#7dd3fc';
+      ctx.strokeStyle = PAD.ink;
       ctx.lineWidth = 2.5;
       ctx.beginPath();
       ctx.arc(centerX, centerY, view.releaseRadius * pulse, 0, Math.PI * 2);
@@ -4219,10 +4210,21 @@
     }
 
     ctx.textAlign = 'center';
-    ctx.font = '800 9px system-ui, sans-serif';
-    ctx.fillStyle = isBodyActive ? '#e0f2fe' : 'rgba(226, 232, 240, 0.8)';
+    ctx.font = `800 9px ${ROUNDED}`;
+    ctx.fillStyle = PAD.ink;
     ctx.fillText('BODY', centerX, centerY + centerRadius * 0.54);
     ctx.restore();
+
+    // From the middle to your finger while aiming, over everything else: blue when there is a hold to grab
+    if (inp.mode === 'aiming') {
+      const ready = inp.hoveredHold ? '#38bdf8' : PAD.light;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(inp.originPx, inp.originPy);
+      ctx.lineTo(inp.px, inp.py);
+      outlined(ready, 3);
+      circle(inp.px, inp.py, 17, ready, PAD.ink, 2.5);
+    }
     ctx.restore();
   }
 
