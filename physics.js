@@ -27,6 +27,7 @@
     floorSnapHeight: 0.24,
     // Allow crisp full extension (100%) before pull-off strain begins
     softStretchRatio: 1.01,
+    demoSpeed: 0.6,           // m/s: the hips of your partner showing a step in a lesson; their hands and feet go faster
     grabStretch: 1.08,        // how far past its reach a limb still grabs, let go of itself or left in the air when you let go of the body
     snapStretchRatio: 1.22,
     lastFootStretchRatio: 1.8, // the last foot on holds out much longer, so a pull-up has to be deliberate

@@ -375,81 +375,110 @@
   ];
 
   // ---------------------------------------------------------------------------
-  // Lesson 2: good and bad positions, and what each kind of hold asks for, on a crowded wall
+  // Lesson 2: good and bad positions, and what each kind of hold asks for. The wall has two sections with the same holds:
+  // yours, and your partner's, who shows every step on it
   // ---------------------------------------------------------------------------
   const GRIP = {
-    left: { x: -0.3, y: 2.0, color: 'yellow' },
-    right: { x: 0.3, y: 2.0, color: 'yellow' },
-    lfoot: { x: -0.22, y: 0.45, color: 'yellow' },
-    rfoot: { x: 0.22, y: 0.45, color: 'yellow' },
-    sidepull: { x: 0.4, y: 1.72, color: 'teal', kind: 'edge', dir: 270 },
-    twoway: { x: 0.52, y: 1.4, color: 'teal', kind: 'edge', dir: 90, both: true },
-    sloper: { x: -0.6, y: 1.8, color: 'orange', sloper: true },
+    left: { x: -0.3, y: 1.94, color: 'yellow' },
+    right: { x: 0.3, y: 1.94, color: 'yellow' },
+    lowLeft: { x: -0.28, y: 1.42, color: 'yellow' },
+    lowRight: { x: 0.28, y: 1.42, color: 'yellow' },
+    lfoot: { x: -0.22, y: 0.35, color: 'yellow' },
+    rfoot: { x: 0.22, y: 0.35, color: 'yellow' },
+    sidepull: { x: 0.42, y: 1.68, color: 'teal', kind: 'edge', dir: 270 },
+    twoway: { x: 0.56, y: 1.32, color: 'teal', kind: 'edge', dir: 90, both: true },
+    sloper: { x: -0.6, y: 1.72, color: 'orange', sloper: true },
     chip: { x: 0, y: 0.68, color: 'white', kind: 'chip' },
-    jughead: { x: 0, y: 1.98, color: 'green', big: true },
+    jughead: { x: 0, y: 2.18, color: 'green', big: true },
   };
+  const NEXT_TO_YOU = 1.7;
+  const beside = (at) => ({ ...at, x: Math.round((at.x + NEXT_TO_YOU) * 100) / 100 });
 
-  // Every kind all over the wall, as in a gym, but never crowding the holds the lesson names
-  const scatter = () => {
-    const kinds = [
-      { color: 'yellow' },
-      { color: 'orange', sloper: true },
-      { color: 'teal', kind: 'edge', dir: 0 },
-      { color: 'white', kind: 'chip' },
-      { color: 'teal', kind: 'edge', dir: 90 },
-      { color: 'green', big: true },
-      { color: 'teal', kind: 'edge', dir: 270 },
-    ];
-    const holds = [];
-    let n = 0;
-    for (let row = 0; row < 7; row++) {
-      for (let col = 0; col < 5; col++, n++) {
-        const x = -1.25 + col * 0.58 + (row % 2) * 0.24 + Math.sin(n * 7.3) * 0.05;
-        const y = 0.3 + row * 0.47 + Math.cos(n * 3.1) * 0.05;
-        if (Object.values(GRIP).some((g) => Math.hypot(g.x - x, g.y - y) < (g.big ? 0.42 : 0.34))) continue;
-        holds.push({ x: Math.round(x * 100) / 100, y: Math.round(y * 100) / 100, shape: n % 3, ...kinds[(n * 3 + row) % kinds.length] });
-      }
-    }
-    return holds;
-  };
+  // Above both sections, a bit of everything with room around it, to climb on at the end
+  const ABOVE = [
+    { color: 'yellow' }, { color: 'teal', kind: 'edge', dir: 0 }, { color: 'orange', sloper: true }, { color: 'green', big: true },
+    { color: 'teal', kind: 'edge', dir: 90 }, { color: 'yellow' }, { color: 'white', kind: 'chip' }, { color: 'teal', kind: 'edge', dir: 270 },
+  ];
+  const above = [2.6, 3.02, 3.44].flatMap((y, row) => [0, 1, 2, 3, 4, 5].map((col) => ({
+    x: Math.round((-0.7 + col * 0.6 + (row % 2) * 0.3) * 100) / 100, y, shape: (row + col) % 3, ...ABOVE[(row * 3 + col) % ABOVE.length],
+  })));
+  const taught = Object.values(GRIP).map((g, i) => ({ shape: i % 3, ...g }));
   const GYM_WALL = {
     version: 1,
     spawn: { x: 0 },
-    holds: [...Object.values(GRIP).map((g, i) => ({ shape: i % 3, ...g })), ...scatter()],
+    holds: [...taught, ...taught.map(beside), ...above],
     belays: [],
-    labels: [{ x: 0.6, y: -0.14, text: 'Practice' }],
+    labels: [], // the sign would be behind what your partner says
   };
 
-  // Hands on the two high holds, feet on the two low ones
-  // Nothing to get right and nobody moves you: hear it, try it for as long as you like, then Next
-  const tryIt = (text, ...rings) => ({ use: '*', manual: true, say: () => text, goal: () => rings, done: () => false });
+  // What your partner shows: a pose is where the hips are, seen from the middle of the section, and what each limb is on.
+  // Both hands on the high jugs and both feet on, but for what `limbs` says; `null` hangs free
+  const pose = (x, y, limbs = {}, hold = 1.6) => ({
+    hips: [x + NEXT_TO_YOU, y],
+    hold,
+    ...Object.fromEntries(Object.entries({ LH: GRIP.left, RH: GRIP.right, LF: GRIP.lfoot, RF: GRIP.rfoot, ...limbs })
+      .map(([k, at]) => [k, at && beside(at)])),
+  });
+  const lip = (turn) => ({ ...GRIP.twoway, turn }); // which side of the two-way edge: 270 is the right one
+  const CLIMB_ON = [
+    pose(0, 0.85, { LH: GRIP.lowLeft, RH: GRIP.lowRight }, 0.3),
+    pose(0, 1.05, { LH: GRIP.lowLeft, RH: GRIP.lowRight }, 0.3),
+  ].map((step) => ({ ...step, once: true }));
 
-  const withCard = (picture, step) => ({ ...step, picture }); // a card of ChalkGuide.lessonCards
+  // Every step starts from both hands on, so that Next at any moment never leaves your partner without a hand on the wall.
+  // Nothing to get right and nobody moves you: watch it, try it for as long as you like, then Next
+  const tryIt = (text, rings, demo) => ({ use: '*', manual: true, say: () => text, goal: () => rings, done: () => false, demo });
 
   const BALANCE = [
-    tryIt('Climb on, any way you like: hands on the two ringed holds. You can slip and fall here, and JUMP! brings you down. Press Next when you are up.',
-      GRIP.left, GRIP.right),
-    tryIt('*green* recovers, *yellow* holds, *orange* tires, *red* slips soon. Bend your arms and knees, then straighten them.'),
-    tryIt('Hips: move far to one side and see which arm and leg pay. Then come back between your feet.'),
-    tryIt('Feet: take one off and leave it in the air. Your arms make up for it. Put it back and compare.'),
-    withCard('edge', tryIt('This teal edge has its lip on the right: lean left to pull on it. The line shows how you load it: move your hips until it is green.',
-      GRIP.sidepull)),
-    withCard('twoway', tryIt('This edge has a lip on both sides, so it works either way. Put your right hand on it, swing your hips from side to side and watch the line.',
-      GRIP.twoway)),
-    withCard('sloper', tryIt('The orange sloper has nothing to hook: it is twice as hard for a hand, from any angle. A foot must stand right over it. Compare it with a yellow jug.',
-      GRIP.sloper)),
-    tryIt('The tiny white chip is for feet only. Try a foot on it, then a hand.', GRIP.chip),
-    tryIt('The big green hold takes both hands. Try it.', GRIP.jughead),
-    {
-      use: '*',
-      last: true,
-      say: () => 'Your wall now: try every hold. Yellow jugs are easy, teal edges want the right side, orange slopers are hard for hands. Finish when you like.',
-    },
+    tryIt('Climb on next to me, both hands on the ringed holds. JUMP! brings you down. Then press Next.',
+      [GRIP.left, GRIP.right], [...CLIMB_ON, pose(0, 1.05)]),
+    tryIt('*green* recovers, *yellow* holds, *orange* tires, *red* slips soon. See how my arm changes.', [], [
+      pose(0, 1.05),
+      pose(0, 0.95, { LH: null }),
+      pose(0, 0.95, { LH: null, RF: null }),
+      pose(0.3, 1.12, { LH: null, RF: null }),
+    ]),
+    tryIt('Hips over my feet, my arm rests. Hips to the side, it pays.', [], [
+      pose(0, 1.05, {}, 0.3),
+      pose(0, 1.05, { LH: null }),
+      pose(0.3, 1.05, { LH: null }, 2),
+    ]),
+    tryIt('One foot off, and both arms work harder.', [], [
+      pose(0, 1.05),
+      pose(0, 1.0, { RF: null }, 2),
+    ]),
+    tryIt('This edge has its lip on the right. Lean left and the line goes green. Hang straight and it gets worse.', [GRIP.sidepull], [
+      pose(-0.1, 1.05, { RH: GRIP.sidepull }, 0.3),
+      pose(-0.2, 1.05, { LH: null, RH: GRIP.sidepull }, 2.2),
+      pose(0.2, 1.0, { LH: null, RH: GRIP.sidepull }, 2.2),
+    ]),
+    tryIt('A lip on both sides: hold the right one and lean left, or the left one and lean right.', [GRIP.twoway], [
+      pose(0, 1.0, { RH: lip(270) }, 0.3),
+      pose(-0.1, 0.9, { LH: null, RH: lip(270) }, 2.2),
+      pose(0, 1.0, { RH: lip(90) }, 0.3),
+      pose(0.2, 1.05, { LH: null, RH: lip(90) }, 2.2),
+    ]),
+    tryIt('A jug, then a sloper: smooth, nothing to hook, twice as hard for a hand.', [GRIP.sloper], [
+      pose(-0.05, 1.05, {}, 0.3),
+      pose(-0.05, 1.05, { RH: null }, 2),
+      pose(-0.05, 1.05, {}, 0.3),
+      pose(-0.05, 1.05, { LH: GRIP.sloper }, 0.3),
+      pose(-0.2, 1.05, { LH: GRIP.sloper, RH: null }, 2.2),
+    ]),
+    tryIt('The tiny white chip is only for feet.', [GRIP.chip], [
+      pose(0, 1.05),
+      pose(0, 1.1, { RF: GRIP.chip }, 2),
+    ]),
+    tryIt('A big hold has room for both hands.', [GRIP.jughead], [
+      pose(0, 1.05),
+      pose(0, 1.2, { LH: GRIP.jughead, RH: GRIP.jughead }, 2),
+    ]),
+    { use: '*', last: true, say: () => 'Your turn: climb around and try every hold. Finish when you like.', enter: () => practice.demoEnd() },
   ];
 
   const LESSONS = {
     basics: { steps: BASICS, wall: WALL, partner: 1.0, button: 'lessonBasicsBtn', title: '1 · Basics on a belay' },
-    balance: { steps: BALANCE, wall: GYM_WALL, partner: 1.0, button: 'lessonBalanceBtn', title: '2 · Balance and holds', risky: true },
+    balance: { steps: BALANCE, wall: GYM_WALL, partner: NEXT_TO_YOU, button: 'lessonBalanceBtn', title: '2 · Balance and holds', risky: true },
     moves: { steps: MOVES, wall: MOVE_WALL, partner: -0.9, follow: true, button: 'lessonMovesBtn', title: '3 · Advanced moves' },
     rope: { steps: ROPE, wall: ROPE_WALL, partner: 1.0, button: 'lessonRopeBtn', title: '4 · Rope climbing' },
   };
@@ -474,8 +503,8 @@
     const step = run.steps[index];
     s.wasLowered = false;
     step.enter?.(s);
-    show(step.picture);
-    $('coachRetryBtn').classList.toggle('hidden', Boolean(step.last && !step.use));
+    if (step.demo) practice.demo(step.demo);
+    $('coachRetryBtn').classList.toggle('hidden', Boolean(step.manual || step.last));
     run.checkpoint = practice.snapshot();
     $('coachExitBtn').textContent = step.last ? 'Finish ✓' : `Exit lesson · ${index + 1}/${run.steps.length - 1}`;
     $('coachExitBtn').classList.toggle('done', Boolean(step.last));
@@ -492,6 +521,7 @@
       let s = practice.state;
       // Lowered after topping: you are on the mat and can carry on
       if (s.mode === 'down') s.mode = 'playing';
+      if (run.id === 'balance') practice.lookBetween();
       if (!run.risky) for (const limb of Object.values(s.limbs)) limb.fatigue = Math.min(limb.fatigue, 0.3);
       if (s.rope.lowering) s.wasLowered = true;
       if (run.follow) {
@@ -516,7 +546,6 @@
     // Over the wall: a ring on the place to go to
     drawWall(ctx) {
       const s = practice.state;
-      clearTheClimb(s);
       if (run.id === 'rope') drawInReach(ctx, s);
       const r = practice.view.scale * 0.13 * (1 + 0.12 * Math.sin(s.time * 6));
       ctx.save();
@@ -671,32 +700,6 @@
     ctx.restore();
   }
 
-  // The help card that goes with a step, if it has one. Tapping it folds it to its title and back
-  let opened = false; // by hand: it may stay over the climb until you touch the controls
-  function show(name) {
-    const box = $('coachPicture');
-    box.classList.remove('folded');
-    opened = false;
-    box.textContent = '';
-    box.classList.toggle('hidden', !name);
-    if (name) box.appendChild(global.ChalkGuide.lessonCards[name]());
-  }
-
-  // It folds by itself when it is over a limb, or over a hold to go to
-  function clearTheClimb(s) {
-    const box = $('coachPicture');
-    if (s.input.mode !== 'idle') opened = false;
-    if (opened || box.classList.contains('hidden') || box.classList.contains('folded')) return;
-    const step = run.steps[run.index];
-    const spots = [...Object.values(s.limbs), ...[step.goal?.(s) || []].flat()];
-    const room = practice.view.scale * 0.12;
-    if (spots.some((spot) => {
-      const at = practice.toScreen(spot.x, spot.y);
-      return at.x > box.offsetLeft - room && at.x < box.offsetLeft + box.offsetWidth + room &&
-        at.y > box.offsetTop - room && at.y < box.offsetTop + box.offsetHeight + room;
-    })) box.classList.add('folded');
-  }
-
   function begin(id) {
     if (run || global.ChalkMaps.editing !== null) return; // the editor would save the lesson's wall over your map
     const lesson = LESSONS[id];
@@ -717,7 +720,6 @@
     $('coachExitBtn').classList.add('hidden');
     $('coachRetryBtn').classList.add('hidden');
     $('coachNextBtn').classList.add('hidden');
-    show(null);
     practice.end();
     global.ChalkMaps.back(from);
   }
@@ -733,7 +735,6 @@
   }
 
   $('coachExitBtn').addEventListener('click', end);
-  $('coachPicture').addEventListener('click', () => { opened = $('coachPicture').classList.toggle('folded') === false; });
   $('coachNextBtn').addEventListener('click', () => enter(run.index + 1));
   $('coachRetryBtn').addEventListener('click', () => practice.restore(run.checkpoint));
   for (const [id, lesson] of Object.entries(LESSONS)) $(lesson.button).addEventListener('click', () => begin(id));

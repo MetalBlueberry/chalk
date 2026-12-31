@@ -234,28 +234,26 @@
     return card;
   }
 
-  // A hand on an edge, loaded in a few ways: [words, the way it pulls, in degrees: 0 is down, 90 is to the right]
-  function lineCard(edge = { color: 'blue' }, ways = [['Good', 10], ['Poor', 62], ['Backwards', 135]]) {
+  // A hand on an edge, loaded some degrees off its own way
+  function lineCard() {
     const H = global.ChalkHolds;
+    const ways = [['Good', 10], ['Poor', 62], ['Backwards', 135]];
     const card = tipCard('The line on an edge', `
       <div class="three">${ways.map(([words]) => `<div><canvas></canvas><b>${words}</b></div>`).join('')}</div>
       <p>It is the way you load the hold. <b>Move your hips until it is green.</b> A foot on a sloper has one too: stand right over it.</p>`);
     const scale = 170;
-    const hold = { kind: 'edge', shape: 0, dir: 0, ...edge, x: 0, y: 0 };
+    const hold = { kind: 'edge', shape: 0, dir: 0, color: 'blue', x: 0, y: 0 };
+    const [spot] = H.spotsOf(hold, 'hand');
+    const [x, y] = [55 + spot.x * scale, 52 - spot.y * scale];
     card.querySelectorAll('canvas').forEach((canvas, i) => {
       const ctx = surface(canvas, 110, 110);
       ctx.fillStyle = '#e0d3bc';
       ctx.fillRect(0, 0, 110, 110);
-      const turn = ways[i][1] * Math.PI / 180;
-      const way = [Math.sin(turn), -Math.cos(turn)];
-      // An edge with two lips is held by the one that suits the pull, as on the wall
-      const fits = (spot) => Math.cos(turn - spot.turn * Math.PI / 180);
-      const spot = H.spotsOf(hold, 'hand').sort((a, b) => fits(b) - fits(a))[0];
-      const [x, y] = [55, 52 - spot.y * scale];
-      const dial = { dir: spot.turn, angles: global.ChalkStrain.ANGLES.edge, way };
-      H.drawHold(ctx, 55 - spot.x * scale, 52, H.radiusOf(hold) * scale, hold);
+      const off = ways[i][1] * Math.PI / 180;
+      const dial = { dir: 0, angles: global.ChalkStrain.ANGLES.edge, way: [Math.sin(off), -Math.cos(off)] };
+      H.drawHold(ctx, 55, 52, H.radiusOf(hold) * scale, hold);
       H.drawDialArc(ctx, x, y, scale, dial);
-      H.drawTip(ctx, x, y, scale, { isHand: true, turn: spot.turn });
+      H.drawTip(ctx, x, y, scale, { isHand: true });
       H.drawDialLine(ctx, x, y, scale, dial);
     });
     return card;
@@ -293,18 +291,6 @@
     return card;
   }
 
-  // The small cards a lesson can show next to the climb (tutorial.js)
-  const lessonCards = {
-    // The edges of lesson 2: a lip on the right, and one on both sides
-    edge: () => lineCard({ dir: 270, color: 'teal' }, [['Lean left', 280], ['Hang', 350], ['Lean right', 90]]),
-    twoway: () => lineCard({ dir: 90, both: true, color: 'teal' }, [['Lean left', 280], ['Hang', 8], ['Lean right', 80]]),
-    sloper() {
-      const card = tipCard('Sloper', '<div class="hold-row head"><span></span><span>Hand</span><span>Foot</span></div>');
-      card.append(holdRow(SLOPING[0]));
-      return card;
-    },
-  };
-
   function renderGuide(container) {
     const items = P.BENCHMARK_POSES.filter((pose) => pose.id[0] === 'P')
       .sort(byId)
@@ -335,5 +321,5 @@
     }
   }
 
-  global.ChalkGuide = { drawPose, renderGuide, byId, titleOf, lessonCards };
+  global.ChalkGuide = { drawPose, renderGuide, byId, titleOf };
 })(window);

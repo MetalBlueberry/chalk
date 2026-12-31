@@ -459,10 +459,32 @@
   }
 
   // The physics needs to know what each limb is on
-  function syncGrips() {
+  // The dials, where the angle matters: which way each limb pulls, eased so the line glides, and fading in
+  function syncDials(who, evaluation, loaded, dt) {
+    who.dials = who.dials || {};
     for (const k of LIMB_KEYS) {
-      const hold = getHoldById(state.limbs[k].holdId);
-      state.limbs[k].grip = hold && gripAt(hold, state.limbs[k].turn);
+      const limb = who.limbs[k];
+      const hold = loaded && limb.holdId !== null ? getHoldById(limb.holdId) : null;
+      let dial = who.dials[k];
+      const angles = hold && anglesOf(k, limb.grip);
+      if (angles) {
+        // Which way the hold works: an edge its own way, and a round one straight down
+        const dir = limb.grip.kind === 'edge' ? limb.grip.dir || 0 : 0;
+        if (dial?.hold !== hold || dial.dir !== dir) dial = who.dials[k] = { hold, dir, angles, way: null, show: 0 };
+        const pull = (evaluation.forces[k] || [0, 0]).map((v) => -v);
+        const size = Math.hypot(...pull);
+        // Hardly pulling has no direction worth showing: keep the last one
+        if (size > 0.04) dial.way = dial.way ? dial.way.map((v, i) => lerp(v, pull[i] / size, Math.min(1, dt * 6))) : pull.map((v) => v / size);
+        dial.show = Math.min(1, dial.show + dt * 4);
+      } else if (dial) who.dials[k] = null;
+    }
+  }
+
+  function syncGrips(who = state) {
+    for (const k of LIMB_KEYS) {
+      const limb = who.limbs[k];
+      const hold = getHoldById(limb.holdId);
+      limb.grip = hold && gripAt(hold, limb.turn);
     }
   }
 
@@ -841,14 +863,7 @@
       state.desiredPelvisY = state.pelvisY;
     }
 
-    // Subtle torso tilt based on hand/foot asymmetry
-    const targetTilt = clamp(
-      ((state.limbs.RH.y - state.limbs.LH.y) * 0.14) +
-      ((state.limbs.LF.x + state.limbs.RF.x) * 0.5 - state.pelvisX) * 0.22,
-      -0.26,
-      0.26
-    );
-    state.tilt = lerp(state.tilt, targetTilt, Math.min(1, dt * 7));
+    state.tilt = lerp(state.tilt, tiltOf(state), Math.min(1, dt * 7));
 
     ropeAfter();
     if (state.mode !== 'playing') return;
@@ -917,24 +932,7 @@
       state.limbs,
       onWall
     );
-    // The dials, where the angle matters: which way each limb pulls, eased so the line glides, and fading in
-    state.dials = state.dials || {};
-    for (const k of LIMB_KEYS) {
-      const limb = state.limbs[k];
-      const hold = onWall && !ropeTaut() && limb.holdId !== null ? getHoldById(limb.holdId) : null;
-      let dial = state.dials[k];
-      const angles = hold && anglesOf(k, limb.grip);
-      if (angles) {
-        // Which way the hold works: an edge its own way, and a round one straight down
-        const dir = limb.grip.kind === 'edge' ? limb.grip.dir || 0 : 0;
-        if (dial?.hold !== hold || dial.dir !== dir) dial = state.dials[k] = { hold, dir, angles, way: null, show: 0 };
-        const pull = (evaluation.forces[k] || [0, 0]).map((v) => -v);
-        const size = Math.hypot(...pull);
-        // Hardly pulling has no direction worth showing: keep the last one
-        if (size > 0.04) dial.way = dial.way ? dial.way.map((v, i) => lerp(v, pull[i] / size, Math.min(1, dt * 6))) : pull.map((v) => v / size);
-        dial.show = Math.min(1, dial.show + dt * 4);
-      } else if (dial) state.dials[k] = null;
-    }
+    syncDials(state, evaluation, onWall && !ropeTaut(), dt);
     // What the limb cards say, a few times a second
     state.adviceT = (state.adviceT || 0) - dt;
     if (state.adviceT <= 0) {
@@ -2220,6 +2218,111 @@
     return figure;
   }
 
+  // Subtle torso tilt based on hand/foot asymmetry
+  const tiltOf = ({ limbs, pelvisX }) => clamp(
+    (limbs.RH.y - limbs.LH.y) * 0.14 + ((limbs.LF.x + limbs.RF.x) * 0.5 - pelvisX) * 0.22, -0.26, 0.26);
+
+  // In a lesson your partner climbs next to you to show a step (tutorial.js): from pose to pose, round and round, always
+  // moving like a climber: one hand or foot at a time, and the hips only as far as the limbs that hold on reach.
+  // A pose is { hips: [x, y], LH, RH, LF, RF, hold, once }: each limb is on { x, y } of a hold, with the `turn` of the lip to
+  // use if it has two, or hangs free; `hold` is how long to stay (s), and a `once` pose is not shown again
+  function demoTick(dt) {
+    const { demo, figure } = state.belayer;
+    const pose = demo.poses[demo.at];
+    figure.back = stepBack(figure.back, 0, dt);
+    figure.isOnFloor = figure.limbs.LF.onFloor && figure.limbs.RF.onFloor;
+
+    // One limb at a time: first the free ones that go on a hold, then those that change holds, then those that let go
+    const wants = (k) => (pose[k] ? HOLDS.find((h) => dist(h.x, h.y, pose[k].x, pose[k].y) < 0.01) : null);
+    const there = (k) => {
+      const limb = figure.limbs[k];
+      const hold = wants(k);
+      return hold ? limb.holdId === hold.id && (pose[k].turn === undefined || limb.turn === pose[k].turn) : limb.holdId === null && !limb.onFloor;
+    };
+    if (!demo.moving || there(demo.moving)) {
+      demo.moving = LIMB_KEYS.find((k) => wants(k) && !there(k) && figure.limbs[k].holdId === null) || LIMB_KEYS.find((k) => wants(k) && !there(k)) || LIMB_KEYS.find((k) => !there(k)) || null;
+      if (demo.moving) Object.assign(figure.limbs[demo.moving], { holdId: null, onFloor: false });
+    }
+
+    // The hips glide there, slowing down as they arrive
+    const reaches = (x, y, k) => {
+      const at = getBodyAnchors(x, y, figure.tilt).anchors[k];
+      return dist(at.x, at.y, figure.limbs[k].x, figure.limbs[k].y) / LIMB_META[k].fullReach;
+    };
+    const [dx, dy] = [pose.hips[0] - figure.pelvisX, pose.hips[1] - figure.pelvisY];
+    const far = Math.hypot(dx, dy);
+    const step = far > 0.001 ? Math.min(1, Math.min(CONFIG.demoSpeed, far * 4 + 0.03) * dt / far) : 0;
+    const [x, y] = [figure.pelvisX + dx * step, figure.pelvisY + dy * step];
+    const holding = LIMB_KEYS.filter((k) => figure.limbs[k].holdId !== null || figure.limbs[k].onFloor);
+    if (holding.every((k) => reaches(x, y, k) <= Math.max(1.01, reaches(figure.pelvisX, figure.pelvisY, k)))) {
+      figure.pelvisX = x;
+      figure.pelvisY = y;
+    }
+    figure.tilt = lerp(figure.tilt, tiltOf(figure), Math.min(1, dt * 4));
+
+    const { anchors } = getBodyAnchors(figure.pelvisX, figure.pelvisY, figure.tilt);
+    for (const k of LIMB_KEYS) {
+      const limb = figure.limbs[k];
+      if (limb.holdId !== null || limb.onFloor) continue;
+      const hold = k === demo.moving ? wants(k) : null;
+      let to = hangSpot(k, anchors[k]);
+      if (hold) {
+        const taken = LIMB_KEYS.filter((o) => o !== k && figure.limbs[o].holdId === hold.id).map((o) => figure.limbs[o].seat);
+        const spots = spotsFor(k, hold).map((spot, seat) => ({ ...spot, seat }))
+          .filter((spot) => !taken.includes(spot.seat) && (pose[k].turn === undefined || spot.turn === pose[k].turn));
+        to = spots.sort((a, b) => dist(a.x, a.y, anchors[k].x, anchors[k].y) - dist(b.x, b.y, anchors[k].x, anchors[k].y))[0];
+      }
+      const gap = dist(limb.x, limb.y, to.x, to.y);
+      const go = gap > 0.001 ? Math.min(1, Math.min(CONFIG.demoSpeed * 2.5, gap * 7 + 0.08) * dt / gap) : 1;
+      limb.x += (to.x - limb.x) * go;
+      limb.y += (to.y - limb.y) * go;
+      // Never longer than the limb is
+      const out = dist(limb.x, limb.y, anchors[k].x, anchors[k].y) / LIMB_META[k].fullReach;
+      if (out > 1) {
+        limb.x = anchors[k].x + (limb.x - anchors[k].x) / out;
+        limb.y = anchors[k].y + (limb.y - anchors[k].y) / out;
+      }
+      if (hold && dist(limb.x, limb.y, to.x, to.y) < 0.012) Object.assign(limb, { x: to.x, y: to.y, turn: to.turn, seat: to.seat, holdId: hold.id });
+    }
+
+    // The same rules as you: the colours, the arcs and the lines are real
+    syncGrips(figure);
+    const evaluation = evaluatePose(figure.pelvisX, figure.pelvisY, figure.tilt, figure.limbs, true);
+    for (const k of LIMB_KEYS) figure.limbs[k].tension = lerp(figure.limbs[k].tension, evaluation.tensions[k], Math.min(1, dt * 10));
+    syncDials(figure, evaluation, !figure.isOnFloor, dt);
+    updateIK(dt, figure);
+
+    demo.stayed = !demo.moving && far < 0.02 ? demo.stayed + dt : 0;
+    if (demo.stayed < pose.hold) return;
+    demo.stayed = 0;
+    if (pose.once) demo.poses.splice(demo.at, 1);
+    else demo.at += 1;
+    demo.at %= demo.poses.length;
+  }
+
+  // ...and at the end they jump down, land with bent knees, and from there stand on the mat like any partner
+  function dropTick(dt) {
+    const bel = state.belayer;
+    const { demo, figure } = bel;
+    demo.fall += 9.2 * dt;
+    figure.pelvisY = Math.max(0.55, figure.pelvisY - demo.fall * dt);
+    figure.tilt = lerp(figure.tilt, 0, Math.min(1, dt * 6));
+    const { anchors } = getBodyAnchors(figure.pelvisX, figure.pelvisY, figure.tilt);
+    for (const k of LIMB_KEYS) {
+      const limb = figure.limbs[k];
+      const to = hangSpot(k, anchors[k]);
+      Object.assign(limb, { holdId: null, onFloor: false, turn: null, tension: lerp(limb.tension, 0, Math.min(1, dt * 10)) });
+      limb.x = lerp(limb.x, to.x, Math.min(1, dt * 5));
+      limb.y = Math.max(0, lerp(limb.y, to.y, Math.min(1, dt * 5)) - demo.fall * dt * 0.6);
+    }
+    figure.dials = null;
+    updateIK(dt, figure);
+    if (figure.pelvisY > 0.55) return;
+    figure.isOnFloor = true;
+    bel.x = figure.pelvisX;
+    bel.demo = null;
+  }
+
   // Moves the body of whoever stands on the mat along with `belayer.x`
   function standTick(dt) {
     const bel = state.belayer;
@@ -2232,6 +2335,7 @@
         RF: createLimbState('RF', bel.x + 0.14, 0, true),
       },
     };
+    if (bel.demo) return bel.demo.poses ? demoTick(dt) : dropTick(dt);
     const own = bel.home && show ? show.state : null; // you, going back to how you stood before a playback
     const soon = Math.min(1, dt * 6);
     const move = bel.x - figure.pelvisX;
@@ -2522,7 +2626,9 @@
     // Keep your feet above anything written along the bottom (a lesson always has something)
     const spoken = state.say ? (state.say.h || 40) + 16 : 0;
     const covered = Math.max(spoken + bannerRoom(), coach ? 90 : 0);
-    const feet = Math.min(state.limbs.LF.y, state.limbs.RF.y);
+    // In a lesson side by side, your partner's feet too
+    const beside = coach && state.lookX != null ? state.belayer.figure : null;
+    const feet = Math.min(...[state, beside].flatMap((who) => (who ? [who.limbs.LF.y, who.limbs.RF.y] : [])));
     const lowest = feet < 0.3 ? feet - STAND_BACK : feet; // whoever stands behind you too
     if (covered) clampedTarget = Math.min(clampedTarget, lowest - (covered + 8) / view.scale);
     state.camBottom = lerp(state.camBottom, clampedTarget, Math.min(1, dt * 5.2));
@@ -3608,13 +3714,16 @@
   // Where the angle matters, on an edge and for a foot on a sloper, how well the limb loads the hold it is on
   // (drawDialArc). The arc goes behind the climber, and the line in front
   function eachDial(draw) {
-    if (state.mode !== 'playing' || state.isOnFloor || !state.dials) return;
+    if (state.mode !== 'playing') return;
     ctx.save();
-    for (const k of LIMB_KEYS) {
-      const dial = state.dials[k];
-      if (!dial) continue;
-      ctx.globalAlpha = dial.show;
-      draw(ctx, worldToScreenX(state.limbs[k].x), worldToScreenY(state.limbs[k].y), view.scale, dial);
+    for (const who of [state.belayer.demo && state.belayer.figure, state]) {
+      if (!who?.dials || who.isOnFloor) continue;
+      for (const k of LIMB_KEYS) {
+        const dial = who.dials[k];
+        if (!dial) continue;
+        ctx.globalAlpha = dial.show;
+        draw(ctx, worldToScreenX(who.limbs[k].x), worldToScreenY(who.limbs[k].y), view.scale, dial);
+      }
     }
     ctx.restore();
   }
@@ -4291,6 +4400,16 @@
       coach = teacher;
     },
     end() { coach = null; },
+    // Your partner shows these poses, from the one they are in. What is left of a climb up is finished first
+    demo(poses) {
+      const bel = state.belayer;
+      const left = bel.demo ? bel.demo.poses.slice(bel.demo.at).filter((pose) => pose.once) : [];
+      bel.demo = { poses: [...left, ...poses], at: 0, stayed: 0, moving: bel.demo?.moving || null };
+    },
+    // They let go and wait on the mat
+    demoEnd() { state.belayer.demo = { fall: 0 }; },
+    // Keeps both of you in view
+    lookBetween() { state.lookX = (state.pelvisX + state.belayer.x) / 2; },
     snapshot: () => structuredClone(state),
     restore(saved) {
       const partner = state.belayer; // they stay where they have walked to

@@ -153,10 +153,8 @@
 .maps-panel .map-row .round.kept { background: var(--teal); }
 
 /* Climbing tips, and the picture your partner shows you in a lesson */
-.guide-panel .guide-card, .coach-picture { border: 2.5px solid var(--ink); background: var(--paper); color: var(--ink); }
-.coach-picture { box-shadow: 0 4px 0 var(--ink); }
-.coach-picture .guide-card { background: none; }
-:is(.guide-panel, .coach-picture) .guide-card p { color: #433a2c; }
+.guide-panel .guide-card { border: 2.5px solid var(--ink); background: var(--paper); color: var(--ink); }
+.guide-panel .guide-card p { color: #433a2c; }
 .guide-panel .guide-card canvas { border: 2px solid var(--ink); }
 .guide-panel .effort { border: 2px solid var(--ink); }
 .guide-panel .rules td { border-top-color: rgba(15, 23, 42, 0.2); }
