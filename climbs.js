@@ -198,85 +198,61 @@
   // ---------------------------------------------------------------------------
   // Recording
   // ---------------------------------------------------------------------------
-  let take = null;   // the attempt under way
+  let tape = null;   // the movement of the go under way: { frames, void }
   let pending = [];  // topped, waiting to be saved
   let elapsed = 0;
-  let stood = null;  // the climber last seen standing on the mat, touching nothing
 
-  // Quickdraws or a clipped rope on the wall
-  const hasDraws = ({ gear }) => gear.placed.length + gear.clipped.length > 0;
-
-  // Only an attempt seen from the mat proves anything
-  const fresh = (now) => ({ state: now.state, rope: now.rope, frames: [], reached: new Map(), up: false, void: !now.grounded && stood !== now.state, dirty: hasDraws(now) });
-
-  // The attempt is over: offer each finish it reached
-  function close() {
-    if (take && !take.void) {
-      if (!take.dirty) for (const top of take.reached.values()) keep(take, top);
-      else if (take.reached.size && !pending.length) {
-        showPrompt('Not recorded: quickdraws were already up. Restart or remove them first.', false);
-      }
-    }
-    take = null;
-  }
-
-  // An attempt runs from grabbing the cord, the rope or a first hold until you are back on the mat
+  // Films the go under way. The game says when it starts, what it reached and when it is over
   function record(dt) {
-    const game = global.ChalkGame;
-    const now = game.sample();
-    if (!now) { // a deadly fall, or test mode: whatever it reached proves nothing
-      take = stood = null;
+    const now = global.ChalkGame.sample();
+    if (!now) { // a deadly fall, or editing: this go proves nothing
+      tape = null;
       return;
     }
-    if (take && (take.state !== now.state || take.rope !== now.rope)) close();
-    const { gear: g, grounded } = now;
-    const engaged = !grounded || now.hands.length || g.hooked || g.cord || g.carry || g.tied ||
-      g.draws.some(Boolean) || hasDraws(now);
-    if (!take) {
-      // Until the score of a finished climb is put away, its top would count for this attempt too
-      if (!engaged || (grounded && now.tops.length)) {
-        stood = now.state; // so an attempt may also start with a foot
-        return;
-      }
-      take = fresh(now);
-      stood = null;
-    } else if (!engaged && !take.up) {
-      take = null; // put it back without leaving the mat
-      return;
-    }
-    // Cleaned off the wall before leaving the mat: the attempt starts from here
-    if (take.dirty && !take.up && !hasDraws(now)) Object.assign(take, { dirty: false, frames: [], reached: new Map() });
-    if (!grounded) take.up = true;
-    const landed = take.up && grounded;
-
-    const topped = now.tops.filter((h) => !take.reached.has(h.id));
-    for (const hold of topped) {
-      take.reached.set(hold.id, { hold, time: now.time, effort: now.effort, map: mapHash(global.ChalkMaps.mapAt(hold.x)), shift: global.ChalkMaps.shiftAt(hold.x) });
-    }
-
+    if (now.sent) return;
+    if (!tape) tape = { frames: [], void: now.started }; // only a go filmed from the mat proves anything
     elapsed += dt;
-    if (elapsed >= 1 / FPS || topped.length || landed) {
-      elapsed = 0;
-      const gear = JSON.stringify(g);
-      const last = take.frames[take.frames.length - 1];
-      // Standing still is not recorded, so the playback has no thinking pauses
-      if (!last || topped.length || last.gear !== gear || now.frame.some((v, i) => i < MOVES && v !== last.f[i])) {
-        take.frames.push({ f: now.frame, gear });
-        if (take.frames.length > MAX) take.void = true; // too long to keep
-      }
-    }
-    if (landed) close();
+    if (elapsed < 1 / FPS) return;
+    elapsed = 0;
+    // Tying in, clipping in or hanging a first quickdraw from the mat is part of it. Standing about is not
+    if (!now.started && (now.idle || now.leftover)) tape = { frames: [], void: false };
+    film(tape, now);
   }
 
-  // Turns the attempt so far into a climb of the map the finish is on
-  function keep(attempt, { hold, time, effort, map, shift }) {
+  function film(reel, now) {
+    const gear = JSON.stringify(now.gear);
+    const last = reel.frames[reel.frames.length - 1];
+    // Standing still is not recorded, so the playback has no thinking pauses
+    if (last && last.gear === gear && !now.frame.some((v, i) => i < MOVES && v !== last.f[i])) return;
+    reel.frames.push({ f: now.frame, gear });
+    if (reel.frames.length > MAX) reel.void = true; // too long to keep
+  }
+
+  // The go is over. `score` is what it reached, { hold, time, effort, leftover }, or null
+  function end(score) {
+    const reel = tape;
+    const now = global.ChalkGame.sample();
+    tape = null;
+    if (!score || !reel || reel.void || !now) return;
+    if (score.leftover) {
+      if (!pending.length) showPrompt('Not recorded: there was gear up from before. CLEAN IT! first next time.', false);
+      return;
+    }
+    film(reel, now);
+    keep(reel.frames, now.rope, score);
+  }
+
+  // Turns a go into a climb of the map the finish is on
+  function keep(filmed, rope, { hold, time, effort }) {
+    const map = mapHash(global.ChalkMaps.mapAt(hold.x));
+    const shift = global.ChalkMaps.shiftAt(hold.x);
     const local = (x) => Math.round((x - shift) * 100) / 100;
     const move = (p) => p && [local(p[0]), ...p.slice(1)];
     const frames = [];
     const gear = [];
     let before = null;
     let was = '';
-    attempt.frames.forEach(({ f, gear: g }, i) => {
+    filmed.forEach(({ f, gear: g }, i) => {
       const own = f.map((v, j) => (XS.includes(j) ? v - Math.round(shift * 100) : v));
       frames.push(...own.map((v, j) => (before ? v - before[j] : v))); // only what changed, so it packs small
       before = own;
@@ -295,7 +271,7 @@
     pending.push({
       id: `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`,
       date: Date.now(),
-      rope: attempt.rope,
+      rope,
       fps: FPS,
       time: Math.round(time * 10) / 10,
       effort: Math.round(effort),
@@ -525,5 +501,5 @@
     $('showStopBtn').addEventListener('click', leave);
   }
 
-  global.ChalkClimbs = { start, record, play, stop, absorb, adopt, yours, forget, proves, ship, isShipped, proof, progress, warning, clean, slim };
+  global.ChalkClimbs = { start, record, end, play, stop, absorb, adopt, yours, forget, proves, ship, isShipped, proof, progress, warning, clean, slim };
 })(window);

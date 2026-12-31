@@ -119,23 +119,45 @@
   // `loose` is the end of a rope that was let go, while it falls: { x, y, vy, rest }
   const freshRope = () => ({ tied: false, secure: false, carry: null, length: null, clip: -1, lowering: false, loose: null });
 
+  // One go: from the mat, up, and back to the mat. The score you see, the clock and the recording are all this
+  const freshGo = () => ({
+    started: false,     // effort and time count from the moment you leave the floor
+    elapsedTime: 0,
+    effort: 0,
+    slipCount: 0,
+    snapCount: 0,
+    maxHeight: 0,
+    launch: null,       // the marked hold a boulder was started from
+    top: null,          // { time, effort } when a hand first reached a finish
+    finish: null,       // the finish a recording of this go proves
+    done: null,         // { time, effort } once topped and clipped in
+    boulderTop: false,  // the finish of the boulder that was topped
+    sent: false,        // back on the mat with the route done: over, until the score is put away
+    leftover: false,    // gear from before was up at the start, so it proves nothing
+    warned: false,      // your partner has told you so
+  });
+  const gearOnWall = () => state.placed.length + state.clipped.length > 0;
+  function startGo() {
+    Object.assign(state, freshGo(), { leftover: gearOnWall() });
+  }
+  // Back on the mat: if a finish was reached, its recording can be saved
+  function endGo() {
+    if (coach || test) return;
+    const { started, finish, top, leftover } = state;
+    window.ChalkClimbs.end(started && finish ? { ...top, hold: finish, leftover } : null);
+  }
+
   function resetGame(spawnX = level.spawn.x) {
     window.ChalkAudio?.stopLowering();
     window.ChalkAudio?.setHeartRate(0);
     state = {
       mode: 'playing', // 'playing' | 'lowering' | 'down' (lowered by the belay) | 'fallen'
       hasInteracted: false,
-      elapsedTime: 0,
-      slipCount: 0,
-      snapCount: 0,
-      maxHeight: 0,
-      started: false,     // effort and time count from the moment you leave the floor
-      top: null,          // { time, effort } when a hand first reached a finish
+      ...freshGo(),
       cord: null,         // { key, index }: the hand carrying a belay cord
       hooked: null,       // which belay is clipped to the waist
       reels: reeledIn(),  // cords that are not where they wait, by belay: { x, y, up }
       litter: [],         // quickdraws dropped, on their way to the mat or lying on it
-      done: null,         // { time, effort } once topped and clipped in
       deadly: false,      // the fall under way is from too high
       hurt: 0,            // 1..0 crouch after landing a fall
       rope: freshRope(), // rope climbing: carry is the hand with the rope
@@ -153,12 +175,10 @@
       desiredPelvisY: 0.72,
       pelvisVelY: 0,
       tilt: 0,
-      effort: 0,          // total spent on this climb; only ever goes up
       effortRate: 0,
       effortLevel: { LH: 0, RH: 0, LF: 0, RF: 0 }, // last effort level sounded, per limb
       effortSince: 99,    // seconds since the last effort sound
       atBag: {},          // playback: which hands are in the chalk bag
-      launch: null,       // the start hold of the boulder you are on, once you started it properly
       say: null,          // what your partner is saying: { text, life, urgent }
       nagIn: 0,           // seconds until they warn you again about your knot
       isOnFloor: true,
@@ -307,6 +327,7 @@
       const left = state.knotGone ? state.placed : [];
       resetGame(state.fallX);
       state.placed = left;
+      state.leftover = gearOnWall();
     }
     else if (state.mode === 'down') resetGame(state.pelvisX); // stay where the belay put you
     else resetGame(window.ChalkMaps.startNear(state.pelvisX)); // the start of the map you are on
@@ -629,33 +650,24 @@
     const bothFeetOnFloor = state.limbs.LF.onFloor && state.limbs.RF.onFloor;
     const anyOnHold = LIMB_KEYS.some((k) => state.limbs[k].holdId !== null);
     state.isOnFloor = bothFeetOnFloor && !anyOnHold;
-    // A boulder with marked holds starts once your hands are on them and both feet have left the mat, and is over back on the mat
-    if (state.launch && state.isOnFloor) {
-      if (!state.done) Object.assign(state, { effort: 0, elapsedTime: 0 });
-      state.launch = null;
-      state.started = false;
+    // Back on the mat without having finished: the next go starts from nothing. A finished one waits for its
+    // score to be put away. From marked holds the hands have to be off too
+    if (state.started && !state.done && (state.launch ? state.isOnFloor : bothFeetOnFloor)) {
+      endGo();
+      if (state.top) showBanner('');
+      startGo();
     }
+    // It starts when neither foot is on the floor. From marked holds, once your hands are on them as well
     if (!state.launch) launchBoulder();
-    // Any other climb starts when neither foot is on the floor, and ends when both are back on it
-    if (state.launch) {
+    if (!state.started && !state.limbs.LF.onFloor && !state.limbs.RF.onFloor) {
       state.started = true;
-    } else if (bothFeetOnFloor) {
-      // Down without having finished: the next go starts from nothing (a finished climb keeps its score)
-      if (state.started && !state.done) Object.assign(state, { effort: 0, elapsedTime: 0 });
-      if (state.isOnFloor && state.top && !state.done) { // topped but never clipped: that go is over
-        state.top = null;
+      if (state.top && !state.done && !state.launch) { // touched from the mat: it does not count
+        Object.assign(state, { top: null, finish: null });
         showBanner('');
       }
-      state.started = false;
-    } else if (!state.started && !state.limbs.LF.onFloor && !state.limbs.RF.onFloor) {
-      state.started = true;
-      state.effort = 0;
-      if (!state.done && state.top) {
-        state.top = null; // a new go from the mat
-        showBanner('');
-      }
-      state.elapsedTime = 0;
     }
+    if (!state.started && !gearOnWall()) state.leftover = false; // taken down in time
+    if (anyOnHold) warnLeftover();
     if (state.started && !state.done && state.mode === 'playing') state.elapsedTime += dt;
 
     if (state.mode === 'lowering' || state.mode === 'down') {
@@ -1090,7 +1102,7 @@
     if (state.limbs.LF.onFloor || state.limbs.RF.onFloor) return;
     const hold = startHeld();
     if (!hold) return;
-    Object.assign(state, { launch: hold, top: null, effort: 0, elapsedTime: 0 });
+    Object.assign(state, { launch: hold, top: null, finish: null, effort: 0, elapsedTime: 0 });
     showBanner('');
     const lines = START_LINES.filter((text) => text !== lastStart);
     lastStart = lines[Math.floor(Math.random() * lines.length)];
@@ -1109,6 +1121,7 @@
     if (state.top || !isEnd(hold)) return;
     if (!topHeld(hold)) return spawnFloater(hold.x, hold.y + 0.18, 'BOTH HANDS!', '#f43f5e');
     state.top = snapshot();
+    if (!isBoulder(hold) || !skippedStart(hold)) state.finish = hold;
     spawnFloater(hold.x, hold.y + 0.18, 'FINISH!', '#f43f5e');
     triggerHaptic(30);
     if (state.hooked !== null) completeRoute();
@@ -1265,8 +1278,8 @@
       triggerHaptic(30);
       window.ChalkAudio?.playClip();
       if (state.top) {
-        // Too late for the finish you touched without it: this is a new climb
-        Object.assign(state, { top: null, effort: 0, elapsedTime: 0 });
+        // Too late for the finish you touched without it: touch it again. The clock has run since the mat
+        Object.assign(state, { top: null, finish: null });
         showBanner('');
       }
       return;
@@ -1791,6 +1804,8 @@
     if (state.done) return;
     state.done = snapshot();
     state.top = state.top || state.done;
+    const anchor = state.clipped.filter((i) => i >= ANCHOR).pop();
+    state.finish = window.ChalkLevel.endAt(level, level.anchors[anchor - ANCHOR]);
     showBanner(`ROUTE DONE: ${timeAndEffort(state.done)}\nTAKE!, then LOWER ME!`);
     triggerHaptic(45);
   }
@@ -1806,7 +1821,7 @@
       return state.isOnFloor && !coach && state.hooked === null && !state.cord && cordsUp().length ? 'GET THE CLIP!' : '';
     }
     // Back on the mat with gear still up: your partner can take it down
-    const gearUp = state.isOnFloor && state.placed.length + state.clipped.length > 0;
+    const gearUp = state.isOnFloor && gearOnWall();
     if (!state.rope.tied) return gearUp ? 'CLEAN IT!' : '';
     if (state.rope.lowering) return 'STOP!';
     if (ropeLocked() && !supported()) return 'LOWER ME!';
@@ -1895,6 +1910,13 @@
   function partnerSays(lines, urgent) {
     const others = lines.filter((text) => text !== state.say?.text);
     state.say = { text: others[Math.floor(Math.random() * others.length)], life: 4.5, urgent };
+  }
+
+  // Gear from before is still up and you reach for a hold: better told now than at the top
+  function warnLeftover() {
+    if (!state.leftover || state.warned || !level.rope || coach || test || state.say) return;
+    state.warned = true;
+    partnerSays(['There is gear still up, so this go will not be recorded. Step back and tap CLEAN IT! if you want it to count.'], false);
   }
 
   // Off the ground on a bad knot, they keep at it
@@ -2288,7 +2310,7 @@
 
   // After a rope route you are still tied in and the quickdraws stay up: only the score starts over
   function newAttempt() {
-    Object.assign(state, { done: null, top: null, boulderTop: false, launch: null, sent: false, started: false, elapsedTime: 0, effort: 0, slipCount: 0, snapCount: 0, maxHeight: 0 });
+    startGo();
     endOverlayEl.classList.add('hidden');
     playAgainBtn.textContent = 'Climb Again';
   }
@@ -2303,6 +2325,7 @@
     endStatsEl.textContent =
       `Top: ${timeAndEffort(state.top)}\n${state.boulderTop || level.rope ? '' : `Clipped in: ${timeAndEffort(state.done)}\n`}Slips: ${state.slipCount} · Snaps: ${state.snapCount}`;
     endOverlayEl.classList.remove('hidden');
+    endGo();
   }
 
   // Where a cord waits: a small steel plate bolted to the wall, with an eye the clip closes on.
@@ -4324,22 +4347,16 @@
     // What a recording keeps of this instant; null when it would prove nothing
     sample() {
       if (editing || test || (state.mode === 'fallen' && state.deadly)) return null;
-      const hands = ['LH', 'RH'].map((k) => HOLDS.find((h) => h.id === state.limbs[k].holdId)).filter(Boolean);
       const spot = (p) => [p.x, p.y];
       const clip = (i) => (i >= ANCHOR ? [...spot(level.anchors[i - ANCHOR]), 1] : [...spot(level.bolts[i]), 0]);
       return {
-        state,
-        time: state.elapsedTime,
-        effort: state.effort,
+        started: state.started,
+        sent: state.sent,
+        leftover: state.leftover,
+        // Standing on the mat with nothing in hand, on you or on the wall
+        idle: state.isOnFloor && state.hooked === null && !state.cord && !state.rope.tied && !state.rope.carry &&
+          !state.draws.LH && !state.draws.RH && !gearOnWall(),
         rope: level.rope,
-        grounded: state.mode !== 'lowering' && state.limbs.LF.onFloor && state.limbs.RF.onFloor,
-        hands,
-        // What was finished: on rope by clipping the anchor, else by a hand on the finish. A boulder has its own rules
-        tops: [
-          ...hands.filter((h) => h.type === 'finish' && (isBoulder(h) ? state.boulderTop === h.id : !level.rope)),
-          ...(level.rope && state.done && !state.boulderTop ? state.clipped.filter((i) => i >= ANCHOR).slice(-1)
-            .map((i) => window.ChalkLevel.endAt(level, level.anchors[i - ANCHOR])) : []),
-        ],
         frame: [
           state.pelvisX, state.pelvisY, state.tilt,
           ...LIMB_KEYS.flatMap((k) => spot(state.limbs[k])),
