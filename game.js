@@ -3023,9 +3023,10 @@
     drawLabels();
     drawHolds();
     // Bolts and belays are always on the wall. The ones in use go in front
-    if (editing || !level.rope) drawFixtures();
+    const roped = !editing && level.rope;
+    if (!roped) drawFixtures();
     drawBelays();
-    if (!editing && level.rope) {
+    if (roped) {
       drawFixtures();
       drawRope();
     }
@@ -3055,6 +3056,7 @@
     if (!editing) drawPullStrainArcs();
     if (!editing && level.rope) drawQuickdraws();
     if (!editing) drawLitter();
+    if (!editing) drawGearMarks();
     if (!editing) drawSweatAndChalk();
     drawParticlesAndFloaters();
     if (!editing) drawSay();
@@ -3709,8 +3711,21 @@
     ctx.restore();
   }
 
-  function drawSweatAndChalk() {
+  // A small outlined word on the wall
+  function drawTag(text, x, y, color) {
     ctx.save();
+    ctx.font = '800 10px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = '#0f172a';
+    ctx.strokeText(text, x, y);
+    ctx.fillStyle = color;
+    ctx.fillText(text, x, y);
+    ctx.restore();
+  }
+
+  // Where the rope or a cord goes next
+  function drawGearMarks() {
     // The rope waiting to be taken, marked over the climber so nothing hides it
     if (level.rope && offeringRope() && !show && state.mode === 'playing') {
       const end = ropeEnd();
@@ -3721,15 +3736,8 @@
       ctx.setLineDash([5, 4]);
       circle(x, y, CONFIG.ropeReach * view.scale * (1 + Math.sin(state.time * 5) * 0.08), null, '#0284c7', 2.5);
       ctx.setLineDash([]);
-      ctx.font = '800 10px system-ui, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.lineWidth = 3;
-      ctx.strokeStyle = '#0f172a';
-      const textY = y - CONFIG.ropeReach * view.scale - 8;
-      ctx.strokeText('TAKE THE ROPE', x, textY);
-      ctx.fillStyle = '#7dd3fc';
-      ctx.fillText('TAKE THE ROPE', x, textY);
       ctx.restore();
+      drawTag('TAKE THE ROPE', x, y - CONFIG.ropeReach * view.scale - 8, '#7dd3fc');
     }
     // Rope in hand: show where it goes next
     if (state.rope.carry && !state.knot && state.mode === 'playing') {
@@ -3738,14 +3746,8 @@
       const y = worldToScreenY(spot.y);
       ctx.save();
       circle(x, y, CONFIG.chalkSnapRadius * view.scale * (1 + Math.sin(state.time * 5) * 0.08), null, '#38bdf8', 3);
-      ctx.font = '800 10px system-ui, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.lineWidth = 3;
-      ctx.strokeStyle = '#0f172a';
-      ctx.strokeText('BRING ROPE HERE', x, y + 34);
-      ctx.fillStyle = '#7dd3fc';
-      ctx.fillText('BRING ROPE HERE', x, y + 34);
       ctx.restore();
+      drawTag('BRING ROPE HERE', x, y + 34, '#7dd3fc');
     }
     // Carrying a cord: mark where it goes back, over the climber so the body cannot hide it
     if (state.cord) {
@@ -3763,17 +3765,13 @@
       ctx.strokeStyle = over ? '#22c55e' : '#facc15';
       ctx.lineWidth = 2.5;
       ctx.stroke();
-      ctx.font = '800 10px system-ui, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.lineWidth = 3;
-      ctx.setLineDash([]);
-      ctx.strokeStyle = '#0f172a';
-      const textY = y + CONFIG.cordReach * view.scale + 14;
-      ctx.strokeText('PUT BACK HERE', x, textY);
-      ctx.fillStyle = over ? '#86efac' : '#fde047';
-      ctx.fillText('PUT BACK HERE', x, textY);
       ctx.restore();
+      drawTag('PUT BACK HERE', x, y + CONFIG.cordReach * view.scale + 14, over ? '#86efac' : '#fde047');
     }
+  }
+
+  function drawSweatAndChalk() {
+    ctx.save();
     for (const k of ['LH', 'RH']) {
       const limb = state.limbs[k];
       if (limb.sweat < 0.15) continue;
