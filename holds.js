@@ -303,8 +303,53 @@
     along(-0.27 * thick, 0.12 * thick, pal.rim, 0.75);
     ctx.globalAlpha = 1;
   }
-  // Draws the hold centred on (sx, sy) with a radius of r pixels
-  function drawHold(ctx, sx, sy, r, hold) {
+  // What climbing leaves on a hold: chalk from the hands and black rubber from the shoes. Every touch is a thin layer over
+  // the ones before, so either can cover the other. Each place on a hold keeps its last `most` touches, of hands and
+  // feet together: from then on every new one takes the oldest there away
+  const MARKS = { most: 8, chalk: 0.17, rubber: 0.75 }; // how strong one layer is
+  // A touch on place number `slot` of spotsOf. A shoe stands on the rim, so what it leaves goes a little further in. `amount` is how much chalk is on the hand, 0 to 1
+  function addMark(marks, isHand, hold, slot, amount = 1) {
+    const spot = spotsOf(hold, isHand ? 'hand' : 'foot')[slot];
+    if (!spot || amount < 0.05) return;
+    const [inX, inY] = turnedBy(spot.turn)([0, isHand ? 0 : -0.04]);
+    const [x, y] = [spot.x - hold.x + inX, spot.y - hold.y + inY];
+    marks.push({ isHand, slot, x, y, amount, seed: Math.floor(Math.random() * 1e9) });
+    const here = marks.filter((m) => m.slot === slot);
+    if (here.length > MARKS.most) marks.splice(marks.indexOf(here[0]), 1);
+  }
+  // `scale` is pixels per metre
+  function drawMarks(ctx, scale, marks) {
+    for (const { isHand, x, y, amount, seed } of marks) {
+      let n = seed + 1;
+      const random = (from, to) => { // the same every time for this mark
+        n = (n * 48271) % 2147483647;
+        return from + (to - from) * n / 2147483647;
+      };
+      const dab = (dx, dy, wide, high, turn, alpha) => {
+        ctx.globalAlpha = Math.min(1, alpha);
+        ctx.beginPath();
+        ctx.ellipse((x + dx) * scale, -(y + dy) * scale, wide * scale, high * scale, turn, 0, Math.PI * 2);
+        ctx.fill();
+      };
+      if (isHand) {
+        ctx.fillStyle = '#fbfbf8';
+        const [ox, oy] = [random(-0.018, 0.018), random(-0.01, 0.01)];
+        // The palm, softer towards its rim, then the fingers over the lip and some dust around
+        for (const size of [1.35, 1, 0.65]) dab(ox, oy - 0.02, 0.06 * size, 0.04 * size, random(-0.3, 0.3), MARKS.chalk * amount * 0.8);
+        for (const i of [-1.5, -0.5, 0.5, 1.5]) dab(ox + i * 0.026, oy + random(0.012, 0.03), 0.011, random(0.018, 0.03), random(-0.2, 0.2), MARKS.chalk * amount * 1.5);
+        for (let i = 0; i < 7; i++) dab(random(-0.1, 0.1), random(-0.07, 0.06), random(0.002, 0.006), random(0.002, 0.005), 0, MARKS.chalk * amount * 2.2);
+      } else {
+        ctx.fillStyle = '#1c1917';
+        for (let i = 0; i < 3; i++) dab(random(-0.065, 0.065), random(-0.03, 0.035), random(0.007, 0.013), random(0.005, 0.009), random(-0.6, 0.6), MARKS.rubber);
+        dab(random(-0.05, 0.05), random(-0.02, 0.03), random(0.016, 0.028), 0.004, random(-0.4, 0.4), MARKS.rubber * 0.6); // a scuff
+      }
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  // Draws the hold centred on (sx, sy) with a radius of r pixels, and the `marks` on it if there are any
+  function drawHold(ctx, sx, sy, r, hold, marks) {
+    const scale = r / radiusOf(hold);
     const kind = kindOf(hold);
     const edge = kind === 'edge';
     if (edge) r *= 1.15; // thin shapes need a little more size to read
@@ -361,6 +406,12 @@
         ctx.restore();
       }
       sunkBolts(ctx, r, design.bolts, pal);
+    }
+    if (marks?.length) { // within its outline, but upright
+      const [wide, high] = stretchOf(hold);
+      ctx.scale(1 / wide, 1 / high);
+      ctx.rotate((hold.dir || 0) * Math.PI / 180);
+      drawMarks(ctx, scale, marks);
     }
     ctx.restore();
   }
@@ -439,5 +490,5 @@
     ctx.stroke();
   }
 
-  global.ChalkHolds = { SEAT, designsOf, paletteFor, radiusOf, randomShape, spotsOf, gripAt, handles, drawHold, drawTip, drawDialArc, drawDialLine };
+  global.ChalkHolds = { SEAT, designsOf, paletteFor, radiusOf, randomShape, spotsOf, gripAt, handles, MARKS, addMark, drawHold, drawTip, drawDialArc, drawDialLine };
 })(typeof window === 'undefined' ? globalThis : window);

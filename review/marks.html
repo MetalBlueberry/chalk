@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Chalk · marks on the holds, to try</title>
+<link rel="stylesheet" href="../cartoon.css" />
+<style>
+  body { margin: 0; padding: 18px 14px 40px; background: #f5efe2; font: 15px/1.45 system-ui, sans-serif; color: #0f172a; }
+  main { max-width: 760px; margin: 0 auto; }
+  h1 { margin: 0 0 4px; font-size: 20px; }
+  h2 { margin: 22px 0 6px; font-size: 16px; }
+  p { margin: 0 0 10px; }
+  canvas { display: block; width: 100%; border: 2.5px solid var(--ink); border-radius: 14px; }
+  #wall { cursor: none; touch-action: manipulation; }
+  .bar { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; align-items: center; }
+  button { padding: 8px 14px; border: 2.5px solid var(--ink); border-radius: 14px; background: var(--light); box-shadow: 0 3px 0 var(--ink); color: var(--ink); font: 800 14px var(--rounded); cursor: pointer; }
+  button:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--ink); }
+  button.on { background: var(--yellow); }
+  label { display: grid; grid-template-columns: 170px 1fr 48px; gap: 10px; align-items: center; margin: 6px 0; font-size: 14px; }
+  output { text-align: right; font-variant-numeric: tabular-nums; }
+  #says { min-height: 1.45em; font-weight: 700; }
+</style>
+<main>
+  <h1>Marks on the holds</h1>
+  <p>Tap a hold with a hand or a foot. Each tap is one grab. A hold keeps its last 8 touches, hands and feet together, with the newest on top. One more takes the oldest away. A big hold has 8 for each side, and a two-way edge 8 for each lip.</p>
+  <div class="bar">
+    <button type="button" id="hand" class="on">Hand</button>
+    <button type="button" id="foot">Foot</button>
+    <button type="button" id="all">Touch every hold once</button>
+    <button type="button" id="clean">Clean the wall</button>
+    <button type="button" id="size">See it at game size</button>
+  </div>
+  <canvas id="wall"></canvas>
+  <p id="says" role="status"></p>
+  <label>Chalk on the hand<input type="range" id="amount" min="0" max="100" value="100" /><output></output></label>
+  <label>Chalk per grab<input type="range" id="chalk" min="5" max="40" /><output></output></label>
+  <label>Black per step<input type="range" id="rubber" min="15" max="100" /><output></output></label>
+  <h2>How it builds up</h2>
+  <p>From clean to 8 touches: only hands, only feet, and a hand and a foot in turns. Then a full hold of black that chalk takes over, and the other way round.</p>
+  <canvas id="steps"></canvas>
+</main>
+<script src="../physics.js"></script>
+<script src="../strain.js"></script>
+<script src="../holds.js"></script>
+<script>
+(() => {
+  const H = window.ChalkHolds;
+  const $ = (id) => document.getElementById(id);
+  const GAME = 97; // pixels per metre on a phone
+  let scale = 230;
+  let limb = 'hand';
+  let mouse = null;
+
+  const HOLDS = [
+    { color: 'yellow', shape: 0 }, { color: 'red', shape: 3 }, { color: 'green', big: true, shape: 1 }, { color: 'blue', kind: 'edge', shape: 0 },
+    { color: 'teal', kind: 'edge', shape: 2, dir: 270 }, { color: 'orange', sloper: true, shape: 0 }, { color: 'purple', kind: 'edge', both: true, shape: 1 }, { color: 'blue', sloper: true, shape: 3 },
+    { color: 'teal', kind: 'chip', shape: 0 }, { color: 'white', shape: 4 }, { color: 'red', kind: 'edge', sloper: true, shape: 3 }, { color: '#1f2937', shape: 5 },
+  ].map((hold, i) => ({ dir: 0, ...hold, x: 0.36 + (i % 4) * 0.72, y: 1.15 - Math.floor(i / 4) * 0.42, marks: [] }));
+  const WALL = [2.95, 1.42]; // metres
+
+  const surface = (canvas, w, h) => {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = w * dpr;
+    canvas.height = h * dpr;
+    const ctx = canvas.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.fillStyle = '#d8c6a4';
+    ctx.fillRect(0, 0, w, h);
+    return ctx;
+  };
+  const drawAt = (ctx, x, y, s, hold, marks) => H.drawHold(ctx, x, y, H.radiusOf(hold) * s, hold, marks);
+
+  // The wall fills the page; at game size it is drawn smaller in the middle of it
+  let left = 0;
+  let top = 0;
+  function drawWall() {
+    const canvas = $('wall');
+    const w = canvas.clientWidth || 720;
+    const big = w / WALL[0];
+    const h = Math.round(big * WALL[1]);
+    scale = $('size').classList.contains('on') ? Math.min(GAME, big) : big;
+    left = (w - WALL[0] * scale) / 2;
+    top = (h - WALL[1] * scale) / 2;
+    canvas.style.height = `${h}px`;
+    const ctx = surface(canvas, w, h);
+    const at = ({ x, y }) => [left + x * scale, top + (WALL[1] - y) * scale];
+    for (const hold of HOLDS) drawAt(ctx, ...at(hold), scale, hold, hold.marks);
+    if (mouse) H.drawTip(ctx, ...mouse, scale, { isHand: limb === 'hand' });
+  }
+
+  // The hold under the finger, and its nearest place for this limb
+  function touched([px, py]) {
+    const [x, y] = [(px - left) / scale, WALL[1] - (py - top) / scale];
+    const spots = HOLDS.flatMap((hold) => H.spotsOf(hold, limb).map((spot, slot) => ({ hold, slot, far: Math.hypot(spot.x - x, spot.y - y) })));
+    const near = HOLDS.find((hold) => Math.hypot(hold.x - x, hold.y - y) < 0.12);
+    const best = spots.sort((a, b) => a.far - b.far)[0];
+    return near && !H.spotsOf(near, limb).length ? { hold: near } : best.far < 0.2 ? best : null;
+  }
+  const grab = (hold, slot) => H.addMark(hold.marks, limb === 'hand', hold, slot, limb === 'hand' ? $('amount').value / 100 : 1);
+  // What is on one place of a hold, from the oldest to the newest
+  const listOf = (marks) => `${marks.length} of ${H.MARKS.most}: ${marks.map((m) => (m.isHand ? '⚪' : '⚫')).join(' ')}`;
+
+  const where = (e) => {
+    const box = $('wall').getBoundingClientRect();
+    return [e.clientX - box.left - 2.5, e.clientY - box.top - 2.5];
+  };
+  $('wall').addEventListener('pointermove', (e) => { mouse = where(e); drawWall(); });
+  $('wall').addEventListener('pointerleave', () => { mouse = null; drawWall(); });
+  $('wall').addEventListener('pointerdown', (e) => {
+    const on = touched(where(e));
+    if (!on) return;
+    if (on.slot === undefined) $('says').textContent = 'A foot chip is only for feet.';
+    else {
+      grab(on.hold, on.slot);
+      $('says').textContent = listOf(on.hold.marks.filter((m) => m.slot === on.slot));
+    }
+    mouse = e.pointerType === 'mouse' ? where(e) : null;
+    drawWall();
+  });
+  for (const id of ['hand', 'foot']) $(id).addEventListener('click', () => {
+    limb = id;
+    $('hand').classList.toggle('on', id === 'hand');
+    $('foot').classList.toggle('on', id === 'foot');
+  });
+  $('all').addEventListener('click', () => {
+    for (const hold of HOLDS) H.spotsOf(hold, limb).forEach((_, slot) => grab(hold, slot));
+    drawWall();
+  });
+  $('clean').addEventListener('click', () => {
+    for (const hold of HOLDS) hold.marks.length = 0;
+    $('says').textContent = '';
+    drawWall();
+  });
+  $('size').addEventListener('click', () => {
+    $('size').classList.toggle('on');
+    drawWall();
+  });
+
+  // Every number of touches side by side, with the same marks each time so that they can be compared
+  const rowOf = (order) => {
+    const marks = [];
+    const hold = { color: 'yellow', shape: 0, dir: 0, x: 0, y: 0 };
+    return { hold, stages: [[], ...order.map((isHand) => {
+      H.addMark(marks, isHand, hold, 0);
+      return [...marks];
+    })] };
+  };
+  const most = H.MARKS.most;
+  const full = (isHand) => Array(most).fill(isHand);
+  const over = ({ hold, stages }) => ({ hold, stages: stages.slice(most) });
+  const turns = full(true).map((_, i) => i % 2 === 0);
+  const ROWS = [rowOf(full(true)), rowOf(full(false)), rowOf(turns), over(rowOf([...full(false), ...full(true)])), over(rowOf([...full(true), ...full(false)]))];
+  function drawSteps() {
+    const canvas = $('steps');
+    const w = canvas.clientWidth || 720;
+    const cell = w / (most + 1);
+    const h = Math.round(cell * 0.72 * ROWS.length);
+    canvas.style.height = `${h}px`;
+    const ctx = surface(canvas, w, h);
+    ROWS.forEach(({ hold, stages }, row) => stages.forEach((marks, i) => drawAt(ctx, cell * (i + 0.5), cell * 0.72 * (row + 0.5), cell / 0.36, hold, marks)));
+  }
+
+  const sliders = [['amount', null], ['chalk', 'chalk'], ['rubber', 'rubber']];
+  for (const [id, key] of sliders) {
+    const input = $(id);
+    if (key) input.value = Math.round(H.MARKS[key] * 100);
+    const show = () => { input.nextElementSibling.textContent = `${input.value}%`; };
+    input.addEventListener('input', () => {
+      if (key) H.MARKS[key] = input.value / 100;
+      show();
+      drawWall();
+      drawSteps();
+    });
+    show();
+  }
+  const draw = () => { drawWall(); drawSteps(); };
+  window.addEventListener('resize', draw);
+  draw();
+})();
+</script>
+</html>
