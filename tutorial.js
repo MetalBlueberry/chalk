@@ -381,7 +381,7 @@
     rfoot: { x: 0.22, y: 0.45, color: 'yellow' },
     sidepull: { x: 0.4, y: 1.72, color: 'teal', kind: 'edge', dir: 270 },
     twoway: { x: 0.52, y: 1.4, color: 'teal', kind: 'edge', dir: 90, both: true },
-    sloper: { x: -0.6, y: 1.8, color: 'orange', kind: 'sloper' },
+    sloper: { x: -0.6, y: 1.8, color: 'orange', sloper: true },
     chip: { x: 0, y: 0.68, color: 'white', kind: 'chip' },
     jughead: { x: 0, y: 1.98, color: 'green', big: true },
   };
@@ -390,7 +390,7 @@
   const scatter = () => {
     const kinds = [
       { color: 'yellow' },
-      { color: 'orange', kind: 'sloper' },
+      { color: 'orange', sloper: true },
       { color: 'teal', kind: 'edge', dir: 0 },
       { color: 'white', kind: 'chip' },
       { color: 'teal', kind: 'edge', dir: 90 },

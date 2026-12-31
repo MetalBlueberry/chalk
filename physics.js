@@ -22,7 +22,7 @@
 
     // Gameplay / feel tuning
     holdSnapRadius: 0.24,
-    holdGrabRadius: 0.14,     // a dragged hand or foot takes a hold only from this close; farther it is only shown
+    holdGrabRadius: 0.1,     // a dragged hand or foot takes a hold only from this close; farther it is only shown
     holdSightRadius: 0.6,     // a posed limb carried by the body shows the hold it is nearing from this far
     floorSnapHeight: 0.24,
     // Allow crisp full extension (100%) before pull-off strain begins
@@ -645,8 +645,8 @@
       onWall: true,
       pelvisX: 1.3, pelvisY: 1, tilt: 0,
       limbs: {
-        LH: { x: 1, y: 1.85, anchored: true, grip: { kind: 'sloper' } },
-        RH: { x: 1.6, y: 1.85, anchored: true, grip: { kind: 'sloper' } },
+        LH: { x: 1, y: 1.85, anchored: true, grip: { sloper: true } },
+        RH: { x: 1.6, y: 1.85, anchored: true, grip: { sloper: true } },
         LF: { x: 1.1, y: 0.4, anchored: true },
         RF: { x: 1.5, y: 0.4, anchored: true },
       },
@@ -785,8 +785,8 @@
       onWall: true,
       pelvisX: 1.3, pelvisY: 1.1, tilt: 0,
       limbs: {
-        LH: { x: 1.08, y: 2.15, anchored: true, grip: { kind: 'sloper' } },
-        RH: { x: 1.52, y: 2.15, anchored: true, grip: { kind: 'sloper' } },
+        LH: { x: 1.08, y: 2.15, anchored: true, grip: { sloper: true } },
+        RH: { x: 1.52, y: 2.15, anchored: true, grip: { sloper: true } },
         LF: { x: 1.2, y: 0.36, anchored: false },
         RF: { x: 1.4, y: 0.36, anchored: false },
       },

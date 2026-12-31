@@ -9,7 +9,7 @@
   const panel = $('editorPanel');
 
   const COLORS = ['yellow', 'blue', 'red', 'green', 'purple', 'teal', 'white', 'black'];
-  const pick = { tool: 'hold', color: 'yellow', start: 0, kind: 'jug', big: false, both: false, dir: 0 };
+  const pick = { tool: 'hold', color: 'yellow', start: 0, kind: 'jug', sloper: false, big: false, both: false, dir: 0 };
   const H = global.ChalkHolds;
   let tab = 'holds'; // the page of the panel: holds, route, map or select. With tool 'none' a tap on empty wall adds nothing
   let group = [];    // on the Select page, everything selected: { list, index } each
@@ -74,6 +74,7 @@
       recall(h.color);
       pick.start = h.start || 0;
       pick.kind = h.kind || 'jug';
+      pick.sloper = Boolean(h.sloper);
       pick.big = Boolean(h.big);
       pick.dir = h.dir || 0;
       pick.both = Boolean(h.both);
@@ -158,6 +159,7 @@
     $('resetLevelBtn').classList.toggle('hidden', !M.original());
     $('editNameBtn').querySelector('span').textContent = M.name;
     for (const b of panel.querySelectorAll('[data-tool]')) mark(b, b.dataset.tool === pick.tool);
+    mark($('sloperToggle'), pick.sloper);
     mark($('bigToggle'), pick.big);
     for (const b of panel.querySelectorAll('[data-many]')) {
       mark(b, b.dataset.many === many);
@@ -201,11 +203,13 @@
   // Writes the picked kind, size and edge direction onto a block
   function dress(hold) {
     delete hold.kind;
+    delete hold.sloper;
     delete hold.big;
     delete hold.dir;
     delete hold.both;
     delete hold.start;
     if (pick.kind !== 'jug') hold.kind = pick.kind;
+    if (pick.sloper) hold.sloper = true;
     if (pick.big) hold.big = true;
     if (pick.start) hold.start = pick.start;
     if (pick.kind === 'edge' && pick.dir) hold.dir = pick.dir;
@@ -222,12 +226,21 @@
       }
       changeSelected((h) => {
         dress(h);
-        h.shape = H.randomShape(pick.kind);
+        h.shape = H.randomShape(h);
         if (pick.kind === 'chip') delete h.type;
       });
       refresh();
     });
   }
+  $('sloperToggle').addEventListener('click', () => {
+    pick.tool = 'hold';
+    pick.sloper = !pick.sloper;
+    changeSelected((h) => {
+      dress(h);
+      h.shape = H.randomShape(h);
+    });
+    refresh();
+  });
   $('bigToggle').addEventListener('click', () => {
     pick.tool = 'hold';
     pick.big = !pick.big;
@@ -249,21 +262,22 @@
   });
 
   // A little picture of each kind on its button, in the colour you are placing
-  const icons = [...panel.querySelectorAll('[data-kind], #bigToggle')].map((button) => {
+  const icons = [...panel.querySelectorAll('[data-kind], #sloperToggle, #bigToggle')].map((button) => {
     const icon = document.createElement('canvas');
     icon.className = 'kind-icon';
     button.prepend(icon);
-    return { icon, kind: button.dataset.kind };
+    return { icon, kind: button.dataset.kind, big: button.id === 'bigToggle' };
   });
   function drawIcons() {
     const dpr = Math.min(global.devicePixelRatio || 1, 2);
-    for (const { icon, kind } of icons) {
+    for (const { icon, kind, big } of icons) {
       icon.width = 34 * dpr;
       icon.height = 24 * dpr;
       const ctx = icon.getContext('2d');
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      const hold = kind ? { kind: kind === 'jug' ? undefined : kind } : { big: true };
-      const r = kind === 'chip' ? 4.5 : kind ? 8 : 11;
+      // Each kind as it would be placed now: round while Sloper is on
+      const hold = kind ? { kind, sloper: pick.sloper } : big ? { big } : { sloper: true };
+      const r = kind === 'chip' ? 4.5 : big ? 11 : 8;
       H.drawHold(ctx, 17, kind === 'edge' ? 10 : 12, r, { ...hold, color: pick.color, shape: 0 });
     }
   }
@@ -522,8 +536,9 @@
       level.labels.push({ x: px, y: round(Math.max(-0.2, y)), text: text.trim().slice(0, 60), color: pick.color });
     } else {
       if (y < 0.1) return say('That is too low: the mat is there.', true);
-      const hold = { x: px, y: round(y), color: pick.color, shape: H.randomShape(pick.kind) };
+      const hold = { x: px, y: round(y), color: pick.color, shape: 0 };
       dress(hold);
+      hold.shape = H.randomShape(hold);
       level.holds.push(hold);
     }
     commit(level);

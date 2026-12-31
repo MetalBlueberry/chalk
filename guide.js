@@ -40,11 +40,12 @@
     }
 
     // Draw the holds under anchored limbs
-    const holds = P.LIMB_KEYS.map((k) => pose.limbs[k]).filter((l) => l.anchored && (pose.onWall || l.y !== 0));
-    for (const { x: hx, y: hy, grip } of holds) {
+    const holds = P.LIMB_KEYS.map((k) => ({ ...pose.limbs[k], isHand: P.LIMB_META[k].isArm })).filter((l) => l.anchored && (pose.onWall || l.y !== 0));
+    for (const { x: hx, y: hy, grip, isHand } of holds) {
       if (grip) { // a bit larger than life, to see which way it faces
         const H = global.ChalkHolds;
-        H.drawHold(ctx, toX(hx), toY(hy), H.radiusOf(grip) * scale * 1.4, { ...grip, color: 'teal' });
+        const [spot] = H.spotsOf({ ...grip, x: 0, y: 0 }, isHand ? 'hand' : 'foot');
+        H.drawHold(ctx, toX(hx - spot.x * 1.4), toY(hy - spot.y * 1.4), H.radiusOf(grip) * scale * 1.4, { ...grip, color: 'teal' });
         continue;
       }
       ctx.fillStyle = '#f97316';
@@ -160,17 +161,17 @@
   const titleOf = (pose) => `${pose.id} · ${pose.guide ? pose.guide.title : pose.name}`;
 
   const HOLD_GUIDE = [
-    { title: 'Jug', tip: 'Easy from any direction. Has a bolt in the middle.', hold: {} },
-    { title: 'Sloper', tip: 'Smooth and round. Your hand works much harder; feet stand on it as usual.', hold: { kind: 'sloper' } },
+    { title: 'Jug', tip: 'Squarish, or with a hole for your hand. Easy from any direction.', hold: {} },
     { title: 'Edge', tip: 'A ledge with a shadowed slot along one side. Pull or stand into the slot: hang below a slot on top, or stand right over it. The further you load it from that way, the worse it gets, hands and feet.', hold: { kind: 'edge' }, variants: [0, 45, 90, 180].map((dir, shape) => ({ kind: 'edge', shape, dir })) },
     { title: 'Two-way edge', tip: 'A slot on both opposite sides: top and bottom, or left and right. Load it into whichever suits you.', hold: { kind: 'edge', both: true }, variants: [0, 90, 45].map((dir, shape) => ({ kind: 'edge', shape, dir, both: true })) },
     { title: 'Foot chip', tip: 'Tiny. Only feet can use it.', hold: { kind: 'chip' } },
-    { title: 'Big', tip: 'Any of jug, sloper or edge can be big: two limbs fit, so you can match hands or share with a foot.', hold: { big: true }, variants: [{ big: true }, { big: true, kind: 'sloper' }, { big: true, kind: 'edge' }] },
+    { title: 'Slopers', tip: 'Any hold can be one. Corners are a normal hold; round all over is a sloper. A hand holds about half as much, and a foot slips if it pushes sideways: stand right over it.', hold: { sloper: true }, variants: [{ sloper: true }, { sloper: true, shape: 1 }, { sloper: true, kind: 'edge' }, { sloper: true, kind: 'chip' }] },
+    { title: 'Big', tip: 'Jugs and edges can be big: two limbs fit, so you can match hands or share with a foot. A big two-way edge takes two on each side.', hold: { big: true }, variants: [{ big: true, shape: 5 }, { big: true, sloper: true }, { big: true, kind: 'edge' }] },
   ];
 
   function holdCard({ title, tip, hold, variants }) {
     const H = global.ChalkHolds;
-    const list = variants || H.SHAPES[hold.kind || 'jug'].map((_, shape) => ({ ...hold, shape, dir: 0 }));
+    const list = variants || H.designsOf(hold).map((_, shape) => ({ ...hold, shape, dir: 0 }));
     const card = document.createElement('article');
     card.className = 'guide-card hold-card';
     card.innerHTML = `<canvas></canvas><h3>${title}</h3><p>${tip}</p>`;
@@ -186,7 +187,7 @@
     const step = w / list.length;
     list.forEach((o, i) => {
       // True relative sizes, scaled up to be readable
-      H.drawHold(ctx, step * (i + 0.5), h / 2 - (o.kind === 'edge' ? 4 : 0), H.radiusOf(o) * 140, { ...o, color: 'teal' });
+      H.drawHold(ctx, step * (i + 0.5), h / 2 - (o.kind === 'edge' ? 4 : 0), H.radiusOf(o) * Math.min(140, step * 3.7), { ...o, color: 'teal' });
     });
     return card;
   }
@@ -316,7 +317,7 @@
         ${table(['Hands on', 'Both on', 'One on', 'It slips after'], [
           tryHold('Jugs, overhead', high, () => null),
           tryHold('Edges, overhead', high, edge(0)),
-          tryHold('Slopers, overhead', high, () => ({ kind: 'sloper' })),
+          tryHold('Slopers, overhead', high, () => ({ sloper: true })),
           tryHold('Side pulls, overhead', high, edge(0, -90)),
           tryHold('Edges to push out on, overhead', high, edge(0, 90)),
           tryHold('Upside-down edges, overhead', high, edge(180)),

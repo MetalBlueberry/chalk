@@ -16,6 +16,7 @@
   function planner(holds, opt = {}) {
     const P = global.ChalkPhysics;
     const { evaluatePose } = global.ChalkStrain;
+    const { spotsOf, gripAt } = global.ChalkHolds;
     const { LIMB_KEYS: KEYS, LIMB_META: META, CONFIG } = P;
     const GRID = opt.grid || 0.06;
     const REACH = opt.reach || 0.985;
@@ -39,12 +40,20 @@
       return MAT - i;
     }
 
-    // Where limb i is when it is on h. A big hold has two places: each limb takes the one on its side
-    function pos(i, h) {
-      if (onMat(h)) return { x: spotsOnMat[MAT - h], y: 0 };
-      const hold = holds[h];
-      return hold.big ? { x: hold.x + META[KEYS[i]].side * 0.085, y: hold.y } : hold;
+    // The spot limb i takes on a hold. Of a big one, that on its own side. Of a two-way edge, the lip that suits it:
+    // a hand pulls down and in, and a foot pushes down and out
+    function spotOf(i, hold) {
+      const { side } = META[KEYS[i]];
+      const suits = ({ x, y, turn }) => {
+        const a = turn * Math.PI / 180;
+        return Math.cos(a) + (isArm(i) ? -0.5 : 0.5) * side * Math.sin(a) + ((x - hold.x) * side + (y - hold.y) * side * 0.01) * 0.01;
+      };
+      return spotsOf(hold, isArm(i) ? 'hand' : 'foot').sort((a, b) => suits(b) - suits(a))[0];
     }
+    const spotsOn = holds.map((hold) => KEYS.map((_, i) => spotOf(i, hold)));
+
+    // Where limb i is when it is on h
+    const pos = (i, h) => (onMat(h) ? { x: spotsOnMat[MAT - h], y: 0 } : spotsOn[h][i]);
 
     // The body in a stance with the hips at (x, y)
     function build(st, x, y) {
@@ -57,7 +66,7 @@
       KEYS.forEach((k, i) => {
         const h = st[i];
         limbs[k] = at[i]
-          ? { x: at[i].x, y: at[i].y, holdId: h >= 0 ? `b${h}` : null, onFloor: onMat(h), grip: h >= 0 ? holds[h] : null }
+          ? { x: at[i].x, y: at[i].y, holdId: h >= 0 ? `b${h}` : null, onFloor: onMat(h), grip: h >= 0 ? gripAt(holds[h], at[i].turn) : null }
           : {
             x: anchors[k].x + META[k].side * (isArm(i) ? 0.15 : 0.06),
             y: Math.max(0.02, anchors[k].y - (isArm(i) ? 0.5 : 0.68)),
@@ -301,7 +310,8 @@
               let f = -1;
               let gap = 0.2;
               holds.forEach((v, n) => {
-                const d = hypot(v.x - hangs.x, v.y - hangs.y);
+                const spot = pos(j, n);
+                const d = hypot(spot.x - hangs.x, spot.y - hangs.y);
                 if (d < gap) [gap, f] = [d, n];
               });
               if (f < 0 || f === st[j] || f === other) continue;

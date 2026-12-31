@@ -8,7 +8,7 @@
     {"x":5.52,"y":1.05,"color":"coral","shape":2,"kind":"edge","dir":180,"both":true},
     {"x":6.02,"y":1.42,"color":"coral","shape":0,"kind":"edge","dir":270},
     {"x":5.47,"y":1.78,"color":"coral","shape":1,"kind":"edge","dir":90,"both":true},
-    {"x":6.07,"y":2.12,"color":"coral","shape":2,"kind":"sloper","big":true},
+    {"x":6.07,"y":2.12,"color":"coral","shape":2,"sloper":true,"big":true},
     {"x":5.52,"y":2.48,"color":"coral","shape":0,"kind":"edge","dir":0},
     {"x":6.02,"y":2.85,"color":"coral","shape":1,"kind":"edge","dir":180},
     {"x":5.47,"y":3.2,"color":"coral","shape":2,"kind":"edge","dir":270},

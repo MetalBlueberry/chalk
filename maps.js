@@ -221,7 +221,6 @@
       shipClimbs(); // links need not carry these: everyone has them
       write('chalk.builtins', cache);
     }
-    if (BUILTIN.every((b) => cache[b.id])) C.adopt([...builtins(), ...list.map(mapOf)]);
     return changed;
   }
 
@@ -339,7 +338,6 @@
 
     // Climbs that came without a map
     function takeIn(climbs) {
-      C.adopt([...builtins(), ...list.map(mapOf)], climbs);
       C.absorb(climbs);
     }
 

@@ -15,7 +15,7 @@
   // ---------------------------------------------------------------------------
   // What a climb is checked against
   // ---------------------------------------------------------------------------
-  const sign = (h) => [h.x, h.y, h.kind || '', h.big ? 1 : 0, h.dir || 0, h.both ? 1 : 0];
+  const sign = (h) => [h.x, h.y, h.kind || '', h.big ? 1 : 0, h.dir || 0, h.both ? 1 : 0, h.sloper ? 1 : 0];
   const { mapHash, ends: finishes } = global.ChalkLevel;
   const near = (a, b) => Math.abs(a - b) < 0.015;
   const fits = (s, h) => {
@@ -30,19 +30,6 @@
   const proofOf = (map, finish, climbs) => climbs
     .filter((c) => fits(c.finish, finish) && proves(c, map))
     .sort(better)[0];
-
-  // Climbs from before maps had a hash: each goes to the first of these maps that has all it touched
-  function adopt(maps, climbs = saved) {
-    const old = climbs.filter((c) => !c.map && c.holds);
-    for (const climb of old) {
-      const at = (p) => (o) => near(p[0], o.x) && near(p[1], o.y);
-      const gear = climb.gear.flatMap(([, g]) => [g.hooked, ...(g.placed || []), ...(g.clipped || [])]).filter(Boolean);
-      const home = maps.find((m) => [climb.finish, ...climb.holds].every((s) => m.holds.some((h) => fits(s, h))) &&
-        gear.every((p) => [...m.belays, ...m.bolts, ...m.anchors].some(at(p))));
-      if (home) climb.map = mapHash(home);
-    }
-    if (old.some((c) => c.map)) persist();
-  }
 
   // How far playback may stray from what happened, per number: tilt, belayer, positions, stresses
   const slack = (j) => (j === 2 ? 3 : j === 11 ? 10 : j < MOVES ? 2 : 15);
@@ -552,5 +539,5 @@
     $('showStopBtn').addEventListener('click', leave);
   }
 
-  global.ChalkClimbs = { start, record, end, soFar, add, has, routeName, watch, play, stop, absorb, adopt, yours, forget, proves, ship, isShipped, proof, progress, warning, clean, slim };
+  global.ChalkClimbs = { start, record, end, soFar, add, has, routeName, watch, play, stop, absorb, yours, forget, proves, ship, isShipped, proof, progress, warning, clean, slim };
 })(window);

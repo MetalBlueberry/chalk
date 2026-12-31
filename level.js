@@ -2,7 +2,8 @@
  *   spawn:  where you stand on the floor. The board is sized to fit what is on it.
  *   holds:  x, y, color (palette name or #rrggbb), shape (variant), type "finish" to end a climb,
  *           start 1 or 2: a boulder starts here, with that many hands on it (2 needs a big one),
- *           kind "sloper" / "edge" / "chip" (none = jug), big (takes two limbs), dir (edge, degrees), both (edge loads either way)
+ *           kind "edge" / "chip" (none = jug), sloper (any kind), big (takes two limbs, not a chip), dir (edge, degrees),
+ *           both (edge loads either way)
  *   belays: auto belay devices, x and y; the cord hangs below. A layout without the list gets one by each finish
  *   rope:   true for rope climbing: bolts (quickdraws hang on them) and anchors replace the belays
  *   labels: free text, x and y
@@ -27,7 +28,8 @@
       }
       const shape = Number.isInteger(h.shape) && h.shape >= 0 && h.shape < 16 ? h.shape : 0;
       const hold = { x: h.x, y: h.y, color: h.color, shape };
-      if (['sloper', 'edge', 'chip'].includes(h.kind)) hold.kind = h.kind;
+      if (['edge', 'chip'].includes(h.kind)) hold.kind = h.kind;
+      if (h.sloper || h.kind === 'sloper') hold.sloper = true; // it was a kind of its own once
       if (h.big && hold.kind !== 'chip') hold.big = true;
       if (hold.kind === 'edge' && num(h.dir, 0, 359)) hold.dir = h.dir;
       if (hold.kind === 'edge' && h.both) hold.both = true;
@@ -114,7 +116,7 @@
   function mapHash(level) {
     const list = (items, keys) => items.map((i) => JSON.stringify([...keys.map((k) => i[k] ?? 0), ...(i.start ? [i.start] : [])])).sort().join();
     const text = [
-      list(level.holds, ['x', 'y', 'color', 'shape', 'kind', 'big', 'dir', 'both', 'type']),
+      list(level.holds, ['x', 'y', 'color', 'shape', 'kind', 'sloper', 'big', 'dir', 'both', 'type']),
       ...[level.belays, level.bolts, level.anchors].map((points) => list(points, ['x', 'y'])),
     ].join('|');
     let hash = 0x811c9dc5;

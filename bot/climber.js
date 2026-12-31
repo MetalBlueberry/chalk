@@ -33,6 +33,7 @@
     const { FREE, MAT, planner } = ChalkBotPlan;
     const { practice, level } = ChalkGame;
     const { beside } = global.ChalkLevel;
+    const { spotsOf } = global.ChalkHolds;
     const now = () => page.state;
     const limb = (i) => now().limbs[KEYS[i]];
     const arms = [0, 1];
@@ -331,7 +332,7 @@
           const far = hypot(dx, dy);
           if (far > 0.09) continue;
           const [x, y] = [cord.x + dx, cord.y + dy];
-          const v = Math.min(0.2, ...level.holds.map((h) => hypot(h.x - x, h.y - y))) - far / 4;
+          const v = Math.min(0.2, ...level.holds.flatMap((h) => spotsOf(h, 'hand')).map((h) => hypot(h.x - x, h.y - y))) - far / 4;
           if (!spot || v > spot.v) spot = { x, y, v };
         }
       }
@@ -438,7 +439,8 @@
     // On the wall
     // -------------------------------------------------------------------------
     // Clear of every other hold, or the hand would take one on the way
-    const clearOf = (i, x, y, target, gap) => everyHold.every((h) => h.i === target || (i < 2 && h.kind === 'chip') || hypot(h.x - x, h.y - y) > gap);
+    const clearOf = (i, x, y, target, gap) => everyHold.every((h) => h.i === target ||
+      spotsOf(h, i < 2 ? 'hand' : 'foot').every((spot) => hypot(spot.x - x, spot.y - y) > gap));
 
     // Where to let a limb go into the air, on the way to a hold it cannot reach yet
     function halfway(i, to) {
