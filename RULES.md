@@ -84,7 +84,7 @@ Turned on with the rope button in the top bar (or in the editor); it replaces th
 
 | # | Rule | Setting |
 |---|---|---|
-| RP1 | The belayer keeps up with you along the mat, three quarters of the way across the screen (one quarter at the right edge of the wall). Whoever stands on the mat (belaying, teaching or watching) faces the wall with the same body as the climber, drawn a little lower because they stand further back. | `belayerSpeed` |
+| RP1 | The belayer keeps up with you along the mat, three quarters of the way across the screen (one quarter at the right edge of the wall). Whoever stands on the mat (belaying, teaching or watching) faces the wall with the same body as the climber, drawn a little lower because they stand further back. The belayer's rope always runs from the waist to the right hand: the left stays by the waist, the right hangs relaxed. | `belayerSpeed` |
 | RP2 | A free hand takes the rope end from the belayer's hand and keeps it (until you tie in they stand by you, holding it out; they walk in from off screen, and walk off when you put the rope away); taking it back and letting go there returns it. Bringing it to your waist asks you to draw a figure 8 in one stroke. | `ropeReach` |
 | RP3 | A bad 8 gives no warning from the game: it looks tied, but will not hold. Untie (RP4) to draw it again. Your partner comments on every knot in the same speech bubble, approving or doubting it, and shouts about a bad one once you climb on it. | |
 | RP4 | Untying only works standing on the mat: hold a free hand at your waist. | |

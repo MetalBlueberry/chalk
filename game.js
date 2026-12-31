@@ -1285,6 +1285,9 @@
     return { x: state.belayer.x - side * 0.45, y: 1.25 };
   }
 
+  // Your belayer holds the rope end out until you take it
+  const offeringRope = () => !state.rope.tied && !state.rope.carry && !state.knot;
+
   // The closest bolt without a quickdraw that (x, y) is on, or -1
   function boltAt(x, y) {
     let found = -1;
@@ -1916,17 +1919,16 @@
     ctx.restore();
   }
 
-  // The rope from your belayer's hand to you, drawn before the climber: it ties on at the front
+  // The rope from your belayer to you, drawn before the climber: it ties on at the front
   function drawRope() {
     const figure = state.belayer.figure;
     const x = state.belayer.x;
-    const toward = x >= state.pelvisX ? -1 : 1;
     const at = (wx, wy) => [worldToScreenX(wx), worldToScreenY(wy)];
     const u = view.scale;
-    const heap = x + toward * 0.34;
+    const heap = x + 0.36; // on their right, below the hand that brakes
     const ground = -STAND_BACK * figure.back;
-    const holding = figure.limbs[toward < 0 ? 'LH' : 'RH'];
-    const hand = [holding.x, holding.y + ground];
+    const handAt = (k) => [figure.limbs[k].x, figure.limbs[k].y + ground];
+    const waist = [x, figure.pelvisY + CONFIG.harnessRise + ground];
     const rope = state.rope;
     ctx.save();
     ctx.lineCap = ctx.lineJoin = 'round';
@@ -1938,23 +1940,33 @@
       ctx.lineWidth = 2.5;
       ctx.stroke();
     }
-    // From the belayer up through the clipped quickdraws, then to your hand and harness
-    const points = [[heap, ground + 0.08], hand];
-    for (const i of [...state.clipped].sort((a, b) => clipPoint(a).y - clipPoint(b).y)) {
-      const c = clipPoint(i);
-      points.push([c.x, c.y]);
+    // Always up through their right hand and then the belay at their waist, whichever side you are on. From there
+    // through the clipped quickdraws to your hand and harness. Each point comes with how far the rope sags before it:
+    // slack does, but rope that runs through a quickdraw or holds you is straight
+    const offering = offeringRope();
+    const points = [[heap, ground + 0.08, 0], [...handAt('RH'), 0.3]];
+    if (!offering || x >= state.pelvisX) points.push([...waist, 0.08]);
+    if (offering) {
+      if (x >= state.pelvisX) points.push([...handAt('LH'), 0.12]);
+      points.push([ropeEnd().x, ropeEnd().y, 0]);
+    } else {
+      const slack = state.clipped.length ? 0 : 0.3;
+      const from = points.length;
+      for (const i of [...state.clipped].sort((a, b) => clipPoint(a).y - clipPoint(b).y)) {
+        const c = clipPoint(i);
+        points.push([c.x, c.y, 0]);
+      }
+      if (rope.carry) points.push([state.limbs[rope.carry].x, state.limbs[rope.carry].y, 0]);
+      if (rope.tied || state.knot) points.push([harness().x, harness().y, 0]);
+      points[from][2] = slack;
     }
-    if (rope.carry) points.push([state.limbs[rope.carry].x, state.limbs[rope.carry].y]);
-    if (rope.tied || state.knot) points.push([harness().x, harness().y]);
-    else if (!rope.carry) points.push([ropeEnd().x, ropeEnd().y]);
     ctx.beginPath();
-    ctx.moveTo(...at(...points[0]));
+    ctx.moveTo(...at(points[0][0], points[0][1]));
     for (let i = 1; i < points.length; i++) {
-      const a = points[i - 1];
-      const b = points[i];
-      // Slack sags; rope that runs through a quickdraw or holds you is straight
-      const sag = !ropeLocked() && (i === 1 || (i === 2 && !state.clipped.length)) ? 0.3 : 0;
-      ctx.quadraticCurveTo(...at((a[0] + b[0]) / 2, sag ? Math.max(ground, Math.min(a[1], b[1]) - sag) : (a[1] + b[1]) / 2), ...at(...b));
+      const [ax, ay] = points[i - 1];
+      const [bx, by, slack] = points[i];
+      const sag = ropeLocked() ? 0 : slack;
+      ctx.quadraticCurveTo(...at((ax + bx) / 2, sag ? Math.max(ground, Math.min(ay, by) - sag) : (ay + by) / 2), ...at(bx, by));
     }
     ctx.strokeStyle = '#0f172a';
     ctx.lineWidth = 5;
@@ -1962,7 +1974,7 @@
     ctx.strokeStyle = '#38bdf8';
     ctx.lineWidth = 2.5;
     ctx.stroke();
-    if (!rope.tied) circle(...at(...points[points.length - 1]), 0.05 * u, '#38bdf8');
+    if (!rope.tied) circle(...at(...points[points.length - 1].slice(0, 2)), 0.05 * u, '#38bdf8');
     ctx.restore();
   }
 
@@ -1997,21 +2009,17 @@
     figure.tilt = lerp(figure.tilt, own ? own.tilt : 0, soon);
     figure.back = stepBack(figure.back, own ? 0 : 1, dt);
     const { anchors } = getBodyAnchors(figure.pelvisX, figure.pelvisY, figure.tilt);
-    // The hand on your side has the rope: held out until you take it, then by their hip
-    const toward = bel.x >= state.pelvisX ? -1 : 1;
-    const holding = level.rope && !own ? (toward < 0 ? 'LH' : 'RH') : null;
-    const offering = !state.rope.tied && !state.rope.carry;
+    // The hand on your side holds the rope out. Once you have it they belay: left hand by the waist, right one
+    // hanging relaxed, with the rope through it
+    const offers = level.rope && offeringRope() ? (bel.x >= state.pelvisX ? 'LH' : 'RH') : null;
     for (const k of LIMB_KEYS) {
       const limb = figure.limbs[k];
       limb.tension = lerp(limb.tension, own ? own.limbs[k].tension : 0, soon);
       if (LIMB_META[k].isArm) {
         let spot = hangSpot(k, anchors[k]);
         if (own) spot = { x: own.limbs[k].x - own.pelvisX + bel.x, y: own.limbs[k].y };
-        else if (k === holding) {
-          spot = offering
-            ? { x: ropeEnd().x, y: ropeEnd().y + STAND_BACK * figure.back }
-            : { x: bel.x + toward * 0.32, y: 0.95 };
-        }
+        else if (k === offers) spot = { x: ropeEnd().x, y: ropeEnd().y + STAND_BACK * figure.back };
+        else if (level.rope && !offers && k === 'LH') spot = { x: bel.x - 0.13, y: figure.pelvisY + CONFIG.harnessRise };
         limb.x = lerp(limb.x + move, spot.x, soon);
         limb.y = lerp(limb.y, spot.y, soon);
       } else {
