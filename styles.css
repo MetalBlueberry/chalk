@@ -440,32 +440,41 @@ body {
 .rope-switch:not(.on) span:first-child, .rope-switch.on span:last-child { background: #14b8a6; color: #fff; }
 .top-banner { top: 96px; }
 .test-bar:not(.hidden) ~ .top-banner { top: 140px; }
-.overlay.maps { align-items: flex-start; overflow-y: auto; padding: 12px; }
+.overlay.maps { align-items: flex-start; overflow-y: auto; padding: 10px 8px; }
 .maps.overlay.hidden { display: none; }
-.maps-panel { width: 100%; margin: auto; color: #fff; font: 13px system-ui, sans-serif; display: grid; gap: 8px; }
+/* The same card as the climbing tips, with raised buttons like the sign of the map name */
+.maps-panel { width: 100%; margin: auto; padding: 16px 10px 12px; border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 22px; background: #232b35; box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45); color: #fff; font: 13px/1.4 system-ui, sans-serif; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
 .maps-panel h2, .maps-panel h3, .maps-panel p { margin: 0; }
-.maps-panel button, .maps-panel input, .maps-panel textarea { border-radius: 10px; border: 1px solid rgba(255, 255, 255, 0.25); background: rgba(255, 255, 255, 0.08); color: #fff; font: 700 13px system-ui, sans-serif; padding: 8px 10px; }
+.maps-panel h2 { font-size: 20px; font-weight: 800; text-align: center; overflow-wrap: anywhere; }
+.maps-panel h3 { margin-top: 4px; font-size: 15px; font-weight: 800; }
+.maps-panel p:not(.share-warning) { font-size: 12px; color: rgba(255, 255, 255, 0.72); }
+.maps-panel h2 + p { text-align: center; }
+.maps-panel button, .maps-file { padding: 9px 12px; border: 2px solid rgba(255, 255, 255, 0.3); border-radius: 12px; background: #1e293b; color: #fff; font: 800 13px system-ui, sans-serif; cursor: pointer; box-shadow: 0 3px 0 rgba(0, 0, 0, 0.3); }
+.maps-panel button:active:not(.grip, .map-name), .maps-file:active { transform: translateY(2px); box-shadow: none; }
+.maps-panel input, .maps-panel textarea { padding: 9px 12px; border: 2px solid rgba(255, 255, 255, 0.16); border-radius: 12px; background: rgba(0, 0, 0, 0.22); color: #fff; font: 600 13px system-ui, sans-serif; }
+.maps-panel :is(input, textarea):focus { outline: none; border-color: var(--accent); }
 .maps-panel button:disabled { opacity: 0.3; }
 .maps-panel textarea { min-height: 64px; resize: vertical; }
 .maps-panel input { flex: 1; min-width: 0; }
-.maps-panel .primary-btn { background: #14b8a6; border: 0; }
+.maps-panel .primary-btn { padding: 12px 16px; border: 0; border-radius: 14px; background: linear-gradient(135deg, #38bdf8, #2563eb); font-size: 15px; box-shadow: 0 8px 20px rgba(37, 99, 235, 0.35); }
 /* One surface per map, with its buttons inside. Built-in maps are blue, yours are not */
-.map-row { position: relative; display: flex; align-items: center; gap: 4px; margin-bottom: 6px; padding: 4px 6px; border-radius: 14px; border: 1px solid rgba(255, 255, 255, 0.22); background: #2b3542; }
+.map-row { position: relative; display: flex; align-items: center; gap: 4px; margin-bottom: 9px; padding: 4px 6px; border-radius: 12px; border: 2px solid rgba(255, 255, 255, 0.3); background: #1e293b; box-shadow: 0 3px 0 rgba(0, 0, 0, 0.3); }
 .map-row.builtin { background: #17445e; border-color: #2f7ea8; }
 .map-row.off { border-style: dashed; }
 .map-row.off :is(.map-name, .round:not(:last-child)) { opacity: 0.45; }
 .map-row.dragged { z-index: 2; box-shadow: 0 8px 20px rgba(0, 0, 0, 0.5); }
-.map-row button { border: 0; background: none; }
-.map-row .map-name { flex: 1; min-width: 0; padding: 6px 4px; text-align: left; overflow: hidden; text-overflow: ellipsis; }
-.map-name small { display: block; font-weight: 400; color: rgba(255, 255, 255, 0.7); }
-#mapsList .map-name :is(span, small) { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.map-row button { border: 0; background: none; box-shadow: none; }
+.map-row .map-name { flex: 1; min-width: 0; padding: 6px 4px; font-size: 14px; line-height: 1.25; text-align: left; overflow: hidden; text-overflow: ellipsis; }
+.map-name small { display: block; margin-top: 2px; font-size: 11.5px; font-weight: 500; color: rgba(255, 255, 255, 0.72); }
+#mapsList .map-name span { display: block; overflow-wrap: anywhere; }
+#mapsList .map-name small { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .map-name b { font-weight: 800; }
 .map-name b.done { color: #4ade80; }
 .map-name b.part { color: #facc15; }
 .map-name b.todo { color: #fdba74; }
 .map-name b.open { color: inherit; }
 .map-name i svg { width: 15px; height: 15px; margin-right: 5px; vertical-align: -3px; color: #fff; }
-.map-row .round { flex: none; display: grid; place-items: center; width: 34px; height: 34px; padding: 0; border-radius: 50%; background: rgba(255, 255, 255, 0.14); }
+.map-row .round { flex: none; display: grid; place-items: center; width: 34px; height: 34px; padding: 0; border: 1px solid rgba(255, 255, 255, 0.18); border-radius: 50%; background: rgba(15, 23, 42, 0.45); }
 .map-row .grip { flex: none; display: grid; place-items: center; width: 28px; height: 40px; padding: 0; opacity: 0.6; cursor: grab; touch-action: none; }
 .map-row .grip svg { stroke-width: 3; }
 .map-row svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
@@ -486,7 +495,7 @@ body.watching .map-nav, body.watching .map-arrow, body.watching .hud-right .icon
 #shareText { min-height: 96px; word-break: break-all; font-weight: 400; font-size: 11px; opacity: 0.8; }
 .share-warning { padding: 8px 10px; border-radius: 10px; border: 1px solid #facc15; color: #facc15; }
 .share-warning.hidden, #shareSendBtn.hidden { display: none; }
-.maps-file { justify-self: start; padding: 8px 10px; border-radius: 10px; border: 1px solid rgba(255, 255, 255, 0.25); background: rgba(255, 255, 255, 0.08); font-weight: 700; }
+.maps-file { justify-self: start; }
 
 /* Lessons */
 .lessons { display: grid; gap: 6px; justify-items: center; }
