@@ -2,8 +2,9 @@
  * Loaded last. It only changes the look: sizes and places are in styles.css and guide.css */
 :root {
   --ink: #0f172a;
-  --paper: #fffaf0;
-  --sky: #bae6fd;
+  --paper: #ecd9b4;
+  --light: #fff3da; /* small things on the paper, and words straight on the wood */
+  --sky: #8fcdf0;
   --yellow: #facc15;
   --teal: #2dd4bf;
   --rounded: ui-rounded, "SF Pro Rounded", "Arial Rounded MT Bold", "Varela Round", system-ui, sans-serif;
@@ -13,16 +14,16 @@
 .maps-panel, .guide-panel, .overlay:not(.died) .overlay-card, .sound-menu {
   border: 3px solid var(--ink);
   background:
-    radial-gradient(circle, rgba(92, 72, 48, 0.16) 2px, transparent 2.6px) 0 0 / 34px 34px,
-    linear-gradient(#efe4cf, #dccbae);
+    radial-gradient(circle, rgba(0, 0, 0, 0.2) 2px, transparent 2.6px) 0 0 / 34px 34px,
+    linear-gradient(#75573a, #5c432c);
   box-shadow: 0 6px 0 var(--ink);
-  color: var(--ink);
+  color: var(--light);
   font-family: var(--rounded);
 }
 .maps-panel, .guide-panel, .overlay-card { border-radius: 24px; }
-.overlay:not(.died) .overlay-stats, .guide-intro, .maps-panel p:not(.share-warning) { color: #433a2c; font-weight: 600; }
+.overlay:not(.died) .overlay-stats, .guide-intro, .maps-panel p:not(.share-warning) { color: var(--light); font-weight: 600; }
 .maps-panel h4 { opacity: 0.85; }
-.lesson-reset { color: #433a2c; }
+.lesson-reset { color: var(--light); }
 .app-version { opacity: 0.6; }
 
 /* Titles: white letters with an ink outline */
@@ -57,7 +58,7 @@
 .map-nav #mapNameBtn.builtin { border-color: var(--ink); background: var(--sky); }
 
 /* Fields */
-.maps-panel input, .maps-panel textarea { border: 2.5px solid var(--ink); border-radius: 14px; background: #fff; color: var(--ink); font-family: var(--rounded); }
+.maps-panel input, .maps-panel textarea { border: 2.5px solid var(--ink); border-radius: 14px; background: var(--light); color: var(--ink); font-family: var(--rounded); }
 .maps-panel :is(input, textarea)::placeholder { color: #64748b; }
 .maps-panel :is(input, textarea):focus { border-color: #0284c7; box-shadow: 0 0 0 2px #38bdf8; }
 .share-warning { border: 2.5px solid var(--ink); background: #fde68a; color: var(--ink); font-weight: 700; }
@@ -65,15 +66,15 @@
 /* Rows of maps and recordings */
 .map-row { border: 2.5px solid var(--ink); border-radius: 16px; background: var(--paper); box-shadow: 0 4px 0 var(--ink); }
 .map-row.builtin { border-color: var(--ink); background: var(--sky); }
-.map-row.off { background: #d6d3cb; }
+.map-row.off { background: #b3a78f; }
 .map-row.dragged { box-shadow: 0 10px 0 rgba(15, 23, 42, 0.45); }
 .map-row button { border: 0; background: none; box-shadow: none; }
-.map-row .round { border: 2px solid var(--ink); background: #fff; }
+.map-row .round { border: 2px solid var(--ink); background: var(--light); }
 .map-name small { color: #334155; font-weight: 600; }
 .map-name i svg { color: var(--ink); }
-.map-name b.done { color: #166534; }
-.map-name b.part { color: #854d0e; }
-.map-name b.todo { color: #9a3412; }
+.map-name b.done { color: #14532d; }
+.map-name b.part { color: #713f12; }
+.map-name b.todo { color: #7c2d12; }
 
 /* Climbing tips, and the picture your partner shows you in a lesson */
 .guide-panel .guide-card, .coach-picture { border: 2.5px solid var(--ink); background: var(--paper); color: var(--ink); }
@@ -89,7 +90,7 @@
 
 /* Keeping a climb */
 .save-prompt { border: 2.5px solid var(--ink); background: var(--paper); box-shadow: 0 4px 0 var(--ink); color: var(--ink); font-family: var(--rounded); }
-.save-prompt button { border: 2px solid var(--ink); background: #fff; color: var(--ink); font-family: var(--rounded); }
+.save-prompt button { border: 2px solid var(--ink); background: var(--light); color: var(--ink); font-family: var(--rounded); }
 .save-prompt #saveYesBtn { background: var(--teal); }
 
 /* The bar at the top */
