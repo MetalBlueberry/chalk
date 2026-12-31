@@ -233,7 +233,8 @@
     const engaged = !grounded || now.hands.length || g.hooked || g.cord || g.carry || g.tied ||
       g.draws.some(Boolean) || hasDraws(now);
     if (!take) {
-      if (!engaged) {
+      // Until the score of a finished climb is put away, its top would count for this attempt too
+      if (!engaged || (grounded && now.tops.length)) {
         stood = now.state; // so an attempt may also start with a foot
         return;
       }
@@ -244,7 +245,7 @@
       return;
     }
     // Cleaned off the wall before leaving the mat: the attempt starts from here
-    if (take.dirty && !take.up && !hasDraws(now)) Object.assign(take, { dirty: false, frames: [] });
+    if (take.dirty && !take.up && !hasDraws(now)) Object.assign(take, { dirty: false, frames: [], reached: new Map() });
     if (!grounded) take.up = true;
     const landed = take.up && grounded;
 
