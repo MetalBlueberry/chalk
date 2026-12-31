@@ -615,7 +615,7 @@
       const slips = now().slipCount;
       think(0.4, 0.7);
       comeDown();
-      page.get('saveYesBtn').fire('click');
+      ChalkClimbs.settle(true);
       const [climbed] = page.saved().slice(-1);
       if (!climbed) throw new Off('topped, but it did not count');
       return { ok: true, time, effort, slips, height, climb: climbed };

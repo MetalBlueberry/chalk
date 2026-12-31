@@ -79,7 +79,6 @@
     set('setInterval', () => 0);
     set('fetch', () => Promise.reject(new Error('offline')));
     set('matchMedia', () => ({ matches: false, addEventListener() {} }));
-    set('MutationObserver', class { observe() {} });
     set('Image', class {});
     set('alert', () => {});
     set('confirm', () => true);
@@ -112,9 +111,9 @@
         global.ChalkClimbs.start();
         this.tick();
       },
-      forget() { // the prompt and the recordings of the attempt before
-        get('saveNoBtn').fire('click');
+      forget() { // the recordings of the attempt before
         const { ChalkClimbs, ChalkMaps, ChalkGame } = global;
+        ChalkClimbs.settle(false);
         ChalkClimbs.forget(ChalkClimbs.yours(ChalkMaps.mapAt(ChalkGame.x)));
       },
       get state() { return global.ChalkGame.practice.state; },

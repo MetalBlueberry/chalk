@@ -52,6 +52,7 @@
   font-weight: 800;
 }
 .overlay:not(.died) .primary-btn { background: var(--yellow); font-weight: 900; }
+.overlay:not(.died) #saveNoBtn { background: var(--light); }
 .overlay:not(.died) .lessons .primary-btn { background: #38bdf8; }
 .overlay:not(.died) .primary-btn:active, .map-nav #mapNameBtn:active { transform: translateY(3px); filter: none; box-shadow: 0 1px 0 var(--ink); }
 .map-filters button.on { border-color: var(--ink); background: var(--teal); }
@@ -164,9 +165,6 @@
 .guide-panel .rules .strain-red { color: #b91c1c; }
 
 /* Keeping a climb */
-.save-prompt { border: 2.5px solid var(--ink); background: var(--paper); box-shadow: 0 4px 0 var(--ink); color: var(--ink); font-family: var(--rounded); }
-.save-prompt button { border: 2px solid var(--ink); background: var(--light); color: var(--ink); font-family: var(--rounded); }
-.save-prompt #saveYesBtn { background: var(--teal); }
 
 /* The bar at the top */
 .effort-meter, .height-pill { border: 2px solid var(--ink); background: var(--paper); backdrop-filter: none; color: var(--ink); font-family: var(--rounded); }

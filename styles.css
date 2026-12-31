@@ -276,6 +276,11 @@ body {
   filter: brightness(0.95);
 }
 
+/* What to do with the climb you just topped */
+.end-choice { display: flex; gap: 10px; }
+.end-choice .primary-btn { flex: 1 1 auto; width: auto; padding: 12px 10px; white-space: nowrap; }
+.end-choice.hidden, #playAgainBtn.hidden { display: none; }
+
 /* Position guide */
 .overlay.guide { padding: 14px; z-index: 11; }
 .overlay.guide.hidden { visibility: hidden; }
@@ -484,13 +489,10 @@ body {
 .maps-add { display: flex; flex-wrap: wrap; gap: 6px; }
 
 /* Recorded climbs */
-.save-prompt { position: absolute; left: 50%; bottom: calc(43% + 56px); transform: translateX(-50%); z-index: 12; display: flex; align-items: center; gap: 6px; width: max-content; max-width: 94%; padding: 6px 6px 6px 12px; border-radius: 999px; background: rgba(15, 23, 42, 0.94); border: 1px solid #5eead4; color: #fff; font: 700 12px system-ui, sans-serif; }
-.save-prompt.inside { position: static; transform: none; flex-wrap: wrap; justify-content: center; max-width: 100%; margin: 0 auto 12px; border-radius: 14px; padding: 8px 12px; }
-.save-prompt button, .show-bar button { border: 0; border-radius: 999px; padding: 7px 12px; background: rgba(255, 255, 255, 0.14); color: #fff; font: 800 12px system-ui, sans-serif; }
-.save-prompt #saveYesBtn { background: #14b8a6; }
+.show-bar button { border: 0; border-radius: 999px; padding: 7px 12px; background: rgba(255, 255, 255, 0.14); color: #fff; font: 800 12px system-ui, sans-serif; }
 .show-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 43%; z-index: 8; display: flex; align-items: center; justify-content: center; gap: 10px; background: rgba(15, 23, 42, 0.92); }
 .show-bar button { padding: 14px 18px; font-size: 14px; }
-.save-prompt.hidden, .save-prompt button.hidden, .show-bar.hidden { display: none; }
+.show-bar.hidden { display: none; }
 body.watching .map-nav, body.watching .map-arrow, body.watching .hud-right .icon-btn, body.watching .shout, body.watching .hint-banner { display: none; }
 body.watching .test-bar { display: none; }
 /* The bot: what it is doing and its button, then its attempts */
@@ -526,7 +528,7 @@ body.watching .test-bar { display: none; }
 @keyframes call-out { 0%, 100% { box-shadow: 0 0 0 0 rgba(45, 212, 191, 0.9); transform: scale(1); } 50% { box-shadow: 0 0 0 9px rgba(45, 212, 191, 0); transform: scale(1.08); } }
 .coach-exit.hidden { display: none; }
 .coach-retry, .coach-next { left: auto; right: 10px; }
-body.tutorial :is(.hud, .map-nav, .map-arrow, #editBtn, #restartBtn, #guideBtn, .top-banner, .hint-banner, .save-prompt, #endOverlay) { display: none !important; }
+body.tutorial :is(.hud, .map-nav, .map-arrow, #editBtn, #restartBtn, #guideBtn, .top-banner, .hint-banner, #endOverlay) { display: none !important; }
 
 /* Announcements go along the bottom of the wall, clear of the climber and of what is above */
 .top-banner, .test-bar:not(.hidden) ~ .top-banner { top: auto; bottom: calc(43% + 6px); left: 10px; transform: none; max-width: calc(100% - 140px); }

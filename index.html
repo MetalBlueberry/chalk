@@ -66,13 +66,6 @@
         </defs>
       </svg>
 
-      <!-- Keep the climb you just topped -->
-      <div class="save-prompt hidden" id="savePrompt" role="status">
-        <span id="saveText"></span>
-        <button type="button" id="saveYesBtn">Save</button>
-        <button type="button" id="saveNoBtn" aria-label="Do not save">✕</button>
-      </div>
-
       <!-- Watching a recorded climb -->
       <div class="show-bar hidden" id="showBar">
         <button type="button" id="showPauseBtn" aria-label="Pause">❚❚</button>
@@ -309,6 +302,10 @@
           <div class="overlay-badge" id="endBadge">TOP!</div>
           <h2 id="endTitle">Route Sent!</h2>
           <p class="overlay-stats" id="endStats"></p>
+          <div class="end-choice hidden" id="endChoice">
+            <button type="button" class="primary-btn" id="saveYesBtn">Save attempt</button>
+            <button type="button" class="primary-btn" id="saveNoBtn">Discard</button>
+          </div>
           <button type="button" class="primary-btn" id="playAgainBtn">
             Climb Again
           </button>

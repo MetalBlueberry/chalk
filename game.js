@@ -75,6 +75,7 @@
   const endStatsEl = document.getElementById('endStats');
   const restartBtn = document.getElementById('restartBtn');
   const playAgainBtn = document.getElementById('playAgainBtn');
+  const endChoiceEl = document.getElementById('endChoice'); // save or discard, in its place
   const topBannerEl = document.getElementById('topBanner');
   const shoutBtn = document.getElementById('shoutBtn');
   const lowerBtn = document.getElementById('lowerBtn');
@@ -152,12 +153,12 @@
   function startGo() {
     Object.assign(state, freshGo(), { leftover: gearOnWall() });
   }
-  // Back on the mat: if a finish was reached, its recording can be saved
+  // Back on the mat: if a finish was reached, its recording can be saved. Returns whether it can, as ChalkClimbs.end
   function endGo() {
-    if (coach || test) return;
+    if (coach || test) return { canSave: false, why: '' };
     const { started, finish, top, leftover, maps } = state;
     const strayed = finish && [...maps].some((i) => i !== window.ChalkMaps.indexAt(finish.x));
-    window.ChalkClimbs.end(started && finish ? { ...top, hold: finish, leftover, strayed } : null);
+    return window.ChalkClimbs.end(started && finish ? { ...top, hold: finish, leftover, strayed } : null);
   }
 
   // What a touch starts from, and leaves behind
@@ -745,10 +746,13 @@
     state.isOnFloor = bothFeetOnFloor && !anyOnHold;
     // Back on the mat without having finished: the next go starts from nothing. A finished one waits for its
     // score to be put away. From marked holds the hands have to be off too
-    if (state.started && !state.done && (state.launch ? state.isOnFloor : bothFeetOnFloor)) {
-      endGo();
-      if (state.top) showBanner('');
-      startGo();
+    if (state.started && !state.done && !state.sent && (state.launch ? state.isOnFloor : bothFeetOnFloor)) {
+      if (state.finish && !coach && !test) routeSent(); // topped, though not clipped in: it can be saved too
+      else {
+        endGo();
+        if (state.top) showBanner('');
+        startGo();
+      }
     }
     // It starts when neither foot is on the floor. From marked holds, once your hands are on them as well
     if (!state.launch) launchBoulder();
@@ -1084,6 +1088,7 @@
     endBadgeEl.classList.add('fall');
     endOverlayEl.classList.add('died');
     endTitleEl.textContent = 'YOU DIED';
+    askToSave(false);
     endStatsEl.textContent =
       `${reason}\nHeight: ${Math.max(0, state.maxHeight).toFixed(1)}m\n` +
       `Effort used: ${Math.round(state.effort)}\n` +
@@ -2488,7 +2493,17 @@
   function newAttempt() {
     startGo();
     endOverlayEl.classList.add('hidden');
-    playAgainBtn.textContent = 'Climb Again';
+  }
+
+  // The end of a climb asks what to do with it. With nothing to save, there is only a button to go on
+  function askToSave(canSave) {
+    endChoiceEl.classList.toggle('hidden', !canSave);
+    playAgainBtn.classList.toggle('hidden', canSave);
+  }
+  // The score is put away: you stay where you are, with the rope still on
+  function moveOn() {
+    if (state.mode === 'playing') newAttempt();
+    else restart();
   }
 
   function routeSent() {
@@ -2496,12 +2511,13 @@
     showBanner('');
     endBadgeEl.textContent = 'TOP!';
     endBadgeEl.classList.remove('fall');
-    endTitleEl.textContent = 'Route Sent!';
-    playAgainBtn.textContent = level.rope && !state.boulderTop ? 'Keep the rope on' : 'Climb Again';
+    endTitleEl.textContent = state.done ? 'Route Sent!' : 'Topped!';
+    const { canSave, why } = endGo();
+    const clipped = state.boulderTop || level.rope ? '' : state.done ? `Clipped in: ${timeAndEffort(state.done)}\n` : 'Not clipped in\n';
     endStatsEl.textContent =
-      `Top: ${timeAndEffort(state.top)}\n${state.boulderTop || level.rope ? '' : `Clipped in: ${timeAndEffort(state.done)}\n`}Slips: ${state.slipCount} · Snaps: ${state.snapCount}`;
+      `Top: ${timeAndEffort(state.top)}\n${clipped}Slips: ${state.slipCount} · Snaps: ${state.snapCount}${why && `\n\n${why}`}`;
+    askToSave(canSave);
     endOverlayEl.classList.remove('hidden');
-    endGo();
   }
 
   // Where a cord waits: a small steel plate bolted to the wall, with an eye the clip closes on.
@@ -3184,7 +3200,13 @@
   onShout(lowerBtn, () => 'LOWER ME!');
   askRopeBtn.addEventListener('click', askRope);
   restartBtn.addEventListener('click', () => restart());
-  playAgainBtn.addEventListener('click', () => ((level.rope || state.boulderTop) && state.done && state.mode === 'playing' ? newAttempt() : restart()));
+  playAgainBtn.addEventListener('click', moveOn);
+  for (const [id, save] of [['saveYesBtn', true], ['saveNoBtn', false]]) {
+    document.getElementById(id).addEventListener('click', () => {
+      window.ChalkClimbs.settle(save);
+      moveOn();
+    });
+  }
 
   // Position guide: the climb is paused while it is open
   const guideOverlayEl = document.getElementById('guideOverlay');

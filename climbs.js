@@ -200,7 +200,7 @@
   // ---------------------------------------------------------------------------
   let tape = null;   // the movement of the go under way: { frames, void }
   let latest = null; // the last there was, also once it proves nothing
-  let pending = [];  // topped, waiting to be saved
+  let pending = null; // topped, waiting to be saved or discarded
   let elapsed = 0;
 
   // Films the go under way. The game says when it starts, what it reached and when it is over
@@ -238,25 +238,30 @@
     if (reel.frames.length > MAX) reel.void = true; // too long to keep
   }
 
-  // The go is over. `score` is what it reached, { hold, time, effort, leftover, strayed }, or null
+  // The go is over. `score` is what it reached, { hold, time, effort, leftover, strayed }, or null.
+  // Returns whether there is a climb to save (settle), and if not, why: { canSave, why }
   function end(score) {
     const reel = tape;
     const now = global.ChalkGame.sample();
     tape = null;
-    if (score && reel?.frames.length > MAX) {
-      if (!pending.length) showPrompt('Not recorded: this climb was too long.', false);
-      return;
-    }
-    if (!score || !reel || reel.void || !now) return;
-    if (score.leftover || score.strayed) {
-      if (!pending.length) {
-        showPrompt(score.leftover ? 'Not recorded: there was gear up from before. CLEAN IT! first next time.'
-          : 'Not recorded: you used holds of the map next door.', false);
-      }
-      return;
-    }
+    pending = null;
+    const no = (why) => ({ canSave: false, why });
+    if (score && reel?.frames.length > MAX) return no('Not recorded: this climb was too long.');
+    if (!score || !reel || reel.void || !now) return no('');
+    if (score.leftover) return no('Not recorded: there was gear up from before. CLEAN IT! first next time.');
+    if (score.strayed) return no('Not recorded: you used holds of the map next door.');
     film(reel, now);
-    keep(reel.frames, now.rope, score);
+    pending = pack(reel.frames, now.rope, score);
+    return { canSave: true, why: '' };
+  }
+
+  // Saves the go that has just ended, or forgets it
+  function settle(save) {
+    if (save && pending) {
+      saved.push(pending);
+      if (!persist()) global.alert('There is no room left to save it. Delete some old climbs.');
+    }
+    pending = null;
   }
 
   // Turns a go into a climb of the map the finish is on
@@ -297,31 +302,6 @@
       gear,
       frames,
     };
-  }
-
-  // Offers the go that has just ended, to be saved
-  function keep(filmed, rope, score) {
-    pending.push(pack(filmed, rope, score));
-    const { time, effort } = score;
-    showPrompt(`Topped in ${time.toFixed(1)}s, effort ${Math.round(effort)}. Save this climb?`, true);
-  }
-
-  // The little prompt after a climb
-  function showPrompt(text, canSave) {
-    $('saveText').textContent = text;
-    $('saveYesBtn').classList.toggle('hidden', !canSave);
-    $('savePrompt').classList.remove('hidden');
-    placePrompt();
-  }
-
-  // While the end-of-climb dialog is up, the prompt is part of it; otherwise it floats over the wall
-  function placePrompt() {
-    const overlay = $('endOverlay');
-    const prompt = $('savePrompt');
-    const inside = !overlay.classList.contains('hidden');
-    if (inside) overlay.querySelector('.overlay-card').insertBefore(prompt, $('playAgainBtn'));
-    else $('phoneFrame').append(prompt);
-    prompt.classList.toggle('inside', inside);
   }
 
   // ---------------------------------------------------------------------------
@@ -515,17 +495,6 @@
   }
 
   function start() {
-    new MutationObserver(placePrompt).observe($('endOverlay'), { attributes: true, attributeFilter: ['class'] });
-    const closePrompt = () => {
-      pending = [];
-      $('savePrompt').classList.add('hidden');
-    };
-    $('saveYesBtn').addEventListener('click', () => {
-      saved.push(...pending);
-      if (!persist()) global.alert('There is no room left to save it. Delete some old climbs.');
-      closePrompt();
-    });
-    $('saveNoBtn').addEventListener('click', closePrompt);
     $('howBtn').addEventListener('click', ask);
     $('howCloseBtn').addEventListener('click', () => $('howOverlay').classList.add('hidden'));
     $('showPauseBtn').addEventListener('click', () => {
@@ -539,5 +508,5 @@
     $('showStopBtn').addEventListener('click', leave);
   }
 
-  global.ChalkClimbs = { start, record, end, soFar, add, has, routeName, watch, play, stop, absorb, yours, forget, proves, ship, isShipped, proof, progress, warning, clean, slim };
+  global.ChalkClimbs = { start, record, end, settle, soFar, add, has, routeName, watch, play, stop, absorb, yours, forget, proves, ship, isShipped, proof, progress, warning, clean, slim };
 })(window);
