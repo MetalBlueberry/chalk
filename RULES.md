@@ -59,6 +59,7 @@ The lessons (`tutorial.js`, T1) teach it by doing. The **?** screen keeps the ho
 | C4 | Pulling the body up peels the first foot off easily. The last foot holds and stops you at the top of your reach; it only comes off with a much harder, deliberate pull (a pull-up). A foot pulled off is not replanted while you drag out of its reach. The last hand is the same: it takes a harder pull, but it does come off, so you can let go of it for a posed hand to reach a far hold. A long body drag counts for more, so you can pull to any side. |
 | C5 | A hold takes one limb (a big one two, see G5). Grabbing one that is full, with a hand or a foot, releases whatever was there. One exception: a foot never takes the hold of your only hand, neither dragged there nor on a body drag. |
 | C6 | A limb let go in the air keeps its position from the shoulder or hip instead of dangling, and moves with the body, so a body drag can carry it further than it could reach. Holding it there is a light job: it costs a little effort and slowly tires the limb, more the further it is from where it would hang, until it drops. A posed limb shows **STOP POSE** on its button; a tap there lets it hang. Grabbing keeps the tiredness (`poiseTireRate`, `poiseEffortDrain`, `poiseMinStrain`). |
+| C7 | Breaking the pose of a hand that holds something lets go of it; its button then says **LET GO**. A cord is pulled up (F2a), a quickdraw falls to the mat and is gone after a few seconds (`litterTime`), and the rope end falls, for your partner to pick up again. An arm too tired to hold the pose does the same, except that a cord just goes back to its place if you stand on the mat. In lessons the cord always goes back. |
 
 ## Finish and auto belay
 
@@ -66,6 +67,7 @@ The lessons (`tutorial.js`, T1) teach it by doing. The **?** screen keeps the ho
 |---|---|---|
 | F1 | On auto belay (on rope, see RP14; on a boulder, BL1), a hand on a finish block shows the time and effort so far. The climb goes on: the route is not done yet. Back on the mat without having clipped, the message goes away and the next go starts fresh. | |
 | F2 | Each auto belay cord waits with its clip near the mat. A free hand takes it by resting on the clip for a moment; bringing it to the waist hooks you in, and you climb with it. Until you hook in, that hand keeps the cord and cannot grab a hold. To put it back, take it to where it waited and let go there. | `cordReach`, `cordDwell`, `belayClipY` |
+| F2a | Let go of the clip anywhere else (C7) and the cord is pulled up to its device, out of your way. To get it back, tap **GET THE CLIP!** on the mat, or climb up and take it there. It is also down again when you come back from another map or restart. | `cordUpSpeed`, `cordDownSpeed` |
 | F3 | The route is done, and time and effort stop, once you touch the finish clipped in. Clipping in after touching it does not count: it starts a new climb. The score shows once you are back on the mat, lowered or climbing down. | |
 | F4 | Hooked, nothing lets go by itself. When no hand holds and no foot is on the mat (you let go, or slip), the belay lowers you at once. Before the finish you land still hooked and carry on. Not hooked, your feet hold you as in E12, then you fall, and the screen says YOU DIED. | `lowerSpeed` |
 | F5 | Auto belays are placed in the editor (**✎ → Belay**). A saved wall that never had any gets one above each finish. | |
@@ -80,7 +82,7 @@ The lessons (`tutorial.js`, T1) teach it by doing. The **?** screen keeps the ho
 
 ## Rope climbing
 
-Standing below a route with bolts, ask your partner with **Rope, please!**, and send them off with **No rope, thanks** (or use the Rope button in the editor); it replaces the auto belays with bolts and anchors.
+Standing below a route with bolts, ask your partner with **Rope, please!**, and send them off with **No rope, thanks** (or use the Rope button in the editor); the auto belay cords are pulled up while the rope is out. Bolts, anchors and belays are always on the wall, but only the ones you are using work, and only their end says FINISH.
 
 | # | Rule | Setting |
 |---|---|---|
@@ -91,7 +93,7 @@ Standing below a route with bolts, ask your partner with **Rope, please!**, and 
 | RP5 | Each hand takes a quickdraw from its own side of the waist by holding there. Come back to hang it up again. | `drawTakeTime`, `drawReturnTime` |
 | RP6 | A hand with a quickdraw or the rope cannot grab holds. | |
 | RP7 | A quickdraw hangs on a free bolt the moment a hand brings it there, by dragging the hand or the body. | `boltSnapRadius` |
-| RP8 | Tied, with a quickdraw or anchor nearby, a free hand takes the rope at the waist. Holding it there clips it. Lift the finger and the arm stays posed with the rope, and clips when your body brings it there. Let go at the waist, or tap **STOP POSE**, to drop it; an arm too tired to hold the pose drops it too. With no slack (after **TAKE!** or a catch) there is no rope to pull up. | `clipTime` |
+| RP8 | Tied, with a quickdraw or anchor nearby, a free hand takes the rope at the waist. Holding it there clips it. Lift the finger and the arm stays posed with the rope, and clips when your body brings it there. Let go at the waist, or tap **LET GO**, to drop it; an arm too tired to hold the pose drops it too. With no slack (after **TAKE!** or a catch) there is no rope to pull up. | `clipTime` |
 | RP9 | With no hand on and no foot on the floor or on a hold (see E12), the highest clip catches you. You drop at least a little, plus twice your height above the clip. With nothing clipped, or too much rope out, you hit the floor (D1). | `catchSlack` |
 | RP10 | A badly tied knot gives way as soon as it takes your weight; the fall follows D1. The rope runs out of every quickdraw and you start again from the mat; the quickdraws stay up, to clean as usual. | |
 | RP11 | Sitting on the rope you rest fully: no effort, no slips. With nothing held you cannot pull yourself up: your weight stays at the end of the rope and you can only swing. | |

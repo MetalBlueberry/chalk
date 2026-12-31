@@ -80,6 +80,9 @@
     noHandDrainSlow: 0.12,    // fatigue/sec for the legs with no hand on: straight and balanced
     noHandDrainFast: 2.2,     // and already strained: about half a second to react
     belayClipY: 0.9,          // the free end of an auto belay cord waits here, near the mat (m)
+    cordUpSpeed: 5,           // a cord let go is pulled up to its device (m/s)...
+    cordDownSpeed: 2.5,       // ...and comes back down slower when you ask for it
+    litterTime: 3,            // seconds a dropped quickdraw lies on the mat
     cordReach: 0.14,          // how close a passing hand takes the clip at the end of the cord (m)
     cordDwell: 0.2,           // the hand has to stay on the clip this long, so a passing swipe misses it (s)
     unhookTime: 1,            // a hand has to stay at the waist this long to take the belay off (s)

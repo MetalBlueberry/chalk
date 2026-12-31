@@ -288,6 +288,7 @@
         cord: s.cord && [s.cord[0], local(s.cord[1]), s.cord[2]],
         placed: s.placed.map(move),
         clipped: s.clipped.map(move),
+        ...(s.up ? { up: s.up.map(move) } : {}),
       }]);
     });
     pending.push({
@@ -349,6 +350,7 @@
       cord: g.cord && [g.cord[0], g.cord[1] + shift, g.cord[2]],
       placed: (g.placed || []).map(at),
       clipped: (g.clipped || []).map(at),
+      up: (Array.isArray(g.up) ? g.up : []).filter(Array.isArray).map(at),
     }]);
     show = { frames, gear, fps: [5, 10, 20].includes(climb.fps) ? climb.fps : 10, t: 0, rest: 0, speed: 1, paused: false, part: 'in' };
     game.watch(style(climb) === 'rope', frames[0].map((v) => v / 100));
