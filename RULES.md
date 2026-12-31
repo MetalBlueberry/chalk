@@ -97,7 +97,7 @@ Standing below a route with bolts, ask your partner with **Rope, please!**, and 
 | RP6 | A hand with a quickdraw or the rope cannot grab holds. | |
 | RP7 | A quickdraw hangs on a free bolt the moment a hand brings it there, by dragging the hand or the body. | `boltSnapRadius` |
 | RP8 | Tied, with a quickdraw or anchor nearby, a free hand takes the rope at the waist. Holding it there clips it. Lift the finger and the arm stays posed with the rope, and clips when your body brings it there. Let go at the waist, or tap **LET GO**, to drop it. With no slack (after **TAKE!** or a catch) there is no rope to pull up. | `clipTime` |
-| RP9 | With no hand on and no foot on the floor or on a hold (see E12), the highest clip catches you. You drop at least a little, plus twice your height above the clip. With nothing clipped, or too much rope out, you hit the floor (D1). | `catchSlack` |
+| RP9 | With no hand on and no foot on the floor or on a hold (see E12), the last clip catches you. You drop at least a little, plus twice your height above the clip. With nothing clipped, or too much rope out, you hit the floor (D1). | `catchSlack` |
 | RP10 | A badly tied knot gives way as soon as it takes your weight; the fall follows D1. The rope runs out of every quickdraw and you start again from the mat; the quickdraws stay up, to clean as usual. | |
 | RP11 | Sitting on the rope you rest fully: no effort, no slips. With nothing held you cannot pull yourself up: your weight stays at the end of the rope and you can only swing. | |
 | RP12 | Climbing normally the rope does nothing, and the only shout is **TAKE!**. It holds you if a clip is above your waist, and drops you if not. | |
