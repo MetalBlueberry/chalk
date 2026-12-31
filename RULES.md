@@ -14,7 +14,7 @@ share of its full strength in use, at its weakest part: elbow or knee, shoulder 
 human values, **not fitted to the poses**: if one feels wrong, change the overall `FITNESS`, or how fast limbs tire, before the
 balance between the parts. The rules below are what should come out of it. Your weight hangs a little out from the wall, so your
 hands always have to pull you in: that is what makes slopers and badly turned edges tire you. Always by the same distance: hips
-close to the wall, drop knees and a flagging foot pressing on the wall are not there yet. The H poses show each kind of hold. The ? screen lists these rules for players, with its numbers taken from `strain.js` (`LIMITS`, `tireRate`). `?model=old` in the address plays with the model before.
+close to the wall, drop knees and a flagging foot pressing on the wall are not there yet. The H poses show each kind of hold. The ? screen lists these rules for players, with its numbers taken from `strain.js` (`LIMITS`, `tireRate`).
 
 | # | Rule | Checked by (pose) | Tuning |
 |---|---|---|---|

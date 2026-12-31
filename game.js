@@ -27,8 +27,7 @@
     minLimbDist,
     getBodyAnchors,
   } = window.ChalkPhysics;
-  // While the new strain model is on trial, ?model=old in the address plays with the one before
-  const { evaluatePose } = new URLSearchParams(window.location.search).get('model') === 'old' ? window.ChalkPhysics : window.ChalkStrain;
+  const { evaluatePose, advise } = window.ChalkStrain;
 
   const { paletteFor, radiusOf, drawHold } = window.ChalkHolds;
 
@@ -854,7 +853,7 @@
     }
 
     // -------------------------------------------------------------------------
-    // Per-Limb Tension, Recovery, Slip & Effort (shared physics.js)
+    // Per-Limb Tension, Recovery, Slip & Effort (strain.js)
     // -------------------------------------------------------------------------
     if (state.mode !== 'playing') {
       state.effortRate = 0;
@@ -883,7 +882,7 @@
       const limb = state.limbs[k];
       const hold = onWall && !ropeTaut() && limb.holdId !== null ? getHoldById(limb.holdId) : null;
       let dial = state.dials[k];
-      if (hold?.kind === 'edge' && evaluation.forces) {
+      if (hold?.kind === 'edge') {
         if (dial?.hold !== hold) dial = state.dials[k] = { hold, way: null, show: 0 };
         const pull = (evaluation.forces[k] || [0, 0]).map((v) => -v);
         const size = Math.hypot(...pull);
@@ -897,9 +896,9 @@
     state.adviceT = (state.adviceT || 0) - dt;
     if (state.adviceT <= 0) {
       state.adviceT = 0.25;
-      state.advice = onWall && !ropeTaut() && evaluation.tire
-        ? window.ChalkStrain.advise(state.pelvisX, state.pelvisY, state.tilt, state.limbs, state.advice) : {};
-      state.recovers = evaluation.tire && LIMB_KEYS.filter((k) => evaluation.tire[k] < 0);
+      state.advice = onWall && !ropeTaut()
+        ? advise(state.pelvisX, state.pelvisY, state.tilt, state.limbs, state.advice) : {};
+      state.recovers = LIMB_KEYS.filter((k) => evaluation.tire[k] < 0);
     }
 
     // With no hand on, the legs hold everything, and give out fast unless they are well placed
@@ -942,20 +941,11 @@
         }
       } else if (!isAnchored || (state.isOnFloor && limb.onFloor)) {
         limb.fatigue = Math.max(0, limb.fatigue - (limb.sore ? CONFIG.soreRecoveryRate
-          : CONFIG.freeRecoveryRate * (onWall && evaluation.tire ? CONFIG.wallRecovery : 1)) * dt);
+          : CONFIG.freeRecoveryRate * (onWall ? CONFIG.wallRecovery : 1)) * dt);
         if (limb.fatigue === 0) limb.sore = false;
-      } else if (evaluation.tire) {
+      } else {
         const rate = evaluation.tire[k];
         limb.fatigue = clamp(limb.fatigue + rate * (rate > 0 ? 1 + limb.sweat * CONFIG.sweatPenalty : 1) * dt, 0, 1);
-      } else if (limb.tension <= CONFIG.steadyMax) { // from here on, only the old model
-        // A rest, or a long limb on a good hold, recovers; anything else easy only holds you where you are
-        if ((evaluation.resting || evaluation.heals[k]) && limb.tension <= CONFIG.restThreshold) {
-          limb.fatigue = Math.max(0, limb.fatigue - CONFIG.holdRecoveryRate * dt);
-        }
-      } else {
-        const excess = (limb.tension - CONFIG.restThreshold) / (1 - CONFIG.restThreshold);
-        const slippery = 1 + limb.sweat * CONFIG.sweatPenalty;
-        limb.fatigue = clamp(limb.fatigue + CONFIG.fatigueRate * excess * slippery * dt, 0, 1);
       }
       updateSweat(limb, dt, onWall);
 

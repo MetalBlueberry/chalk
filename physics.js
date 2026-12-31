@@ -1,6 +1,5 @@
-/* Chalk — Shared Physics, 2-Bone IK & Load-Based Tension Model
- * Exposed as window.ChalkPhysics so both index.html (game) and poses.html (pose validator)
- * execute the exact same math.
+/* Chalk — what the game, the ? screen and poses.html share: tuning, the body's proportions, 2-bone IK and
+ * the benchmark poses. How hard each limb works is in strain.js. Exposed as window.ChalkPhysics.
  */
 (function (global) {
   'use strict';
@@ -42,26 +41,15 @@
     greenMax: 0.34,
     yellowMax: 0.66,
 
-    // Two-tier energy & recovery tuning
-    restThreshold: 0.34,     // <= green recovers limb fatigue, but only in a true rest
-    healElbowDeg: 135,       // a limb this long, on a good hold and in the green, recovers...
-    healKneeDeg: 125,        // ...even outside a true rest
-    holdingTension: 0.4,     // what a hand that cannot recover shows at least: a little yellow
-    steadyMax: 0.42,         // up to here a limb neither tires nor recovers
-    fatigueRate: 0.30,       // fatigue/sec at max stress
-    holdRecoveryRate: 0.18,  // recovery/sec while resting on hold
+    // Energy and recovery
+    restThreshold: 0.34,     // a limb working less than this is at ease: no groan, and steady legs with no hand on
+    holdRecoveryRate: 0.18,  // recovery/sec while the rope holds you
     freeRecoveryRate: 0.30,  // recovery/sec while dangling free
     wallRecovery: 0.37,      // share of that when hanging on the wall: a bad position has to cost something
     slipFatigueReset: 0.52,
-    stressCoreDrain: 6.8,    // spillover core drain/sec per stressed limb
     bodySensitivity: 0.0046,
     dragFine: 90,             // a body drag longer than this (px)...
     dragBoost: 3,             // ...counts this many times over for the rest of the way
-    straightJointDeg: 150,    // at or above this a limb counts as extended (see RULES.md)
-    bentJointDeg: 115,        // at or below this it counts as fully bent
-    straightMaxTension: 0.52, // an extended limb never works harder than this (medium)
-    restKneeDeg: 90,          // resting needs both knees at least this open
-    restFootMargin: 0.06,     // how far past a foot the hips may hang and still rest (m)
     sweatRate: 0.07,          // chalk, then sweat, on a hand in the red: from chalked to soaked in about 14 s; slower the less it works
     sweatPenalty: 1,          // extra fatigue at full sweat: 1 = tires twice as fast
     chalkTime: 0.9,           // seconds a hand stays in the bag to get dry
@@ -84,24 +72,7 @@
     belayerSpeed: 2.0,        // m/s along the mat
     chalkDrop: 0.04,         // the chalk bag sits this far below the hips...
     harnessRise: 0.13,        // ...and the belay clips on this far above them (m)
-    sloperGrip: 1.45,         // a hand on a sloper works this much harder...
-    sloperExtra: 0.08,        // ...plus this, so it never feels like a jug
-    edgeHandCone: 45,         // degrees off the good direction an edge still feels like a jug (hands)
-    edgeFootCone: 60,         // ...and for feet
-    edgeFalloff: 45,          // degrees past the cone until it is as bad as it gets
-    edgePenalty: 0.7,         // tension added on a badly loaded edge
-    workDrain: 0.6,           // every other position on the wall costs at least this (core/sec)
-    // One hand and one foot: effort rises as the arm and leg fold (see RULES.md E10)
-    foldedElbowDeg: 95,       // at or below this the arm counts as fully bent
-    foldedKneeDeg: 80,        // ...and the leg
-    oneLimbFoldDrain: 2.9,    // extra effort/sec for each of the two that is fully bent
-    bothFoldedDrain: 0.8,     // ...and a bit more when both are
-    swingFull: 0.26,          // hips this far past your feet (m) is as bad as a swing gets
-    swingArm: 0.75,           // extra tension on the arm opposite the lean, at the worst
-    swingLeg: 0.3,            // ...and on the leg carrying you
-    footSupportForRest: 0.4,  // feet must carry this share before a straight arm counts as resting
-    twoArmHangDrain: 2.5,     // extra core drain/sec hanging with no foot support
-    oneArmHangDrain: 8,       // ...and when only one hand is on
+    footSupportForRest: 0.4,  // with your feet carrying this share, moving a hand costs no burst of effort
     footMaxAboveHip: 0.10,    // highest a foot can be lifted, relative to the hip (m)
     highFootTireRate: 0.6,    // fatigue/sec for a foot above that, plus this much more
     highFootTireGain: 5,      // per metre further up (see RULES.md E11)
@@ -159,26 +130,6 @@
   const dist = (ax, ay, bx, by) => Math.hypot(bx - ax, by - ay);
   const radToDeg = (r) => (r * 180) / Math.PI;
   const degToRad = (d) => (d * Math.PI) / 180;
-
-  // How tiring a position is, as shown to the player
-  function effortOf(ev) {
-    const peak = Math.max(...Object.values(ev.tensions));
-    if (ev.coreDrain < 0.5 && peak <= CONFIG.greenMax) return 'Rest';
-    if (ev.coreDrain < 2) return 'Easy';
-    if (ev.coreDrain < 5) return 'Tiring';
-    if (ev.coreDrain < 10) return 'Hard';
-    return 'Very hard';
-  }
-
-  // Extended limbs rest on the skeleton: cap their tension, fading out as the joint bends
-  function relieveStraightLimb(tension, jointAngleDeg) {
-    const bent = clamp(
-      (CONFIG.straightJointDeg - jointAngleDeg) / (CONFIG.straightJointDeg - CONFIG.bentJointDeg),
-      0,
-      1
-    );
-    return lerp(Math.min(tension, CONFIG.straightMaxTension), tension, bent);
-  }
 
   // Closest a hand/foot can get to its shoulder/hip before the joint folds past its limit
   function minLimbDist(isArm) {
@@ -347,319 +298,6 @@
       );
     }
     return { body, ik };
-  }
-
-  // 0 when the limb loads an edge the right way, up to 1 the further off it is (see holds.js for `dir`).
-  // The force goes along the forearm or shin: a hand pulls from the hold towards its elbow, a foot
-  // pushes from its knee into the hold.
-  function edgeMisload(dir, limb, joint, isArm) {
-    const sign = isArm ? 1 : -1;
-    const lx = (joint.jointX - limb.x) * sign;
-    const ly = (joint.jointY - limb.y) * sign;
-    const want = degToRad(dir);
-    const cos = (lx * Math.sin(want) - ly * Math.cos(want)) / (Math.hypot(lx, ly) || 1);
-    const off = radToDeg(Math.acos(clamp(cos, -1, 1)));
-    const cone = isArm ? CONFIG.edgeHandCone : CONFIG.edgeFootCone;
-    return clamp((off - cone) / CONFIG.edgeFalloff, 0, 1);
-  }
-
-  /* Load x Leverage tension evaluator
-   * Core principles:
-   *   1. When feet are beneath the CoM, feet carry most of the weight so hands stay light/green.
-   *   2. Straight-arm dead hang (no feet) = yellow (tiring, not red).
-   *   3. Bent-arm lock-off under heavy load = red.
-   *   4. Athletic crouch (~90-140 deg knee under hips) stays green; deep cramped high-step or wide splay turns yellow/red.
-   *   5. Moderate bent arms while crouching on solid feet stay green with only a slight slow core drain.
-   */
-  function evaluatePose(pelvisX, pelvisY, tilt, limbs, onWall) {
-    const { body, ik } = computeSkeleton(pelvisX, pelvisY, tilt, limbs);
-    const result = {
-      body,
-      ik,
-      tensions: { LH: 0, RH: 0, LF: 0, RF: 0 },
-      bands: { LH: 'green', RH: 'green', LF: 'green', RF: 'green' },
-      footSupport: 0,
-      handLoad: 0,
-      outsidePenalty: 0,
-      coreDrain: 0,
-      offAngle: {},     // 0..1 per limb on a badly loaded edge
-      resting: true,    // a true rest: every limb recovers (see below)
-      heals: {},        // outside one, the limbs that still recover
-    };
-
-    if (!onWall) {
-      result.tensions = { LH: 0.04, RH: 0.04, LF: 0.06, RF: 0.06 };
-      return result;
-    }
-
-    const activeFeet = LIMB_KEYS.filter(
-      (k) => !LIMB_META[k].isArm && (limbs[k].anchored ?? (limbs[k].holdId !== null || limbs[k].onFloor))
-    );
-    const activeHands = LIMB_KEYS.filter(
-      (k) => LIMB_META[k].isArm && (limbs[k].anchored ?? (limbs[k].holdId !== null))
-    );
-
-    // 1. Horizontal balance relative to feet base of support
-    //    Key invariant: adding another foot ONLY adds support (never hurts an already-balanced pose).
-    let footSupport = 0;
-    let outsidePenalty = 0;
-    let supportCenterX = pelvisX;
-    const footShares = {};
-    const footCaps = {};
-
-    if (activeFeet.length > 0) {
-      const fxs = activeFeet.map((k) => limbs[k].x);
-      const minFX = Math.min(...fxs);
-      const maxFX = Math.max(...fxs);
-      supportCenterX = fxs.reduce((a, b) => a + b, 0) / fxs.length;
-
-      // Comfortable stance margin around the feet. The same for one foot or two: a second foot must never narrow it (E5)
-      const margin = 0.12;
-      const distOutside =
-        pelvisX < minFX - margin ? (minFX - margin) - pelvisX :
-        pelvisX > maxFX + margin ? pelvisX - (maxFX + margin) : 0;
-      outsidePenalty = clamp(distOutside / CONFIG.swingFull, 0, 1);
-
-      let totalWeight = 0;
-      const capList = [];
-
-      for (const k of activeFeet) {
-        const f = limbs[k];
-        const anchor = body.anchors[k];
-        const dx = Math.abs(f.x - anchor.x);
-        const dy = Math.max(0.05, pelvisY - f.y);
-        const angleFromVertDeg = radToDeg(Math.atan2(dx, dy));
-
-        // How cleanly this single foot sits beneath the CoM and can hold weight
-        const belowFactor = f.y < pelvisY - 0.10
-          ? 1
-          : clamp(1 - (f.y - (pelvisY - 0.10)) / 0.42, 0.06, 1);
-        const vertFactor = clamp(1 - (angleFromVertDeg - 26) / 48, 0.08, 1);
-        const horizProx = 1 / (0.16 + Math.abs(f.x - pelvisX) * 2.2);
-        const cap = belowFactor * vertFactor;
-        footCaps[k] = cap;
-        capList.push(cap);
-
-        // Actual weight share: well-positioned feet right under CoM carry the load;
-        // high/wide free feet added onto a hold carry very little until you shift weight onto them!
-        const w = Math.pow(belowFactor, 1.8) * Math.pow(vertFactor, 1.6) * horizProx;
-        footShares[k] = w;
-        totalWeight += w;
-      }
-
-      // A deeply bent high leg carries little while a lower leg is still on a hold.
-      // Take that lower foot off and the bent leg gets all of it.
-      totalWeight = 0;
-      for (const k of activeFeet) {
-        const deepBend = clamp((100 - ik[k].jointAngleDeg) / 50, 0, 1);
-        const backup = Math.max(
-          0,
-          ...activeFeet.filter((o) => limbs[o].y < limbs[k].y - 0.2).map((o) => footCaps[o])
-        );
-        footShares[k] *= 1 - 0.92 * deepBend * clamp(backup / 0.5, 0, 1);
-        totalWeight += footShares[k];
-      }
-
-      for (const k of activeFeet) {
-        footShares[k] /= Math.max(0.0001, totalWeight);
-      }
-
-      // Best foot carries up to 68%; a second foot only ADDS support (never averages it down!)
-      capList.sort((a, b) => b - a);
-      const rawSupport = capList.length === 1
-        ? capList[0] * 0.68
-        : Math.min(0.86, capList[0] * 0.68 + capList[1] * 0.28);
-      footSupport = clamp(rawSupport * (1 - 0.60 * outsidePenalty), 0, 0.86);
-    }
-
-    const handLoad = activeHands.length > 0 ? clamp(1 - footSupport, 0.14, 1.0) : 0;
-    result.footSupport = footSupport;
-    result.handLoad = handLoad;
-    result.outsidePenalty = outsidePenalty;
-
-    // 0 = hanging from the arms alone, 1 = legs carrying enough for a straight arm to rest
-    const legHelp = clamp(footSupport / CONFIG.footSupportForRest, 0, 1);
-
-    // 2. Per-limb tension from load × leverage
-    let coreDrain = 0;
-    let totalArmBendDrain = 0;
-
-    for (const k of activeHands) {
-      const limb = limbs[k];
-      const meta = LIMB_META[k];
-      const limbIK = ik[k];
-
-      // Off-balance barn-door pulls disproportionately on the opposite-side arm
-      const comDir = Math.sign(pelvisX - supportCenterX);
-      const isCounterArm = outsidePenalty > 0.1 && meta.side === -comDir;
-      const baseShare = handLoad / activeHands.length;
-
-      // Elbow bend cost: straight (>=150°) = 0, slight bend = tiny, sharp lock-off (<115°) = high
-      const elbowDeg = limbIK.jointAngleDeg;
-      const bendCost =
-        elbowDeg >= 150 ? 0 :
-        elbowDeg >= 115 ? ((150 - elbowDeg) / 35) * 0.28 :
-        clamp(0.28 + ((115 - elbowDeg) / 68) * 0.72, 0.28, 1);
-
-      // Hand below shoulder = mantle/push awkwardness
-      const belowShoulder = limb.y < limbIK.rootY - 0.04
-        ? clamp((limbIK.rootY - 0.04 - limb.y) / 0.34, 0, 0.42)
-        : 0;
-
-      // Base hang load gives ~0.46 (solid YELLOW) on 2-arm straight dead hang
-      // and ~0.92 (RED) on 1-arm straight hang
-      const baseHang = baseShare * 0.92;
-      const lockOff = baseShare * bendCost * 1.15;
-      const mantle = baseShare * belowShoulder * 0.50;
-      const sidePull = outsidePenalty * (isCounterArm ? CONFIG.swingArm : 0.15);
-
-      // A straight arm saves muscle on your weight, but not on holding you against a swing
-      const rawTension = clamp(baseHang + lockOff + mantle, 0, 1);
-      const tension = clamp(lerp(rawTension, relieveStraightLimb(rawTension, elbowDeg), legHelp) + sidePull, 0, 1);
-      result.tensions[k] = tension;
-      result.bands[k] = stressToBand(tension);
-
-      // Mild slow drain if arms are bent even while balanced on feet
-      if (bendCost > 0.18 && footSupport > 0.55) {
-        totalArmBendDrain += (bendCost - 0.18) * 0.9;
-      }
-
-      if (tension > CONFIG.restThreshold) {
-        const spill = (tension - CONFIG.restThreshold) / (1 - CONFIG.restThreshold);
-        coreDrain += Math.pow(spill, 1.35) * CONFIG.stressCoreDrain;
-      }
-    }
-
-    for (const k of activeFeet) {
-      const limb = limbs[k];
-      const limbIK = ik[k];
-      const kneeDeg = limbIK.jointAngleDeg;
-
-      // Knee bend comfort zone: standing (180°) down to athletic crouch (~92°) stays low/green!
-      const squatCost =
-        kneeDeg >= 100 ? 0 :
-        kneeDeg >= 72 ? ((100 - kneeDeg) / 28) * 0.22 :
-        clamp(0.22 + ((72 - kneeDeg) / 38) * 0.78, 0.22, 1);
-
-      // Foot near or above pelvis height = demanding high-step
-      const highStep = limb.y > pelvisY - 0.20
-        ? clamp((limb.y - (pelvisY - 0.20)) / 0.34, 0, 0.72)
-        : 0;
-
-      // Angle of hip -> foot vector from straight vertical down (wide splay penalty)
-      const fdx = Math.abs(limb.x - limbIK.rootX);
-      const fdy = Math.max(0.05, limbIK.rootY - limb.y);
-      const angleFromVertDeg = radToDeg(Math.atan2(fdx, fdy));
-      const splayCost = angleFromVertDeg <= 30 ? 0 : clamp((angleFromVertDeg - 30) / 30, 0, 1);
-
-      const share = footShares[k] || 0;
-      // True fraction of body weight carried by this foot (no artificial load floor on unloaded feet!)
-      const actualLoad = footSupport * share;
-      const loadFactor = clamp(actualLoad / 0.44, 0, 1.35);
-
-      const baseStand = 0.11;
-      const rawTension = clamp(
-        loadFactor * (baseStand + 0.52 * squatCost + 0.62 * highStep + 0.92 * splayCost) +
-        outsidePenalty * CONFIG.swingLeg * share,
-        0,
-        1
-      );
-      const tension = relieveStraightLimb(rawTension, kneeDeg);
-      result.tensions[k] = tension;
-      result.bands[k] = stressToBand(tension);
-
-      if (tension > CONFIG.restThreshold) {
-        const spill = (tension - CONFIG.restThreshold) / (1 - CONFIG.restThreshold);
-        coreDrain += Math.pow(spill, 1.35) * CONFIG.stressCoreDrain;
-      }
-    }
-
-    // Small base core cost if dead hanging or holding bent arms in a crouch
-    const anyStressed = LIMB_KEYS.some((k) => result.tensions[k] > CONFIG.restThreshold);
-    coreDrain += totalArmBendDrain;
-    if (activeHands.length > 0) {
-      const hangDrain = activeHands.length === 1 ? CONFIG.oneArmHangDrain : CONFIG.twoArmHangDrain;
-      coreDrain += (1 - legHelp) * hangDrain;
-    }
-    if (!anyStressed && footSupport < 0.4) {
-      coreDrain += 0.6;
-    }
-
-    // A true rest: four holds, hips between the feet, and either long arms over open knees, or straight
-    // legs (then the arms may bend). Anything less is Easy at best.
-    const feetX = activeFeet.map((k) => limbs[k].x);
-    const open = (keys, deg) => keys.every((k) => ik[k].jointAngleDeg >= deg);
-    const resting = activeHands.length === 2 && activeFeet.length === 2 &&
-      ((open(activeHands, CONFIG.straightJointDeg) && open(activeFeet, CONFIG.restKneeDeg)) ||
-        open(activeFeet, CONFIG.straightJointDeg)) &&
-      pelvisX >= Math.min(...feetX) - CONFIG.restFootMargin &&
-      pelvisX <= Math.max(...feetX) + CONFIG.restFootMargin;
-    if (resting) {
-      for (const k of LIMB_KEYS) {
-        result.tensions[k] = Math.min(result.tensions[k], CONFIG.greenMax);
-        result.bands[k] = 'green';
-      }
-      coreDrain = 0;
-    } else {
-      coreDrain = Math.max(coreDrain, CONFIG.workDrain);
-    }
-
-    // A long body hangs from one hand and stands on one foot; a compact one has to be held by muscle
-    if (activeHands.length === 1 && activeFeet.length === 1) {
-      const folded = (deg, at) => clamp((CONFIG.straightJointDeg - deg) / (CONFIG.straightJointDeg - at), 0, 1);
-      const arm = folded(ik[activeHands[0]].jointAngleDeg, CONFIG.foldedElbowDeg);
-      const leg = folded(ik[activeFeet[0]].jointAngleDeg, CONFIG.foldedKneeDeg);
-      coreDrain = Math.max(
-        coreDrain,
-        CONFIG.workDrain + CONFIG.oneLimbFoldDrain * (arm + leg) + CONFIG.bothFoldedDrain * arm * leg
-      );
-    }
-
-    // Harder holds push the limb towards red (see holds.js). The extra also counts as effort.
-    const spillDrain = (t) => (t > CONFIG.restThreshold
-      ? Math.pow((t - CONFIG.restThreshold) / (1 - CONFIG.restThreshold), 1.35) * CONFIG.stressCoreDrain
-      : 0);
-    for (const k of [...activeHands, ...activeFeet]) {
-      const grip = limbs[k].grip;
-      if (!grip || !grip.kind) continue;
-      const isArm = LIMB_META[k].isArm;
-      const before = result.tensions[k];
-      let after = before;
-      if (grip.kind === 'sloper' && isArm) {
-        after = before * CONFIG.sloperGrip + CONFIG.sloperExtra;
-      } else if (grip.kind === 'edge') {
-        const misload = (dir) => edgeMisload(dir, limbs[k], ik[k], isArm);
-        let wrong = misload(grip.dir || 0);
-        if (grip.both) wrong = Math.min(wrong, misload((grip.dir || 0) + 180));
-        result.offAngle[k] = wrong;
-        // A foot that carries nothing does not care how it sits
-        const loaded = isArm ? 1 : clamp(footSupport * (footShares[k] || 0) / 0.15, 0, 1);
-        after = before + wrong * loaded * CONFIG.edgePenalty;
-      }
-      after = clamp(after, 0, 1);
-      result.tensions[k] = after;
-      result.bands[k] = stressToBand(after);
-      coreDrain += spillDrain(after) - spillDrain(before);
-    }
-
-    // Outside a true rest a limb still recovers if it is long enough, on a good hold and not working hard.
-    // A hand that does not is shown working, if only a little
-    result.resting = resting;
-    for (const k of [...activeHands, ...activeFeet]) {
-      const isArm = LIMB_META[k].isArm;
-      result.heals[k] = ik[k].jointAngleDeg >= (isArm ? CONFIG.healElbowDeg : CONFIG.healKneeDeg) &&
-        result.tensions[k] <= CONFIG.restThreshold && (result.offAngle[k] || 0) < 0.2 &&
-        !(isArm && limbs[k].grip?.kind === 'sloper');
-    }
-    if (!resting) {
-      for (const k of activeHands.filter((key) => !result.heals[key])) {
-        result.tensions[k] = Math.max(result.tensions[k], CONFIG.holdingTension);
-        result.bands[k] = stressToBand(result.tensions[k]);
-      }
-    }
-
-    result.coreDrain = coreDrain;
-    return result;
   }
 
   // Readable benchmark pose truth table (used by poses.html)
@@ -1236,8 +874,6 @@
     minLimbDist,
     getBodyAnchors,
     computeSkeleton,
-    evaluatePose,
-    effortOf,
     BENCHMARK_POSES,
   };
 })(window);
