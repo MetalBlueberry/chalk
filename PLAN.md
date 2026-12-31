@@ -29,7 +29,7 @@ The portrait screen is divided vertically into two parts:
   - Frames roughly **2.5× the character's height** vertically.
   - Positions the climber in the **lower part** of the viewport (~1.5× character heights visible above so the player can read upcoming holds).
   - Smooth vertical camera follow tracks the climber upward and clamps at the floor mat and above the `TOP` hold.
-  - Compact HUD overlay: **effort counter** (the score), route progress, and restart button. (Individual limb stress/fatigue is shown diegetically on the limbs themselves and mirrored on the control quadrants.)
+  - Compact HUD overlay: **effort counter** (the score), and route progress. (Individual limb stress/fatigue is shown diegetically on the limbs themselves and mirrored on the control quadrants.)
 - **Bottom (~40–45% of height):** Control pad divided into 4 quadrants by a `+`, with a **body control circle** at the center intersection:
   - Top-left: **Left Hand (LH)**
   - Top-right: **Right Hand (RH)**
@@ -197,13 +197,13 @@ effortPerSec = sum over limbs of excessStress(limbTension, limbFatigue)
 - **Win:** Reach the `TOP` hold (default: grab with one hand — easy option to require matching both hands).
 - **Slip (recoverable):** An abused red limb slips off its hold; remaining limbs catch the body with gravity sag, giving the player a chance to recover.
 - **Fail:** Losing both hands (and every foot) off the wall → climber drops onto the crash mat with a quick **Retry** button.
-- **Manual Restart:** Always-accessible small reset button in the top HUD.
+- **Starting over:** Pick the map you are on in the list of maps. There is no restart button.
 
 ---
 
 ## 6. Visual Style — Indoor Climbing Gym
 
-- **Wall:** Warm matte plywood/painted climbing panels with subtle panel seams, wood grain/texture lines, and grid T-nut bolt holes.
+- **Wall:** Climbing panels with seams and a grid of T-nut bolt holes. You pick the look in the settings: Painted (big areas of colour, the default), Folded, Night or Used.
 - **Floor:** Bright blue/teal padded crash mat with soft bevel shading at the bottom of the wall.
 - **Holds:** Colorful rounded matte climbing holds (e.g., teal/orange/yellow) with subtle chalk dusting and rim highlight. `TOP` hold gets a distinct taped/marked tag.
 - **Climber:** Crisp, readable back-view gym climber (tank/t-shirt, athletic pants, climbing shoes, small chalk bag at lower back). Back-view makes LH/RH/LF/RF mapping match the player's own screen directly.

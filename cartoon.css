@@ -11,7 +11,7 @@
 }
 
 /* Panels: a board of the climbing wall, with its rows of bolt holes */
-.maps-panel, .guide-panel, .overlay:not(.died) .overlay-card, .sound-menu {
+.maps-panel, .guide-panel, .overlay:not(.died) .overlay-card, .settings-menu {
   border: 3px solid var(--ink);
   background:
     radial-gradient(circle, rgba(0, 0, 0, 0.2) 2px, transparent 2.6px) 0 0 / 34px 34px,

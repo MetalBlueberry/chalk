@@ -403,10 +403,15 @@ body {
 .overlay.died .primary-btn { max-width: 220px; background: none; border: 1px solid rgba(255, 255, 255, 0.3); box-shadow: none; }
 @keyframes died { from { opacity: 0; transform: scale(0.9); } to { opacity: 1; transform: scale(1.08); } }
 
-.sound-menu { position: absolute; top: 54px; right: 10px; z-index: 6; display: grid; gap: 4px; padding: 8px 14px; border-radius: 14px; background: rgba(15, 23, 42, 0.94); border: 1px solid rgba(255, 255, 255, 0.2); color: #fff; font: 700 13px system-ui, sans-serif; }
-.sound-menu.hidden { display: none; }
-.sound-menu label { display: flex; align-items: center; justify-content: space-between; gap: 18px; padding: 6px 0; }
-.sound-menu input { width: 20px; height: 20px; }
+.settings-menu { position: absolute; top: 54px; right: 10px; z-index: 6; display: grid; gap: 4px; padding: 8px 14px; border-radius: 14px; background: rgba(15, 23, 42, 0.94); border: 1px solid rgba(255, 255, 255, 0.2); color: #fff; font: 700 13px system-ui, sans-serif; }
+.settings-menu.hidden { display: none; }
+.settings-menu label { display: flex; align-items: center; justify-content: space-between; gap: 18px; padding: 6px 0; }
+.settings-menu input { width: 20px; height: 20px; }
+/* A small picture of each wall. The one in use has a yellow frame */
+.wall-choices { display: grid; grid-template-columns: repeat(2, 62px); gap: 8px; margin-top: 4px; padding: 10px 0 4px; border-top: 2px solid rgba(255, 243, 218, 0.3); }
+.wall-choices button { display: grid; gap: 3px; padding: 0; border: 0; background: none; color: inherit; font: inherit; font-size: 12px; cursor: pointer; }
+.wall-choices canvas { width: 62px; height: 62px; box-sizing: border-box; border: 2.5px solid #0f172a; border-radius: 12px; }
+.wall-choices button[aria-pressed="true"] canvas { box-shadow: 0 0 0 3px #facc15; }
 
 .edit-name { position: absolute; top: 56px; left: 10px; z-index: 4; display: flex; align-items: center; gap: 8px; max-width: 60%; height: 32px; padding: 0 12px; border: 0; border-radius: 999px; background: rgba(15, 23, 42, 0.82); color: #fff; font: 800 12px system-ui, sans-serif; }
 .edit-name.hidden { display: none; }
@@ -528,7 +533,7 @@ body.watching .test-bar { display: none; }
 @keyframes call-out { 0%, 100% { box-shadow: 0 0 0 0 rgba(45, 212, 191, 0.9); transform: scale(1); } 50% { box-shadow: 0 0 0 9px rgba(45, 212, 191, 0); transform: scale(1.08); } }
 .coach-exit.hidden { display: none; }
 .coach-retry, .coach-next { left: auto; right: 10px; }
-body.tutorial :is(.hud, .map-nav, .map-arrow, #editBtn, #restartBtn, #guideBtn, .top-banner, .hint-banner, #endOverlay) { display: none !important; }
+body.tutorial :is(.hud, .map-nav, .map-arrow, #editBtn, #guideBtn, .top-banner, .hint-banner, #endOverlay) { display: none !important; }
 
 /* Announcements go along the bottom of the wall, clear of the climber and of what is above */
 .top-banner, .test-bar:not(.hidden) ~ .top-banner { top: auto; bottom: calc(43% + 6px); left: 10px; transform: none; max-width: calc(100% - 140px); }

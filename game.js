@@ -73,7 +73,6 @@
   const endBadgeEl = document.getElementById('endBadge');
   const endTitleEl = document.getElementById('endTitle');
   const endStatsEl = document.getElementById('endStats');
-  const restartBtn = document.getElementById('restartBtn');
   const playAgainBtn = document.getElementById('playAgainBtn');
   const endChoiceEl = document.getElementById('endChoice'); // save or discard, in its place
   const topBannerEl = document.getElementById('topBanner');
@@ -3199,7 +3198,6 @@
   onShout(shoutBtn, shoutLabel);
   onShout(lowerBtn, () => 'LOWER ME!');
   askRopeBtn.addEventListener('click', askRope);
-  restartBtn.addEventListener('click', () => restart());
   playAgainBtn.addEventListener('click', moveOn);
   for (const [id, save] of [['saveYesBtn', true], ['saveNoBtn', false]]) {
     document.getElementById(id).addEventListener('click', () => {
@@ -3234,7 +3232,6 @@
     ctx.clip();
 
     drawGymWall();
-    drawCrashMat();
     drawImages();
     drawLabels();
     drawHolds();
@@ -3290,77 +3287,14 @@
     ctx.restore();
   }
 
-  const wallPictures = new Map();
   // Whether what is at (x, y) on the screen is out of the wall view, with `room` pixels for how big it is
   const offWall = (x, y, room = 60) => x < -room || x > view.width + room || y < -room || y > view.wallHeightPx + room;
 
+  // The wall you picked in the settings, and the mat (walls.js)
   function drawGymWall() {
-    // Warm matte birch/plywood indoor gym backdrop
-    const grad = ctx.createLinearGradient(0, 0, 0, view.wallHeightPx);
-    grad.addColorStop(0, '#e5d9c3');
-    grad.addColorStop(1, '#d3c2a4');
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, view.width, view.wallHeightPx);
-
-    // Plywood panel seams (1.2m tall x 1.3m wide panels) and T-nut holes, across whatever is in view
-    const left = state.camX;
-    const right = left + view.width / view.scale;
-    const top = state.camBottom + view.wallHeightPx / view.scale;
-    const every = (step, from, to, offset, draw) => {
-      for (let v = Math.ceil((from - offset) / step) * step + offset; v <= to; v += step) draw(v);
-    };
-    const line = (x1, y1, x2, y2) => {
-      ctx.beginPath();
-      ctx.moveTo(x1, y1);
-      ctx.lineTo(x2, y2);
-      ctx.stroke();
-    };
-    ctx.strokeStyle = 'rgba(110, 88, 60, 0.22)';
-    ctx.lineWidth = 1.5;
-    every(1.2, 0, top, 0, (y) => line(0, worldToScreenY(y), view.width, worldToScreenY(y)));
-    every(1.3, left, right, 0, (x) => line(worldToScreenX(x), 0, worldToScreenX(x), view.wallHeightPx));
-
-    // The T-nut holes are the same everywhere, so one picture of them moves along with the wall. The mat hides the ones below it
-    const step = 0.35;
-    const size = Math.max(view.width, view.wallHeightPx) + 2 * step * view.scale;
-    const x = worldToScreenX(Math.ceil((left - 0.1 - 0.2) / step) * step + 0.2);
-    const y = worldToScreenY(Math.floor((top + 0.1 - 0.25) / step) * step + 0.25);
-    const from = -size / 2;
-    stamp(ctx, view.dpr, wallPictures, 'holes', `${size} ${view.scale} ${view.dpr}`, x - from, y - from, size / 2 + 3, (own) => {
-      own.fillStyle = 'rgba(92, 72, 48, 0.22)';
-      own.beginPath();
-      for (let py = from; py < size / 2; py += step * view.scale) {
-        for (let px = from; px < size / 2; px += step * view.scale) {
-          own.moveTo(px + 2, py);
-          own.arc(px, py, 2, 0, Math.PI * 2);
-        }
-      }
-      own.fill();
-    });
-  }
-
-  function drawCrashMat() {
-    const matY = worldToScreenY(0);
-    if (matY > view.wallHeightPx + 4) return;
-
-    // Soft contact shadow along wall-mat seam
-    const shadow = ctx.createLinearGradient(0, matY - 12, 0, matY + 4);
-    shadow.addColorStop(0, 'rgba(30, 24, 16, 0)');
-    shadow.addColorStop(1, 'rgba(30, 24, 16, 0.25)');
-    ctx.fillStyle = shadow;
-    ctx.fillRect(0, matY - 12, view.width, 16);
-
-    // Bright indoor gym blue foam crash mat
-    const matGrad = ctx.createLinearGradient(0, matY, 0, view.wallHeightPx);
-    matGrad.addColorStop(0, '#38bdf8');
-    matGrad.addColorStop(0.18, '#0284c7');
-    matGrad.addColorStop(1, '#0369a1');
-    ctx.fillStyle = matGrad;
-    ctx.fillRect(0, matY, view.width, view.wallHeightPx - matY + 4);
-
-    // Top seam highlight
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.35)';
-    ctx.fillRect(0, matY, view.width, 2.5);
+    const at = { width: view.width, height: view.wallHeightPx, x: worldToScreenX(0), y: worldToScreenY(0), scale: view.scale, base: baseScale, dpr: view.dpr };
+    window.ChalkWalls.drawWall(ctx, at);
+    window.ChalkWalls.drawMat(ctx, at);
   }
 
   // Pictures that belong to the layout, painted on the wall behind the holds
@@ -3504,6 +3438,10 @@
         ctx.fillStyle = '#be123c';
         ctx.font = '800 10px system-ui, sans-serif';
         ctx.textAlign = 'center';
+        ctx.strokeStyle = '#fff3da'; // to read it on any wall
+        ctx.lineWidth = 3;
+        ctx.lineJoin = 'round';
+        ctx.strokeText('FINISH', sx, sy - rPx * 1.55);
         ctx.fillText('FINISH', sx, sy - rPx * 1.55);
         ctx.restore();
       }

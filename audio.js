@@ -181,9 +181,9 @@
     else if (!beating) beat(); // a new rate while beating applies from the next beat
   }
 
-  // The speaker button in the top bar
-  const button = document.getElementById('soundBtn');
-  const menu = document.getElementById('soundMenu');
+  // The settings button in the top bar
+  const button = document.getElementById('settingsBtn');
+  const menu = document.getElementById('settingsMenu');
   const show = (open) => {
     menu.classList.toggle('hidden', !open);
     button.setAttribute('aria-expanded', String(open));

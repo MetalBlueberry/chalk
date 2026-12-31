@@ -28,16 +28,7 @@
           <div class="height-pill" id="heightPill">0.0m</div>
           <button type="button" class="icon-btn" id="editBtn" aria-label="Edit the wall" title="Edit the wall">✎</button>
           <button type="button" class="icon-btn" id="guideBtn" aria-label="Position guide" title="Position guide">?</button>
-          <button type="button" class="icon-btn" id="soundBtn" aria-label="Sound" aria-expanded="false" title="Sound"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16.5 9a4 4 0 0 1 0 6M19 6.5a7.5 7.5 0 0 1 0 11"/></svg></button>
-          <button
-            type="button"
-            class="icon-btn"
-            id="restartBtn"
-            aria-label="Restart climb"
-            title="Restart"
-          >
-            ↻
-          </button>
+          <button type="button" class="icon-btn" id="settingsBtn" aria-label="Settings" aria-expanded="false" title="Settings"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="6.5"/><circle cx="12" cy="12" r="2.2"/><path stroke-width="3.6" d="M12 5V3.6M12 19v1.4M5 12H3.6M19 12h1.4M7.05 7.05l-1-1M16.95 16.95l1 1M7.05 16.95l-1 1M16.95 7.05l1-1"/></svg></button>
         </div>
       </header>
 
@@ -73,10 +64,11 @@
         <button type="button" id="showStopBtn">Back to my climb</button>
       </div>
 
-      <!-- What makes noise -->
-      <div class="sound-menu hidden" id="soundMenu">
+      <!-- Settings: what makes noise, and how the wall looks (walls.js adds the choices) -->
+      <div class="settings-menu hidden" id="settingsMenu">
         <label>Voice <input type="checkbox" id="voiceToggle" checked /></label>
         <label>Effects <input type="checkbox" id="effectsToggle" checked /></label>
+        <div class="wall-choices" id="wallChoices" role="group" aria-label="Wall"></div>
       </div>
 
       <!-- Subtle first-touch hint -->
@@ -317,6 +309,7 @@
   <script src="physics.js"></script>
   <script src="strain.js"></script>
   <script src="holds.js"></script>
+  <script src="walls.js"></script>
   <script src="level.js"></script>
   <script src="climbs.js"></script>
   <script src="maps.js"></script>
