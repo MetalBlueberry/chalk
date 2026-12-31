@@ -1815,6 +1815,13 @@
     return 'TAKE!';
   }
 
+  // Everything of yours on the wall comes down. You stay tied in, with what you have in your hands
+  function stripWall() {
+    state.placed = [];
+    state.clipped = [];
+    state.boltLock = { LH: -1, RH: -1 };
+  }
+
   function shout(call) {
     if (!call || (coach && !coach.allows(call))) return;
     if (call === 'JUMP!') {
@@ -1832,11 +1839,8 @@
     }
     spawnFloater(state.belayer.x, 1.75, 'OK!', '#c4b5fd');
     const rope = state.rope;
-    if (call === 'CLEAN IT!') {
-      state.placed = [];
-      state.clipped = [];
-      state.boltLock = { LH: -1, RH: -1 };
-    } else if (call === 'STOP!') {
+    if (call === 'CLEAN IT!') stripWall();
+    else if (call === 'STOP!') {
       rope.lowering = false;
     } else if (call === 'LOWER ME!') {
       letGoAll();
@@ -4360,6 +4364,8 @@
     // `first` is the frame the climb starts with. They come in from off screen, or from where they stand
     watch(rope, first) {
       const you = state;
+      stripWall(); // so you come back to a clean wall
+      unlockRope(); // it may have been held tight by a quickdraw
       show = { state, level, banner: topBannerEl.textContent, over: !endOverlayEl.classList.contains('hidden') };
       level = { ...show.level, rope };
       const x = first[0];
