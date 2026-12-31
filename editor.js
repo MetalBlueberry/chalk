@@ -119,7 +119,7 @@
     if (note) return note.text;
     if (mixing && group.length) return 'Slide to change the colour of everything selected.';
     if (mixing) return selected >= 0 ? 'Slide to change the colour of this hold.' : 'Slide to mix a colour. What you place next will have it.';
-    if (selected >= 0) return `Drag anywhere to move it${pick.kind === 'edge' ? ', or its arrow to turn it' : ''}. Tap away to let go.`;
+    if (selected >= 0) return 'Drag anywhere to move it, or its arrow to turn it. Tap away to let go.';
     if (tab === 'select') return helpMany();
     if (chosenFixture) return 'Drag anywhere to move it. Tap away to let go.';
     return {
@@ -170,7 +170,7 @@
     $('groupActions').classList.toggle('hidden', tab !== 'select' || mixing || many === 'rotate');
     $('turnActions').classList.toggle('hidden', tab !== 'select' || mixing || many !== 'rotate');
     game.setPivot(many === 'rotate' ? pivot : null);
-    for (const b of panel.querySelectorAll('.edge-only')) b.classList.toggle('hidden', mixing || tab !== 'holds' || pick.kind !== 'edge');
+    for (const b of panel.querySelectorAll('.edge-only')) b.classList.toggle('hidden', pick.kind !== 'edge');
     mark($('bothBtn'), pick.kind === 'edge' && pick.both);
     drawIcons();
     for (const b of panel.querySelectorAll('[data-kind]')) mark(b, b.dataset.kind === pick.kind);
@@ -212,7 +212,7 @@
     if (pick.sloper) hold.sloper = true;
     if (pick.big) hold.big = true;
     if (pick.start) hold.start = pick.start;
-    if (pick.kind === 'edge' && pick.dir) hold.dir = pick.dir;
+    if (pick.dir) hold.dir = pick.dir;
     if (pick.kind === 'edge' && pick.both) hold.both = true;
   }
 
@@ -623,8 +623,8 @@
   function paintGroup(level, color) {
     for (const { list, index } of group) if (['holds', 'labels'].includes(list)) level[list][index].color = color;
   }
-  function face(hold, dir) { // which way an edge is loaded
-    if (hold.kind !== 'edge') return;
+  function face(hold, dir) { // how far a hold is turned
+    if (!hold.color || hold.text) return;
     delete hold.dir;
     if (dir % 360) hold.dir = dir % 360;
   }
@@ -798,9 +798,9 @@
       if (!e.button) drag.many = dragOf(world.x, world.y); // with another button of the mouse it scrolls
       return;
     }
-    // With an edge selected, only its handle turns it
+    // With a hold selected, only its handle turns it
     const held = game.level.holds[selected];
-    if (held && held.kind === 'edge') {
+    if (held) {
       const gap = (o) => Math.hypot(o.x - world.x, o.y - world.y);
       const handle = H.handles(held, Math.max(0.45, 40 / game.scale)).sort((a, b) => gap(a) - gap(b))[0];
       if (gap(handle) < Math.max(0.2, 20 / game.scale) && gap(handle) < gap(held)) {

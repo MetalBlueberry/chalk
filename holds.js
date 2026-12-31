@@ -1,7 +1,8 @@
 /* Chalk — the kinds of hold: how each design is drawn, and where hands and feet go on it. Shared by the wall, the
  * guide, the bot and poses.html.
  * A hold is { color, shape, kind?, sloper?, big?, dir?, both? }. No kind means a jug, and any kind can be a sloper.
- * For an edge, `dir` is the way it can be loaded, in degrees: 0 down, 90 right, 180 up (undercling), 270 left;
+ * `dir` is how far it is turned, in degrees to the left. It only matters for the looks, except on an edge, where it is
+ * the way it can be loaded: 0 down, 90 right, 180 up (undercling), 270 left;
  * `both` loads the opposite way too.
  */
 (function (global) {
@@ -47,9 +48,9 @@
     ctx.closePath();
   };
   // A jug with a hole your hand fits in, and that is where it is grabbed. `lip` is the light along its rim: from x,
-  // to x, y
-  const jug = (points, hole, lip, bolt = 0.42) => Object.assign(cornered(points), {
-    hole: typeof hole === 'function' ? hole : cornered(hole, 0.18), lip, bolt,
+  // to x, y; `grab` how far up the middle of the hole is
+  const jug = (points, hole, lip, grab, bolt = 0.42) => Object.assign(cornered(points), {
+    hole: typeof hole === 'function' ? hole : cornered(hole, 0.18), lip, grab, bolt,
   });
   const under = (top, wide) => [[-wide, 0.2 - top], [wide, 0.2 - top], [wide * 0.84, 0.76 - top], [-wide * 0.84, 0.76 - top]];
 
@@ -61,13 +62,13 @@
       cornered([[-1.2, -0.74], [1.2, -0.74], [1.2, 0.74], [-1.2, 0.74]], 0.36), // bucket
       cornered([[-1.35, -0.75], [-0.8, -0.72], [-0.5, -0.36], [0.5, -0.36], [0.8, -0.72], [1.35, -0.75], [1.08, 0.95], [-1.08, 0.95]], 0.3), // horns
       cornered([[-1.25, -0.55], [-0.45, -1.02], [1.05, -0.86], [1.25, 0.3], [0.3, 0.62], [-0.5, 1.12], [-1.15, 0.5]], 0.34), // kidney
-      jug([[-1.25, -0.8], [1.25, -0.8], [0.88, 0.9], [-0.88, 0.9]], under(0.8, 0.9), [-0.9, 0.9, -0.71]), // cup
+      jug([[-1.25, -0.8], [1.25, -0.8], [0.88, 0.9], [-0.88, 0.9]], under(0.8, 0.9), [-0.9, 0.9, -0.71], 0.32), // cup
       jug([[-1.3, -0.8], [1.3, -0.8], [1.2, 0.15], [0.6, 0.95], [-0.6, 0.95], [-1.2, 0.15]], (ctx, r) => { // smile
         ctx.moveTo(-0.95 * r, -0.52 * r);
         ctx.lineTo(0.95 * r, -0.52 * r);
         ctx.bezierCurveTo(0.85 * r, 0.45 * r, -0.85 * r, 0.45 * r, -0.95 * r, -0.52 * r);
         ctx.closePath();
-      }, [-1, 1, -0.7], 0.6),
+      }, [-1, 1, -0.7], 0.2, 0.6),
       cornered([[-0.42, -1.3], [0.42, -1.3], [1.42, 0.62], [1.05, 1.02], [-1.05, 1.02], [-1.42, 0.62]], 0.42), // triangle
     ],
     chip: [
@@ -123,7 +124,12 @@
     ctx.closePath();
   };
 
-  // Where the editor's rotation handles sit: one for each way the edge can be loaded
+  // What is drawn, and how it is stretched: a big edge is a longer rail rather than a fatter one
+  const designOf = (hold) => designsOf(hold)[numberOf(hold)];
+  const shapeOf = (hold) => (kindOf(hold) === 'edge' && !hold.sloper ? edgeBody(designOf(hold), hold.both) : designOf(hold));
+  const stretchOf = (hold) => (!hold.big ? [1, 1] : kindOf(hold) === 'edge' ? [1.15, 0.7] : [1.12, 0.92]);
+
+  // Where the editor's rotation handles sit: one, or one for each way a two-way edge can be loaded
   const handles = (hold, reach = 0.45) => (hold.both ? [0, 180] : [0]).map((turn) => {
     const a = ((hold.dir || 0) + turn) * Math.PI / 180;
     return { turn, x: hold.x + Math.sin(a) * reach, y: hold.y - Math.cos(a) * reach };
@@ -133,53 +139,98 @@
   // Where hands and feet go
   // ---------------------------------------------------------------------------
   const SEAT = 0.085; // from the middle of a big hold to each of its spots (m)
-  // How far the outline of each design reaches above its middle, in hold radii: left, middle and right. For an
-  // edge, its lip
-  const TOPS = {
-    jug: [[0.7, 0.76, 0.82], [0.9, 0.91, 0.93], [0.74, 0.74, 0.74], [0.36, 0.36, 0.36], [1, 0.97, 0.92],
-      [0.32, 0.32, 0.32], [0.2, 0.2, 0.2], [1.17, 1.3, 1.17]], // the two with a hole: the middle of it
-    edge: [[0.42, 0.42, 0.4], [0.25, 0.26, 0.27], [0.25, 0.24, 0.26], [0.58, 0.55, 0.47]],
-    chip: [[0.85, 0.85, 0.85], [0.7, 0.7, 0.7], [1.05, 1.05, 1.05]],
-  };
-  const ROUND_TOPS = {
-    jug: [[1.07, 1.15, 1.07], [1.1, 1.31, 1.1], [0.95, 1.08, 1.09], [1.18, 1.3, 1.18], [0.9, 0.95, 0.9]],
-    edge: [[0.44, 0.45, 0.44], [0.39, 0.4, 0.39], [0.37, 0.38, 0.37], [0.54, 0.55, 0.54]],
-    both: [[0.44, 0.44, 0.44], [0.46, 0.48, 0.46], [0.39, 0.4, 0.39], [0.48, 0.5, 0.48]],
-    chip: [[1, 1, 1], [0.85, 0.85, 0.85], [1.2, 1.2, 1.2]],
-  };
-  // And how far the plain side of an edge reaches the other way
-  const BACKS = [0.41, 0.8, 0.42, 0.58];
-  const ROUND_BACKS = [0.6, 0.95, 0.5, 0.8];
-  // Up from that line (m)
+  // Up from the edge of the rock (m)
   const PLACE = { hand: { jug: -0.025, edge: 0 }, foot: { jug: 0.02, edge: 0.02, chip: 0.02 } };
   // On a sloper jug, the share of the way there: the palm lies on the round part
   const ON_ROUND = { hand: 0.5, foot: 0.75 };
 
-  // Every spot of a hold for a 'hand' or a 'foot': [{ x, y, turn }], where `turn` is the way its lip faces, as `dir`.
-  // A big one has two along it, and a two-way edge has them on both lips. The same number is the same place for both
+  // The outline of a hold as points in metres round its middle, +y up, before it is turned
+  function outlineOf(hold) {
+    const points = [];
+    const [wide, tall] = stretchOf(hold);
+    const add = (x, y) => points.push([x * wide, -y * tall]);
+    let at = [0, 0];
+    const curve = (...p) => { // through its control points, by halving
+      const all = [at, ...p];
+      for (let i = 1; i <= 8; i++) {
+        let left = all;
+        while (left.length > 1) left = left.slice(1).map(([x, y], n) => [left[n][0] + (x - left[n][0]) * i / 8, left[n][1] + (y - left[n][1]) * i / 8]);
+        add(...left[0]);
+      }
+      at = p[p.length - 1];
+    };
+    const pen = {
+      moveTo: (x, y) => curve([x, y]),
+      lineTo: (x, y) => curve([x, y]),
+      quadraticCurveTo: (a, b, x, y) => curve([a, b], [x, y]),
+      bezierCurveTo: (a, b, c, d, x, y) => curve([a, b], [c, d], [x, y]),
+      ellipse(x, y, rx, ry, tilt) {
+        for (let i = 0; i < 48; i++) {
+          const [c, d] = [rx * Math.cos(i * Math.PI / 24), ry * Math.sin(i * Math.PI / 24)];
+          add(x + c * Math.cos(tilt) - d * Math.sin(tilt), y + c * Math.sin(tilt) + d * Math.cos(tilt));
+        }
+      },
+      closePath() {},
+    };
+    // The first step goes there without drawing
+    const move = pen.moveTo;
+    pen.moveTo = (x, y) => { at = [x, y]; add(x, y); pen.moveTo = move; };
+    shapeOf(hold)(pen, radiusOf(hold) * (kindOf(hold) === 'edge' ? 1.15 : 1));
+    return points;
+  }
+  const turnedBy = (degrees) => {
+    const [cos, sin] = [Math.cos(degrees * Math.PI / 180), Math.sin(degrees * Math.PI / 180)];
+    return ([x, y]) => [x * cos - y * sin, x * sin + y * cos];
+  };
+  // How high the rock goes over a place in it
+  function above(points, [x, y]) {
+    let top = y;
+    points.forEach(([ax, ay], i) => {
+      const [bx, by] = points[(i + 1) % points.length];
+      if ((ax <= x) !== (bx <= x)) top = Math.max(top, ay + (by - ay) * (x - ax) / (bx - ax));
+    });
+    return top - y;
+  }
+
+  // Every spot of a hold for a 'hand' or a 'foot': [{ x, y, turn }], where `turn` is the way the hand or foot is turned:
+  // with the lip of an edge, and else upright. A big one has two along it, and a two-way edge has them on both lips.
+  // The same number is the same place for both
   function spotsOf(hold, limb) {
     const kind = kindOf(hold);
     if (kind === 'chip' && limb === 'hand') return [];
-    const edge = kind === 'edge';
-    const round = hold.sloper;
-    const n = numberOf(hold);
-    const r = radiusOf(hold) * (edge ? 1.15 : 1) * (hold.big ? (edge ? 0.7 : 0.92) : 1) * (edge && hold.both ? 1.5 : 1);
-    const tops = (round ? ROUND_TOPS[edge && hold.both ? 'both' : kind] : TOPS[kind])[n];
-    const by = designsOf(hold)[n].hole ? 0 : PLACE[limb][kind] - (edge && round && limb === 'hand' ? 0.02 : 0);
-    const at = (along, up, turn) => {
-      const a = turn * Math.PI / 180;
-      return { x: hold.x + along * Math.cos(a) - up * Math.sin(a), y: hold.y + along * Math.sin(a) + up * Math.cos(a), turn };
-    };
-    const dir = edge ? hold.dir || 0 : 0;
-    // No foot stands under an edge: with the lip facing down it goes on the plain side, which is then on top
-    if (edge && !hold.both && limb === 'foot' && Math.cos(dir * Math.PI / 180) < -0.2) {
-      const up = (round ? ROUND_BACKS : BACKS)[n] * r + by;
-      return (hold.big ? [SEAT, -SEAT] : [0]).map((along) => at(along, up, (dir + 180) % 360));
+    const dir = hold.dir || 0;
+    const outline = outlineOf(hold);
+    const seats = hold.big ? [-SEAT, SEAT] : [0];
+    const spot = ([x, y], turn) => ({ x: hold.x + x, y: hold.y + y, turn });
+
+    if (kind === 'edge') {
+      // The lip that faces `turn`, with the rock turned so that it is on top
+      const lip = (turn, along) => {
+        const up = above(outline.map(turnedBy(dir - turn)), [along, 0]);
+        return spot(turnedBy(turn)([along, up + PLACE[limb].edge - (hold.sloper && limb === 'hand' ? 0.02 : 0)]), turn % 360);
+      };
+      // No foot stands under an edge: with the lip facing down it goes on the plain side, which is then on top
+      const under = !hold.both && limb === 'foot' && Math.cos(dir * Math.PI / 180) < -0.2;
+      if (under) return seats.map((along) => lip(dir + 180, -along));
+      return (hold.both ? [0, 180] : [0]).flatMap((flip) => seats.map((along) => lip(dir + flip, along)));
     }
-    return (edge && hold.both ? [0, 180] : [0]).flatMap((flip) =>
-      // Turned over, the left of a design is on the right; a two-way edge has the same lip mirrored underneath
-      (hold.big ? [[-SEAT, flip ? 2 : 0], [SEAT, flip ? 0 : 2]] : [[0, 1]]).map(([along, i]) =>
-        at(along, round && kind === 'jug' ? tops[i] * r * ON_ROUND[limb] : tops[i] * r + by, (dir + flip) % 360)));
+
+    const { grab } = designOf(hold);
+    const [, tall] = stretchOf(hold);
+    const turn = turnedBy(dir);
+    if (grab) return seats.map((along) => spot(turn([along, grab * radiusOf(hold) * tall]), 0));
+    const rock = outline.map(turn);
+    const steep = Math.max(0.6, Math.abs(Math.cos(dir * Math.PI / 180)));
+    const upright = Math.cos(dir * Math.PI / 180) < 0 ? 180 : 0;
+    // How far up from its middle line the rock goes. Two spots share it, so they stay as far apart however it is turned
+    const standing = outline.map(turnedBy(upright));
+    const up = Math.min(...seats.map((along) => (hold.big
+      ? Math.min(above(standing, [upright ? -along : along, 0]) / steep, above(rock, turn([along, 0])))
+      : above(rock, turn([along, 0])))));
+    return seats.map((along) => {
+      const [x, y] = turn([along, 0]);
+      return spot([x, y + (hold.sloper && kind === 'jug' ? up * ON_ROUND[limb] : up + PLACE[limb][kind])], 0);
+    });
   }
   // What a limb feels of a hold on the spot with this `turn`: of a two-way edge, only the lip it is on
   const gripAt = (hold, turn) => (hold.both ? { ...hold, both: false, dir: turn } : hold);
@@ -270,14 +321,13 @@
     const edge = kind === 'edge';
     if (edge) r *= 1.15; // thin shapes need a little more size to read
     const pal = paletteFor(hold.color);
-    const design = designsOf(hold)[numberOf(hold)];
+    const design = designOf(hold);
     const round = hold.sloper;
-    const outline = edge && !round ? edgeBody(design, hold.both) : design;
+    const outline = shapeOf(hold);
     const place = (dx = 0, dy = 0) => {
       ctx.translate(sx + dx, sy + dy);
-      if (edge) ctx.rotate(-(hold.dir || 0) * Math.PI / 180);
-      // A big edge is a longer rail rather than a fatter one
-      if (hold.big) ctx.scale(...(edge ? [1.15, 0.7] : [1.12, 0.92]));
+      ctx.rotate(-(hold.dir || 0) * Math.PI / 180);
+      ctx.scale(...stretchOf(hold));
       ctx.beginPath();
       outline(ctx, r);
     };

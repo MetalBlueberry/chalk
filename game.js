@@ -3276,7 +3276,7 @@
       const sy = worldToScreenY(h.y);
       const rPx = h.r * view.scale;
       if (sy < -rPx * 3 || sy > view.wallHeightPx + rPx * 3) continue;
-      const aside = rPx * 3 + 0.5 * view.scale; // room for an edge's handles in the editor
+      const aside = rPx * 3 + 0.5 * view.scale; // room for a hold's handles in the editor
       if (sx < -aside || sx > view.width + aside) continue;
 
       const isHeld = LIMB_KEYS.some((k) => state.limbs[k].holdId === h.id);
@@ -3304,8 +3304,8 @@
       ctx.save();
       drawHold(ctx, sx, sy, rPx, h);
 
-      // A selected edge shows which way it loads; drag a handle to turn it
-      if (editing && selected >= 0 && h.id === `b${selected}` && h.kind === 'edge') {
+      // A selected hold has a handle to turn it; that of an edge shows which way it loads
+      if (editing && selected >= 0 && h.id === `b${selected}`) {
         for (const p of window.ChalkHolds.handles(h, Math.max(0.45, 40 / view.scale))) {
           const hx = worldToScreenX(p.x);
           const hy = worldToScreenY(p.y);

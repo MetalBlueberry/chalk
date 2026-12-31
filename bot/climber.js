@@ -48,7 +48,7 @@
     const boulder = !rope && belay < 0;
     const bolts = rope ? level.bolts.map((b, i) => ({ ...b, i })).filter((b) => beside(end, b)).sort((a, b) => a.y - b.y) : [];
 
-    const everyHold = level.holds.map((h, i) => ({ ...h, i, id: `b${i}` }));
+    const everyHold = level.holds.map((h, i) => ({ ...h, i, id: `b${i}`, spots: { hand: spotsOf(h, 'hand'), foot: spotsOf(h, 'foot') } }));
     let holds = colour && end.color ? everyHold.filter((h) => h.color === end.color) : everyHold;
     let brain = planner(holds, manner.plan);
     const topY = end.kind === 'anchor' ? end.y - 0.6 : end.y;
@@ -332,7 +332,7 @@
           const far = hypot(dx, dy);
           if (far > 0.09) continue;
           const [x, y] = [cord.x + dx, cord.y + dy];
-          const v = Math.min(0.2, ...level.holds.flatMap((h) => spotsOf(h, 'hand')).map((h) => hypot(h.x - x, h.y - y))) - far / 4;
+          const v = Math.min(0.2, ...everyHold.flatMap((h) => h.spots.hand).map((h) => hypot(h.x - x, h.y - y))) - far / 4;
           if (!spot || v > spot.v) spot = { x, y, v };
         }
       }
@@ -440,7 +440,7 @@
     // -------------------------------------------------------------------------
     // Clear of every other hold, or the hand would take one on the way
     const clearOf = (i, x, y, target, gap) => everyHold.every((h) => h.i === target ||
-      spotsOf(h, i < 2 ? 'hand' : 'foot').every((spot) => hypot(spot.x - x, spot.y - y) > gap));
+      h.spots[i < 2 ? 'hand' : 'foot'].every((spot) => hypot(spot.x - x, spot.y - y) > gap));
 
     // Where to let a limb go into the air, on the way to a hold it cannot reach yet
     function halfway(i, to) {

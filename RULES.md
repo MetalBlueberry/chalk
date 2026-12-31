@@ -18,7 +18,7 @@ close to the wall, drop knees and a flagging foot pressing on the wall are not t
 
 | # | Rule | Checked by (pose) | Tuning |
 |---|---|---|---|
-| E0 | **Rest** is hips over your feet, legs straight, arms long. Any limb using less than a quarter of its strength recovers, the less the faster; above that it tires, faster and faster. A limb dangling free recovers. | P1; P2 | `GREEN`, `TIRE`, `TIRE_CURVE`, `LEVELS` |
+| E0 | **Rest** is hips over your feet, legs straight, arms long. A limb using up to 25% of its strength recovers, the less the faster. Up to 35% it holds steady: it neither tires nor recovers. Above that it tires. A limb dangling free recovers. | P1; P2 | `GREEN`, `STEADY`, `LEVELS` |
 | E1 | **A long arm is comfortable**, because the pull goes straight along the bones. A slightly bent one costs slightly more: there is no angle where it suddenly changes. | P6, P7, P14 | `elbow`, `shoulder` |
 | E2 | More points of contact is easier: another hand or foot never makes a position cost more. | P1, P4, P6, T2 | |
 | E3 | With no foot support the arms carry everything: tiring on two, and on one you also swing. | P10, P12 | `grip`, `swing` |
@@ -31,12 +31,12 @@ close to the wall, drop knees and a flagging foot pressing on the wall are not t
 | E10 | With one hand and one foot, both arm and leg long is best. A bent leg under your weight is what costs most. | P6, P14, P18, P19, P20 | `knee`, `hip` |
 | E11 | A foot left well above the hips (they dropped below it) tires very fast and soon comes off, the higher the faster. | | `footMaxAboveHip`, `highFootTireRate`, `highFootTireGain` |
 | E12 | With no hand on, feet on holds keep you up only for a while. Straight legs, hips over the feet and no strain last several seconds; strained or bent legs give about half a second. One foot is worse than two. Then you fall, or the rope catches you. | in game only | `noHandDrainSlow`, `noHandDrainFast` |
-| E13 | The card of a limb that is not green says **why** (bent arm, bad angle, slippery hold...) and **what would help**. A hip move is only advised after trying it out: it must clearly ease that limb without making another one the new problem. | | `WORTH`, `TRY` |
+| E13 | The card of a limb that tires says **why** (bent arm, bad angle, slippery hold...) and **what would help**. A hip move is only advised after trying it out: it must clearly ease that limb without making another one the new problem. | | `WORTH`, `TRY` |
 | E14 | A bent arm pulls out, away from the body (a gaston), with about two thirds of the strength it pulls in with (a side pull). | H4, H5 | `turnIn`, `turnOut` |
-| E15 | **Mistakes cost time, not the climb.** Tiring grows steeply with strain, but even the worst position leaves about 6 s. Recovering is slower: about 15 s from spent to fresh in a perfect rest, longer in a merely good one. | P1, P13, P18 | `TIRE`, `TIRE_CURVE`, `TIRE_MOST`, `RECOVER`, `wallRecovery` |
-| E16 | An edge shows a dial when its limb is not green, and while moving the body: the green slice is where it works, the yellow on both sides of it where it still helps a little, the needle the way you load it now. Moving the body also shows a line down from your centre of mass. | H9, H10 | |
+| E15 | **Mistakes cost time, not the climb.** Tiring grows evenly from 35% strain to 69%, and from there on it is as fast as it gets, which still leaves about 6 s. Recovering is slower: about 15 s from spent to fresh in a perfect rest, longer in a merely good one. | P1, P13, P18 | `STEADY`, `FULL`, `TIRE_MOST`, `RECOVER`, `wallRecovery` |
+| E16 | Where the angle matters, a **dial** shows when the limb is not green, and while moving the body. The needle is the way you load the hold now. On an edge, green (to 31° off its way) is where it holds much like a jug, and yellow (to 90°) gets poorer until it is like a sloper; outside, you load it backwards. A foot on a sloper that is no edge has a narrow one that always points down (15° and 40°): pushing sideways, it slips. Moving the body also shows a line down from your centre of mass. | H9, H10 | `ANGLES` |
 | E17 | The body stays where you put it while your limbs are fresh and at ease. The harder or more tired the worst one is, the more you sag and drift towards the middle of your holds. | P1, P18 | `driftFresh`, `driftSpent`, `gravitySagRate` |
-| E18 | A limb's **colour** is how hard it works right now; its **shaking** is how little it has left, starting at about a third spent. The bar on its card is the stamina left. | | |
+| E18 | A limb has one of four solid **colours**, for what happens to it right now: **green** recovers, **yellow** holds steady, **orange** tires, **red** tires as fast as it can. Whatever else tires it counts too: held in the air, a foot too high, legs with no hand on. Its **shaking** is how little it has left, starting at about a third spent. The bar on its card is the stamina left. | | `steadyMax`, `fullMin` |
 
 ## Technique taught
 
@@ -57,7 +57,7 @@ The lessons (`tutorial.js`, T1) teach it by doing. The **?** screen keeps the ho
 | C2 | Releasing the body control grabs: a free foot very close to a reachable hold or the mat plants, and a limb left in the air (C6) takes the hold it is on, even a full one, which swaps it with the limb there (C5): you only pose a limb to grab something. A hand that is only dangling (slipped, snapped, out of the chalk bag) never grabs. Holds about to be grabbed light up while you drag; before that, the hold a posed hand or foot is nearing shows a dashed ring, wide and faint at first, that closes in as it gets there (`holdSightRadius`). A ring that stays dashed on the hold means it is out of reach: move closer. |
 | C3 | On the mat, dragging the body far sideways walks along the wall, faster the further you drag. |
 | C4 | Pulling the body up peels the first foot off easily. The last foot holds and stops you at the top of your reach; it only comes off with a much harder, deliberate pull (a pull-up). A foot pulled off is not replanted while you drag out of its reach. The last hand is the same: it takes a harder pull, but it does come off, so you can let go of it for a posed hand to reach a far hold. A long body drag counts for more, so you can pull to any side. |
-| C5 | A hold takes one limb (a big one two, see G5). Grabbing one that is full, with a hand or a foot, releases whatever was there. One exception: a foot never takes the hold of your only hand, neither dragged there nor on a body drag. |
+| C5 | A hold takes one limb (a big one more, see G5). Grabbing one that is full, with a hand or a foot, releases whatever was there. One exception: a foot never takes the hold of your only hand, neither dragged there nor on a body drag. |
 | C6 | A limb let go in the air keeps its position from the shoulder or hip instead of dangling, and moves with the body, so a body drag can carry it further than it could reach. Holding it there is a light job: it costs a little effort and slowly tires the limb, more the further it is from where it would hang, until it drops. A posed limb shows **STOP POSE** on its button; a tap there lets it hang. Grabbing keeps the tiredness (`poiseTireRate`, `poiseEffortDrain`, `poiseMinStrain`). |
 | C7 | Breaking the pose of a hand that holds something lets go of it; its button then says **LET GO**. A cord is pulled up (F2a), a quickdraw falls to the mat and is gone after a few seconds (`litterTime`), and the rope end falls, for your partner to pick up again. An arm too tired to hold the pose does the same, except that a cord just goes back to its place if you stand on the mat. In lessons the cord always goes back. |
 | C8 | One tap presses one button. The yellow buttons count the moment you press, and a button that shows up under your finger takes nothing from that tap. For a moment after a yellow one, no button takes another tap (`doubleTap`). |
@@ -120,11 +120,13 @@ A harder hold pushes the limb towards red, which also costs effort, tires it and
 
 | # | Rule | Tuning |
 |---|---|---|
-| G1 | **Jug:** easy from any direction. | |
-| G2 | **Sloper:** nothing to hook, so a hand holds with less than half its strength, from any angle. Feet stand on it like a jug. | `SLOPER` |
-| G3 | **Edge:** loads one way (or both opposite ways), turned to any angle. What counts is the way you really pull or push on it: as good as a jug that way, poor across it, and only friction backwards. Fingers stay hooked, and can pull you in to the wall, only while you load it its own way. **Upside down it is easier below your head than above it:** full help below the shoulders, none from the top of the head up. Your body shifts weight to other limbs when it can. | `EDGE`, `HOOK`, `HOOK_LOW`, `PULL_OUT` |
+| G1 | **Jug:** easy from any direction. Squarish, or with a hole for the hand. | |
+| G2 | **Sloper** is not a kind of its own: any jug, edge or foot chip can be one, and is then round, with no clear edges. There is nothing to hook, so a hand holds with less than half its strength, whatever the angle; on an edge that comes on top of the angle. Feet stand on it like on any other, but hold only half as much sideways. | `SLOPER`, `SLICK` |
+| G3 | **Edge:** loads one way (or both opposite ways), turned to any angle. What counts is the way you really pull or push on it: as good as a jug that way, like a sloper straight across it, and only friction backwards. Fingers stay hooked, and can pull you in to the wall, only while you load it its own way. **Upside down it is easier below your head than above it:** full help below the shoulders, none from the top of the head up. Your body shifts weight to other limbs when it can. | `EDGE`, `HOOK`, `HOOK_LOW`, `PULL_OUT` |
 | G4 | **Foot chip:** feet only, drawn tiny. | |
-| G5 | **Big** (jug, sloper or edge): has two grab points side by side, and takes a limb on each. Both show as you come near, and you get the closer one, whether you drag the limb there or bring it with the body. If a limb is already on that one, it moves over to the other; if both are taken, the one there lets go. Every other hold takes one (C5). | |
+| G5 | **Big** (jug or edge): has two grab points along it, and takes a limb on each; a big two-way edge has two on each side, four in all. All show as you come near, and you get the closest one, whether you drag the limb there or bring it with the body. If a limb is already on that one, it moves over to a free one, on the same side if it can; if all are taken, the one there lets go. Every other hold takes one (C5), a small two-way edge too. | |
+| G6 | **The grab point** is where you would really hold on or stand: in the hole of a jug or on its top, on the lip of an edge, on top of a chip. Hands turn with the lip of an edge, and stay upright on anything else. A foot on an upside-down edge stands on its plain side, which is then on top. | `spotsOf` |
+| G7 | **Every hold can be turned** to any angle. Only on an edge does that change how it holds. On the others it changes the looks and where on it you hold: always on whatever is on top. | `dir` |
 
 ## Routes
 
@@ -172,13 +174,13 @@ Note moves that feel wrong here, with what you did and what you expected.
 | # | Rule |
 |---|---|
 | ED1 | With a block, bolt, anchor or belay selected, a drag anywhere moves it. Tap empty wall to let go, then a drag scrolls. Two fingers always zoom and scroll. |
-| ED2 | A selected edge turns only when dragged by its handle. |
+| ED2 | A selected hold turns only when dragged by its handle. **Sloper**, beside **Big**, is a switch for any kind of hold. |
 
 ## Grabbing
 
 | # | Rule | Tuning |
 |---|---|---|
-| GR1 | Dragging a hand or foot, a nearby hold shows a dashed ring. It pulls the limb in, and lifting grabs it, only from close by. | `holdSnapRadius`, `holdGrabRadius` |
+| GR1 | Dragging a hand or foot, a nearby hold shows a dashed blue ring round its grab point, closing in as you get nearer. From 10 cm the hold pulls the limb in and the ring turns solid green: lifting the finger grabs it. | `holdSnapRadius`, `holdGrabRadius` |
 
 ## Lessons
 

@@ -193,11 +193,11 @@
   <section class="grips">
     <h2>How holds are grabbed</h2>
     <p><a href="#designs">See all the designs of holds ↓</a></p>
-    <p class="note">The pink dot is the exact point that takes the hand or foot: where you would really hold on or stand. It turns with the hold, and a big hold has two. All of this is the game's own code. The snap here is only for trying: the game takes a hold from 10 cm.</p>
+    <p class="note">The pink dot is the exact point that takes the hand or foot: where you would really hold on or stand. It turns with the hold, and a big hold has two. On anything but an edge the turn is only for the looks: hands and feet stay upright, on whatever is on top. All of this is the game's own code. The snap here is only for trying: the game takes a hold from 10 cm.</p>
     <div class="bar">
       <span id="gripLimb" role="group" aria-label="Limb"><button type="button" data-limb="hand" aria-pressed="true">Hand</button> <button type="button" data-limb="foot" aria-pressed="false">Foot</button></span>
       <button type="button" id="gripSlopers" aria-pressed="false">All slopers</button>
-      <label>Turn the edges <input type="range" id="gripTurn" min="0" max="355" step="5" value="0" /> <output id="gripTurnValue">0°</output></label>
+      <label>Turn the holds <input type="range" id="gripTurn" min="0" max="355" step="5" value="0" /> <output id="gripTurnValue">0°</output></label>
       <label>Snap <input type="range" id="gripSnap" min="4" max="14" step="1" value="10" /> <output id="gripSnapValue">10 cm</output></label>
     </div>
     <canvas id="tryWall" aria-label="A wall to try it: move over the holds"></canvas>
@@ -305,7 +305,7 @@
     const turned = (hold) => ({
       ...hold,
       sloper: allSlopers || Boolean(hold.sloper),
-      ...(hold.kind === 'edge' ? { dir: (hold.dir + Number($('gripTurn').value)) % 360 } : {}),
+      dir: ((hold.dir || 0) + Number($('gripTurn').value)) % 360,
     });
     // The closest spot in sight of (x, y) that a hand or foot can use
     function nearest(holds, x, y, which, usable = () => true) {
@@ -469,7 +469,7 @@
     function drawDial(ctx, x, y, grip, angles, [fx, fy], needle) {
       const r = 0.27 * ZOOM;
       const [good, poor] = angles.map((a) => a * Math.PI / 180);
-      const works = Math.PI / 2 - (grip.dir || 0) * Math.PI / 180; // on screen, where y points down
+      const works = Math.PI / 2 - (grip.kind === 'edge' ? grip.dir || 0 : 0) * Math.PI / 180; // on screen, where y points down
       const now = Math.atan2(-fy, fx);
       const within = (slice) => Math.cos(now - works) >= Math.cos(slice);
       const pie = (from, to, colour) => {
@@ -744,6 +744,8 @@
       ['Sloper edge turned 60°', edge(1, 60, { sloper: true, color: 'orange' })],
       ['Two-way sloper edge', edge(1, 0, { both: true, sloper: true, color: 'orange' })],
       ['Big jug', { shape: 2, big: true, color: 'yellow' }],
+      ...[45, 90, 180].map((dir) => [`Big jug turned ${dir}°`, { shape: 2, big: true, dir, color: 'yellow' }]),
+      ['Jug with a hole, turned 45°', { shape: 6, dir: 45, color: 'yellow' }],
       ['Big sloper', { sloper: true, shape: 0, big: true, color: 'orange' }],
       ['Big edge', edge(0, 0, { big: true })],
       ['Big edge turned 60°', edge(0, 60, { big: true })],
