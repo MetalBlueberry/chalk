@@ -99,6 +99,14 @@
 .editor button.swatch { border-radius: 50%; box-shadow: 0 3px 0 var(--ink); }
 .editor button.swatch.on { box-shadow: 0 0 0 3px var(--light), 0 0 0 5.5px var(--ink); }
 .editor-text textarea { border: 2.5px solid var(--ink); border-radius: 14px; background: var(--light); color: var(--ink); }
+.editor button.current svg { border: 2px solid var(--ink); background: var(--paper); }
+.color-mix label { color: var(--light); font-weight: 700; }
+.color-mix input { border: 2.5px solid var(--ink); border-radius: 999px; }
+.color-mix input::-webkit-slider-thumb { border: 2.5px solid var(--ink); border-radius: 8px; background: var(--paper); }
+.color-mix input::-moz-range-thumb { border: 2.5px solid var(--ink); border-radius: 8px; background: var(--paper); }
+#mixHue { background: linear-gradient(90deg, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00); }
+#mixStrength { background: linear-gradient(90deg, var(--grey), var(--full)); }
+#mixLight { background: linear-gradient(90deg, #000, var(--full), #fff); }
 /* How it can be climbed: signs, not keys, so they lie flat. Tap one to read why */
 .editor .climb-as button { border: 2px dashed rgba(255, 243, 218, 0.55); border-radius: 999px; background: rgba(15, 23, 42, 0.35); box-shadow: none; color: rgba(255, 243, 218, 0.75); }
 .editor .climb-as button.works { border: 2px solid var(--ink); background: #a7e8c4; color: var(--ink); }

@@ -12,6 +12,7 @@
   const pick = { tool: 'hold', color: 'yellow', start: 0, kind: 'jug', big: false, both: false, dir: 0 };
   const H = global.ChalkHolds;
   let tab = 'holds'; // the page of the panel: holds, route or map. With tool 'none' a tap on empty wall adds nothing
+  let mixing = false; // the sliders for a colour of your own are out
   let note = null;   // what the last tap did, or why it did nothing: { text, bad }
   let selected = -1;
   let chosenFixture = null; // a selected bolt, anchor or belay: { list, index }
@@ -85,6 +86,7 @@
   // One line for what you are doing now
   function help() {
     if (note) return note.text;
+    if (mixing) return selected >= 0 ? 'Slide to change the colour of this hold.' : 'Slide to mix a colour. What you place next will have it.';
     if (selected >= 0) return `Drag anywhere to move it${pick.kind === 'edge' ? ', or its arrow to turn it' : ''}. Tap away to let go.`;
     if (chosenFixture) return 'Drag anywhere to move it. Tap away to let go.';
     return {
@@ -104,13 +106,14 @@
   let routeTool = 'finish';
   function setTab(name) {
     tab = name;
+    mixing = false;
     pick.tool = { holds: 'hold', route: routeTool, map: 'none' }[name];
     select(-1);
   }
 
   function refresh() {
     for (const b of panel.querySelectorAll('[data-tab]')) mark(b, b.dataset.tab === tab);
-    for (const row of panel.querySelectorAll('[data-page]')) row.classList.toggle('hidden', row.dataset.page !== tab);
+    for (const row of panel.querySelectorAll('[data-page]')) row.classList.toggle('hidden', row.dataset.page !== tab || mixing); // mixing a colour needs the room
     $('editorColors').classList.toggle('hidden', tab !== 'holds' && pick.tool !== 'label');
     const missing = L.styles(game.level);
     for (const b of $('climbAs').children) {
@@ -123,12 +126,13 @@
     $('editNameBtn').querySelector('span').textContent = M.name;
     for (const b of panel.querySelectorAll('[data-tool]')) mark(b, b.dataset.tool === pick.tool);
     mark($('bigToggle'), pick.big);
-    for (const b of panel.querySelectorAll('.edge-only')) b.classList.toggle('hidden', tab !== 'holds' || pick.kind !== 'edge');
+    for (const b of panel.querySelectorAll('.edge-only')) b.classList.toggle('hidden', mixing || tab !== 'holds' || pick.kind !== 'edge');
     mark($('bothBtn'), pick.kind === 'edge' && pick.both);
     drawIcons();
     for (const b of panel.querySelectorAll('[data-kind]')) mark(b, b.dataset.kind === pick.kind);
     $('deleteBtn').classList.toggle('hidden', selected < 0 && !chosenFixture);
     for (const b of panel.querySelectorAll('[data-color]')) mark(b, b.dataset.color === pick.color);
+    showColor();
   }
 
   // Changes the selected block, if there is one
@@ -225,9 +229,96 @@
     b.dataset.color = color;
     b.setAttribute('aria-label', color);
     b.style.background = game.paletteFor(color).fill;
-    b.addEventListener('click', () => chooseColor(color));
+    onHold(b, () => {
+      chooseColor(color);
+      mix(true);
+    }, () => {
+      mixing = false;
+      chooseColor(color);
+    });
     $('editorColors').append(b);
   }
+
+  // A press that lasts does one thing, a tap another
+  function onHold(button, held, tapped) {
+    let timer = null;
+    let done = false;
+    const cancel = () => clearTimeout(timer);
+    button.addEventListener('pointerdown', () => {
+      done = false;
+      cancel();
+      timer = setTimeout(() => { done = true; held(); }, 450);
+    });
+    for (const type of ['pointerup', 'pointerleave', 'pointercancel']) button.addEventListener(type, cancel);
+    button.addEventListener('contextmenu', (e) => e.preventDefault()); // what a long press opens on a phone
+    button.addEventListener('click', (e) => {
+      cancel();
+      if (done) done = false; // the end of the long press
+      else tapped(e);
+    });
+  }
+
+  // A colour of your own, from three sliders. What is selected changes as you slide; undo takes it back in one go
+  const sliders = { h: $('mixHue'), s: $('mixStrength'), l: $('mixLight') };
+  let mixed = ''; // the colour the sliders stand for
+  let unmixed = null; // the layout before this slide
+  function toHsl(hex) {
+    const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
+    const max = Math.max(r, g, b);
+    const d = max - Math.min(r, g, b);
+    const l = max - d / 2;
+    const h = !d ? 0 : max === r ? ((g - b) / d + 6) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+    return { h: h * 60, s: d ? d / (1 - Math.abs(2 * l - 1)) * 100 : 0, l: l * 100 };
+  }
+  function toHex(h, s, l) {
+    const a = s / 100 * Math.min(l, 100 - l) / 100;
+    return `#${[0, 8, 4].map((n) => {
+      const k = (n + h / 30) % 12;
+      return Math.round((l / 100 - a * Math.max(-1, Math.min(k - 3, 9 - k, 1))) * 255).toString(16).padStart(2, '0');
+    }).join('')}`;
+  }
+  function showColor() {
+    const hex = game.paletteFor(pick.color).fill;
+    $('currentColor').style.background = hex;
+    $('colorMix').classList.toggle('hidden', !mixing);
+    if (hex !== mixed) { // else the sliders stay where the finger put them
+      const at = toHsl(hex);
+      for (const k of ['h', 's', 'l']) sliders[k].value = Math.round(at[k]);
+      mixed = hex;
+    }
+    const hue = Number(sliders.h.value);
+    $('colorMix').style.setProperty('--full', toHex(hue, 100, 50));
+    $('colorMix').style.setProperty('--grey', toHex(hue, 0, 50));
+  }
+  function mix(on) {
+    mixing = on;
+    note = null;
+    refresh();
+  }
+  for (const slider of Object.values(sliders)) {
+    slider.addEventListener('input', () => {
+      mixed = toHex(...['h', 's', 'l'].map((k) => Number(sliders[k].value)));
+      pick.color = mixed;
+      if (selected >= 0) {
+        unmixed ??= L.stringify(game.level);
+        const level = copy();
+        level.holds[selected].color = mixed;
+        game.setLevel({ ...level, rope: M.rope });
+      }
+      refresh();
+    });
+    slider.addEventListener('change', () => {
+      if (unmixed === null) return;
+      M.save(game.level);
+      remember(unmixed);
+      unmixed = null;
+    });
+  }
+  $('mixDoneBtn').addEventListener('click', () => mix(false));
+  onHold($('currentColor'), () => mix(true), (e) => {
+    if (mixing || e.detail === 0) mix(!mixing); // from the keyboard there is no holding it
+    else say('This is the colour you place. Press and hold it to change it.');
+  });
   for (const b of panel.querySelectorAll('[data-tool]')) {
     b.addEventListener('click', () => {
       pick.tool = tab === 'map' && pick.tool === b.dataset.tool ? 'none' : b.dataset.tool;

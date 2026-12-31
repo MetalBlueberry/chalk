@@ -458,7 +458,7 @@
     const label = map.labels
       .filter((l) => Math.abs(l.x - finish.x) < 1.2)
       .sort((a, b) => Math.abs(a.x - finish.x) - Math.abs(b.x - finish.x) || a.y - b.y)[0];
-    return label ? label.text : finish.color ? `The ${finish.color} route` : 'The rope route';
+    return label ? label.text : !finish.color ? 'The rope route' : finish.color[0] === '#' ? 'The route' : `The ${finish.color} route`;
   }
 
   // The climbs of the map you are standing on
