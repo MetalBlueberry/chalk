@@ -19,7 +19,7 @@
   // Rope only if the route has an anchor, and you have the rope out or there is no other way
   function routeOf(map, finish, index) {
     const over = (list) => list.some((p) => L.beside(finish, p));
-    const rope = over(map.anchors) && (M.rope || !over(map.belays));
+    const rope = over(map.anchors) && (global.ChalkGame.level.rope || !over(map.belays));
     const key = `${L.mapHash(map)} ${index} ${rope}`;
     if (!tried.has(key)) tried.set(key, { attempts: [], next: 0, best: null });
     return { key, map, finish, index, rope, did: tried.get(key) };

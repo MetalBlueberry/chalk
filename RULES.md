@@ -71,7 +71,7 @@ The lessons (`tutorial.js`, T1) teach it by doing. The **?** screen keeps the ho
 | F2a | Let go of the clip anywhere else (C7) and the cord is pulled up to its device, out of your way. To get it back, tap **GET THE CLIP!** on the mat, or climb up and take it there. It is also down again when you come back from another map or restart. | `cordUpSpeed`, `cordDownSpeed` |
 | F3 | The route is done, and time and effort stop, once you touch the finish clipped in. Clipping in after touching it does not count: touch it again. The clock keeps running from the mat. The score shows once you are back on the mat, lowered or climbing down. | |
 | F4 | Hooked, nothing lets go by itself. When no hand holds and no foot is on the mat (you let go, or slip), the belay lowers you at once. Before the finish you land still hooked and carry on. Not hooked, your feet hold you as in E12, then you fall, and the screen says YOU DIED. | `lowerSpeed` |
-| F5 | Auto belays are placed in the editor (**✎ → Belay**). A saved wall that never had any gets one above each finish. | |
+| F5 | Auto belays are placed in the editor (**✎ → Gear → Belay**). A saved wall that never had any gets one above each finish. | |
 | F6 | Unhooking only works standing on the mat: hold a hand at the waist for a second and it takes the cord, which you then put back (F2). A small steel eye on the wall always shows where the cord waits; while a hand holds the cord, a ring marks it too. The belay ties on above the chalk bag, and we see the climber from behind, so the cord is drawn behind the body. | `harnessRise`, `unhookTime` |
 
 ## Falls
@@ -83,7 +83,7 @@ The lessons (`tutorial.js`, T1) teach it by doing. The **?** screen keeps the ho
 
 ## Rope climbing
 
-Standing below a route with bolts, ask your partner with **Rope, please!**, and send them off with **No rope, thanks** (or use the Rope button in the editor); the auto belay cords are pulled up while the rope is out. Bolts, anchors and belays are always on the wall, but only the ones you are using work, and only their end says FINISH.
+Standing below a route with bolts, ask your partner with **Rope, please!**, and send them off with **No rope, thanks**; the auto belay cords are pulled up while the rope is out. Bolts, anchors and belays are always on the wall, but only the ones you are using work, and only their end says FINISH.
 
 | # | Rule | Setting |
 |---|---|---|
@@ -130,7 +130,7 @@ A harder hold pushes the limb towards red, which also costs effort, tires it and
 
 | # | Rule |
 |---|---|
-| R1 | The wall is data (`level.js`), edited in the game with **✎**: blocks of any colour, finish blocks, free-placed text labels and the start spot. The board is sized to what is on it, plus a margin. A climb is scored from leaving the floor until its end: the finish block on auto belay (F3), the anchor on rope (RP14), both hands on the finish on a boulder (BL1). A block moves only once selected; editing has zoom and undo. |
+| R1 | The wall is data (`level.js`), edited in the game with **✎**: blocks of any colour, finish blocks, free-placed text labels and the start spot. The board is sized to what is on it, plus a margin. A climb is scored from leaving the floor until its end: the finish block on auto belay (F3), the anchor on rope (RP14), both hands on the finish on a boulder (BL1). A block moves only once selected; editing has zoom and undo. The editor has three pages: **Holds**, **Gear** and **Map**. Testing uses the gear the map has: the rope if there are bolts or an anchor, else the auto belay. With both, **Use rope** in the test bar chooses, and it does not change what you climb with outside the editor. |
 | R2 | Every built-in route can be climbed without jumping, with at least one foot on for every hand move. Red is hard because it needs extended arms and legs, never because it leaves you hanging from your hands. |
 
 ## Ideas and open questions

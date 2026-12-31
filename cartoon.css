@@ -76,8 +76,37 @@
 .map-name b.part { color: #713f12; }
 .map-name b.todo { color: #7c2d12; }
 
+/* The wall editor: a board under the wall, and keys on it. What is chosen is teal */
+.editor { border-top: 3px solid var(--ink); }
+.editor-help { color: var(--light); font-weight: 600; }
+.editor button, .edit-tools button, .edit-name {
+  border: 2.5px solid var(--ink);
+  border-radius: 14px;
+  background: var(--paper);
+  box-shadow: 0 4px 0 var(--ink);
+  color: var(--ink);
+  font-family: var(--rounded);
+  font-weight: 800;
+}
+:is(.editor, .edit-tools) button:active, .edit-name:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--ink); }
+.editor button.on { background: var(--teal); }
+.editor #testBtn { background: var(--yellow); }
+.editor #editDoneBtn { background: #4ade80; }
+.editor #resetLevelBtn, .edit-tools #deleteBtn { background: #fca5a5; }
+.edit-tools button:disabled { background: #b3a78f; color: rgba(15, 23, 42, 0.45); }
+.kind-icon { background: var(--light); }
+.editor button.swatch { border-radius: 50%; box-shadow: 0 3px 0 var(--ink); }
+.editor button.swatch.on { box-shadow: 0 0 0 3px var(--light), 0 0 0 5.5px var(--ink); }
+.editor-text textarea { border: 2.5px solid var(--ink); border-radius: 14px; background: var(--light); color: var(--ink); }
+/* The switch between pages is one piece, so it does not look like more tools */
+.editor-tabs { gap: 0; border: 2.5px solid var(--ink); border-radius: 14px; overflow: hidden; }
+.editor .editor-tabs button { min-height: 32px; border: 0; border-radius: 0; background: rgba(15, 23, 42, 0.45); box-shadow: none; color: var(--light); }
+.editor .editor-tabs button + button { border-left: 2.5px solid var(--ink); }
+.editor .editor-tabs button.on { background: var(--sky); color: var(--ink); }
+.editor .editor-tabs button:active { transform: none; }
+
 /* The bot: its bar in test mode, and its attempts */
-.test-bar, .show-bar {
+.editor, .editor-text, .test-bar, .show-bar {
   background:
     radial-gradient(circle, rgba(0, 0, 0, 0.2) 2px, transparent 2.6px) 0 0 / 34px 34px,
     linear-gradient(#75573a, #5c432c);

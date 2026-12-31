@@ -3017,9 +3017,9 @@
     drawImages();
     drawLabels();
     drawHolds();
-    // Bolts and belays are always on the wall. The ones in use go in front; the editor shows only those
-    if (editing ? level.rope : !level.rope) drawFixtures();
-    if (!editing || !level.rope) drawBelays();
+    // Bolts and belays are always on the wall. The ones in use go in front
+    if (editing || !level.rope) drawFixtures();
+    drawBelays();
     if (!editing && level.rope) {
       drawFixtures();
       drawRope();

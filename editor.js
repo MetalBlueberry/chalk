@@ -11,6 +11,7 @@
   const COLORS = ['yellow', 'blue', 'red', 'green', 'purple', 'teal', 'white', 'black'];
   const pick = { tool: 'hold', color: 'yellow', finish: false, start: 0, kind: 'jug', big: false, both: false, dir: 0 };
   const H = global.ChalkHolds;
+  let tab = 'holds'; // the page of the panel: holds, gear or map. With tool 'none' a tap on empty wall adds nothing
   let selected = -1;
   let chosenFixture = null; // a selected bolt, anchor or belay: { list, index }
   let open = false;
@@ -52,6 +53,8 @@
     chosenFixture = null;
     game.selectFixture(null);
     if (index >= 0) {
+      tab = 'holds';
+      pick.tool = 'hold';
       const h = game.level.holds[index];
       pick.color = h.color;
       pick.finish = h.type === 'finish';
@@ -74,24 +77,52 @@
     refresh();
   }
 
+  function mark(button, on) {
+    button.classList.toggle('on', on);
+    button.setAttribute('aria-pressed', on);
+  }
+
+  // One line for what you are doing now
+  function help() {
+    if (selected >= 0) return `Drag anywhere to move it${pick.kind === 'edge' ? ', or its arrow to turn it' : ''}. Tap away to let go.`;
+    if (chosenFixture) return 'Drag anywhere to move it. Tap away to let go.';
+    return {
+      hold: 'Tap the wall to add a hold, or a hold to change it.',
+      belay: 'Tap where the auto belay hangs, above the finish.',
+      bolt: 'Tap where a bolt goes, for your quickdraws.',
+      anchor: 'Tap where the rope route ends, by the finish.',
+      label: 'Tap where the label goes, or a label to change it.',
+      start: 'Tap where the climber starts.',
+      none: 'Your changes are saved as you make them.',
+    }[pick.tool];
+  }
+
+  // Each page starts with the tool you most likely want; for gear, the last one you used
+  let gear = 'belay';
+  function setTab(name) {
+    tab = name;
+    pick.tool = { holds: 'hold', gear, map: 'none' }[name];
+    select(-1);
+  }
+
   function refresh() {
+    for (const b of panel.querySelectorAll('[data-tab]')) mark(b, b.dataset.tab === tab);
+    for (const row of panel.querySelectorAll('[data-page]')) row.classList.toggle('hidden', row.dataset.page !== tab);
+    $('editorColors').classList.toggle('hidden', tab !== 'holds' && pick.tool !== 'label');
+    $('editorHelp').textContent = help();
     $('resetLevelBtn').classList.toggle('hidden', !M.original());
     $('editNameBtn').querySelector('span').textContent = M.name;
-    for (const b of panel.querySelectorAll('[data-tool]')) b.classList.toggle('on', b.dataset.tool === pick.tool);
-    $('finishToggle').classList.toggle('on', pick.finish);
-    $('startToggle').classList.toggle('on', pick.start > 0);
+    for (const b of panel.querySelectorAll('[data-tool]')) mark(b, b.dataset.tool === pick.tool);
+    mark($('finishToggle'), pick.finish);
+    mark($('startToggle'), pick.start > 0);
     $('startToggle').querySelector('span').textContent = ['Start', '1 hand', '2 hands'][pick.start];
-    const rope = game.level.rope;
-    $('ropeToggle').classList.toggle('on', rope);
-    for (const b of panel.querySelectorAll('.rope-only')) b.classList.toggle('hidden', !rope);
-    panel.querySelector('[data-tool="belay"]').classList.toggle('hidden', rope);
-    $('bigToggle').classList.toggle('on', pick.big);
+    mark($('bigToggle'), pick.big);
     for (const b of panel.querySelectorAll('.edge-only')) b.classList.toggle('hidden', pick.kind !== 'edge');
-    $('bothBtn').classList.toggle('on', pick.kind === 'edge' && pick.both);
+    mark($('bothBtn'), pick.kind === 'edge' && pick.both);
     drawIcons();
-    for (const b of panel.querySelectorAll('[data-kind]')) b.classList.toggle('on', pick.tool === 'hold' && b.dataset.kind === pick.kind);
-    $('deleteBtn').disabled = selected < 0 && !chosenFixture;
-    for (const b of panel.querySelectorAll('[data-color]')) b.classList.toggle('on', b.dataset.color === pick.color);
+    for (const b of panel.querySelectorAll('[data-kind]')) mark(b, b.dataset.kind === pick.kind);
+    $('deleteBtn').classList.toggle('hidden', selected < 0 && !chosenFixture);
+    for (const b of panel.querySelectorAll('[data-color]')) mark(b, b.dataset.color === pick.color);
   }
 
   // There is one finish block per colour: the newest one wins, so placing another moves it
@@ -201,11 +232,12 @@
   }
   for (const b of panel.querySelectorAll('[data-tool]')) {
     b.addEventListener('click', () => {
+      pick.tool = tab === 'map' && pick.tool === b.dataset.tool ? 'none' : b.dataset.tool;
+      if (tab === 'gear') gear = pick.tool;
       select(-1);
-      pick.tool = pick.tool === b.dataset.tool ? 'hold' : b.dataset.tool;
-      refresh();
     });
   }
+  for (const b of panel.querySelectorAll('[data-tab]')) b.addEventListener('click', () => setTab(b.dataset.tab));
   $('finishToggle').addEventListener('click', () => {
     pick.tool = 'hold';
     pick.finish = !pick.finish;
@@ -224,13 +256,6 @@
     if (pick.start === 2) pick.big = true;
     changeSelected((h) => { dress(h); delete h.type; });
     refresh();
-  });
-  // Rope or auto belay: it only changes which gear you see and use. On the wall you ask your partner instead (game.js)
-  $('ropeToggle').addEventListener('click', () => {
-    M.setRope(!game.level.rope);
-    pick.tool = 'hold';
-    game.setLevel({ ...copy(), rope: M.rope });
-    select(-1);
   });
   $('deleteBtn').addEventListener('click', () => {
     if (chosenFixture) {
@@ -254,14 +279,17 @@
     return nearest;
   }
 
-  // Belays, or bolts and anchors in rope climbing
+  // The nearest belay, bolt or anchor
   function fixtureAt(x, y) {
-    const near = Math.max(0.2, 20 / game.scale);
-    for (const list of game.level.rope ? ['anchors', 'bolts'] : ['belays']) {
-      const index = game.level[list].findIndex((b) => Math.hypot(b.x - x, b.y - y) < near);
-      if (index >= 0) return { list, index };
+    let best = Math.max(0.2, 20 / game.scale);
+    let found = null;
+    for (const list of ['belays', 'bolts', 'anchors']) {
+      game.level[list].forEach((b, index) => {
+        const d = Math.hypot(b.x - x, b.y - y);
+        if (d < best) { best = d; found = { list, index }; }
+      });
     }
-    return null;
+    return found;
   }
 
   function removeFixture({ list, index }) {
@@ -272,6 +300,9 @@
 
   // A tap on empty wall at (x, y) does whatever the selected tool does
   function tap(x, y) {
+    // With something selected, tapping elsewhere only lets go of it
+    if (selected >= 0 || chosenFixture) return select(-1);
+    if (pick.tool === 'none') return;
     const level = copy();
     const px = round(x);
 
@@ -284,8 +315,6 @@
       if (!text || !text.trim()) return;
       level.labels.push({ x: px, y: round(Math.max(-0.2, y)), text: text.trim().slice(0, 60), color: pick.color });
     } else {
-      // With something selected, tapping elsewhere only lets go of it
-      if (selected >= 0 || chosenFixture) return select(-1);
       if (y < 0.1) return;
       const hold = { x: px, y: round(y), color: pick.color, shape: H.randomShape(pick.kind) };
       dress(hold);
@@ -428,7 +457,7 @@
     if (e.type !== 'pointerup' || !world) return;
     const gap = (o) => Math.hypot(o.x - world.x, o.y - world.y);
     if (fixture && (block < 0 || gap(game.level[fixture.list][fixture.index]) <= gap(game.level.holds[block]))) return selectFixture(fixture);
-    if (block >= 0 && pick.tool === 'hold') select(block);
+    if (block >= 0 && ['hold', 'none'].includes(pick.tool)) select(block);
     else if (label >= 0 && block < 0) editLabel(label);
     else tap(world.x, world.y);
   };
@@ -444,6 +473,8 @@
       history.length = 0;
       $('undoBtn').disabled = true;
       game.setLevel(M.wall());
+      setTab('holds');
+      testRope = M.rope;
     }
     open = on;
     drag = null;
@@ -469,6 +500,19 @@
   $('mapsBtn').addEventListener('click', () => { setOpen(false); maps.open(); });
   $('testBackBtn').addEventListener('click', () => setOpen(true));
   $('testBotBtn').addEventListener('click', () => global.ChalkBot.open());
+  // You test with the gear the map has. If it has both kinds you choose, just for the test
+  let testRope = false;
+  function useTestGear() {
+    const { belays, bolts, anchors } = game.level;
+    const roped = bolts.length > 0 || anchors.length > 0;
+    const both = roped && belays.length > 0;
+    const rope = both ? testRope : roped;
+    $('testRopeLabel').classList.toggle('hidden', !both);
+    $('testRopeToggle').checked = testRope;
+    if (rope === game.level.rope) return;
+    game.setLevel({ ...copy(), rope });
+    if (game.testing) game.restart(); // let go of the gear of before
+  }
   function startTest() {
     open = false;
     drag = null;
@@ -482,7 +526,12 @@
     $('testBar').classList.remove('hidden');
     if (!game.testing) $('realToggle').checked = false;
     game.startTest();
+    useTestGear();
   }
+  $('testRopeToggle').addEventListener('change', (e) => {
+    testRope = e.target.checked;
+    useTestGear();
+  });
   $('testBtn').addEventListener('click', startTest);
   $('realToggle').addEventListener('change', (e) => game.setReal(e.target.checked));
 
