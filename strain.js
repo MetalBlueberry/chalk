@@ -29,6 +29,9 @@
   // What a hold gives, as strength in body weights. A sloper has nothing to hook. An edge is as good as a jug
   // along the way it loads, poor across it, and only friction backwards
   const SLOPER = 0.67;
+  // `sloper: true` on a jug, edge or chip makes it a sloper (only poses.html tries this yet; in the game a sloper is a
+  // kind of its own). A hand holds that much less of it in every direction, and a foot half as much sideways
+  const SLICK = { hand: SLOPER / STRENGTH.grip, foot: 0.5 };
   const EDGE = { hand: { across: 0.6, back: 0.35 }, foot: { across: 1, back: 0.6 } };
   // Your weight hangs this far out from the wall (m), so your hands always have to pull you in while your feet
   // push. How hard a hand can pull straight out from each hold, in body weights:
@@ -120,12 +123,18 @@
       const a = ((grip.dir || 0) + (flipped ? 180 : 0)) * Math.PI / 180;
       const under = low * Math.max(0, -Math.cos(a)); // how much of a low, upside-down edge this is
       const poor = isArm ? EDGE.hand : EDGE.foot;
+      if (grip.sloper) {
+        const less = isArm ? SLICK.hand : SLICK.foot;
+        const own = isArm ? STRENGTH.grip * less : STRENGTH.foot;
+        return { u: [-Math.sin(a), Math.cos(a)], along: backwards ? poor.back * less : own, across: poor.across * less, both: grip.both, pullOut: PULL_OUT.sloper };
+      }
       return { u: [-Math.sin(a), Math.cos(a)], along: backwards ? poor.back : isArm ? STRENGTH.grip : STRENGTH.foot, across: poor.across, both: grip.both,
         hook: P.lerp(HOOK, HOOK_LOW, under), pullOut: P.lerp(PULL_OUT.edge, PULL_OUT.jug, under) };
     }
-    if (!isArm) return { u: [0, 1], along: STRENGTH.foot, across: STRENGTH.footSide };
-    const grippy = grip?.kind === 'sloper' ? SLOPER : STRENGTH.grip;
-    return { u: [0, 1], along: grippy, across: grippy };
+    if (!isArm) return { u: [0, 1], along: STRENGTH.foot, across: STRENGTH.footSide * (grip?.sloper ? SLICK.foot : 1) };
+    const slick = grip?.kind === 'sloper' || grip?.sloper;
+    const grippy = slick ? SLOPER : STRENGTH.grip;
+    return { u: [0, 1], along: grippy, across: grippy, pullOut: slick ? PULL_OUT.sloper : PULL_OUT.jug };
   }
 
   // The parts of a limb's strain: its two joints, the turn of a bent arm, then holding on. Each is per unit of [fx, fy, pull], where the
@@ -134,7 +143,6 @@
     const isArm = P.LIMB_META[k].isArm;
     const { x, y } = limb;
     const per = (vx, vy, vz, strength) => [vx, vy, vz].map((v) => v / (strength * FITNESS));
-    const kind = limb.grip?.kind;
     // Pulled sideways, the forearm is a lever that turns the arm at the shoulder; a straight arm has none
     const lever = isArm ? P.CONFIG.foreArm * Math.sin(joint.jointAngleDeg * Math.PI / 180) : 0;
     const parts = [
@@ -143,7 +151,7 @@
       per(lever, 0, 0, state.opening.has(k) ? STRENGTH.turnOut : STRENGTH.turnIn),
       per(hold.u[0], hold.u[1], 0, hold.along),
       per(-hold.u[1], hold.u[0], 0, hold.across),
-      per(0, 0, 1, isArm ? hold.pullOut || PULL_OUT[kind] || PULL_OUT.jug : state.sticking.has(k) ? 0.001 : STRENGTH.foot),
+      per(0, 0, 1, isArm ? hold.pullOut : state.sticking.has(k) ? 0.001 : STRENGTH.foot),
     ];
     if (state.slipping.has(k)) parts.push(per(-hold.u[0], -hold.u[1], hold.hook, HOOK_SLIP));
     return parts;
@@ -189,6 +197,7 @@
       bands: each('green'),
       tire: each(-RECOVER), // fatigue per second; negative recovers
       offAngle: {},                       // 0..1, how far off the way an edge loads
+      parts: {},                          // strain of each part of a limb, by the names in `weakest`
       weakest: {},                        // what gives out first: 'joint' (elbow, knee), 'root' (shoulder, hip), 'turn' (of the arm) or 'hold'
     };
     if (!onWall) return result;
@@ -220,7 +229,7 @@
       const lifting = on.filter((k, i) => !isHand(k) && force(i)[1] < -1e-6);
       const wrong = on.filter((k, i) => isEdge(k) && !holds[i].both && !state.backwards.has(k) && alongOf(i) < -1e-6);
       const flipped = on.filter((k, i) => isEdge(k) && holds[i].both && !state.flipped.has(k) && alongOf(i) < -1e-6);
-      const loose = on.filter((k, i) => isEdge(k) && isHand(k) && !state.slipping.has(k) &&
+      const loose = on.filter((k, i) => isEdge(k) && holds[i].hook && isHand(k) && !state.slipping.has(k) &&
         force(i)[2] * holds[i].hook - (holds[i].both ? Math.abs(alongOf(i)) : alongOf(i)) > 1e-6);
       const pulling = on.filter((k, i) => !isHand(k) && !state.sticking.has(k) && force(i)[2] > 1e-6);
       // The hold pushes you the other way from your pull: a right hand pulling out pushes you left
@@ -242,6 +251,7 @@
       const used = parts[i].map(([px, py, pz]) => Math.abs(px * f[0] + py * f[1] + pz * pull));
       const holding = Math.hypot(...used.slice(3));
       const strain = Math.max(used[0], used[1], used[2], holding); // a limb gives out at its weakest part
+      result.parts[k] = { joint: used[0], root: used[1], turn: used[2], hold: holding };
       result.weakest[k] = strain === holding ? 'hold' : strain === used[0] ? 'joint' : strain === used[1] ? 'root' : 'turn';
       result.cost += used.reduce((sum, part) => sum + part ** 2, 0);
       result.forces[k] = f;
@@ -308,7 +318,7 @@
       const kind = limbs[k].grip?.kind;
       const strain = now.strain[k];
       const why = now.weakest[k] === 'hold'
-        ? now.offAngle[k] > 0.2 ? 'BAD ANGLE' : isArm && kind === 'sloper' ? 'SLIPPERY HOLD' : isArm && kind === 'edge' ? 'THIN HOLD' : 'TOO MUCH WEIGHT'
+        ? now.offAngle[k] > 0.2 ? 'BAD ANGLE' : (isArm && kind === 'sloper') || limbs[k].grip?.sloper ? 'SLIPPERY HOLD' : isArm && kind === 'edge' ? 'THIN HOLD' : 'TOO MUCH WEIGHT'
         : now.weakest[k] === 'turn' ? (now.forces[k][0] * P.LIMB_META[k].side < 0 ? 'PULLING OUTWARDS' : 'PULLING INWARDS')
         : now.ik[k].jointAngleDeg < (now.weakest[k] === 'joint' ? 150 : 110) ? (isArm ? 'BENT ARM' : 'BENT LEG')
         : isArm ? 'PULLING SIDEWAYS' : 'HIPS OFF THE FOOT';
@@ -347,5 +357,5 @@
     ].map(([name, ...most]) => [name, ...most.map((v) => v && easy(v))]),
   };
 
-  global.ChalkStrain = { STRENGTH, GREEN, YELLOW, LIMITS, tireRate, evaluate, evaluatePose, advise };
+  global.ChalkStrain = { STRENGTH, SLOPER, EDGE, LEVELS, GREEN, YELLOW, LIMITS, colour, tireRate, evaluate, evaluatePose, advise };
 })(window);
