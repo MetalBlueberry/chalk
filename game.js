@@ -1559,6 +1559,7 @@
       if (inp.drawT >= 1) {
         state.rope = freshRope();
         state.clipped = []; // the rope is pulled out of the quickdraws
+        state.placed = []; // and the quickdraws come down with it, so the next run starts clean
         inp.drawT = 0;
         inp.clipLock = true;
         inp.waistUsed = true;
