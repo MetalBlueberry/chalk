@@ -81,16 +81,25 @@
     return [...finishes, ...level.anchors.filter((a) => !finishes.some((f) => beside(f, a)))
       .map((a) => ({ id: `anchor ${a.x} ${a.y}`, x: a.x, y: a.y, kind: 'anchor' }))];
   };
-  // How a map can be climbed: a boulder is a finish with no belay or anchor over it, an auto belay needs one over a
-  // finish, and a rope route ends at an anchor. For each, '' if it can be, else what is missing
+  // A finish with no belay or anchor over it is the top of a boulder
+  const isBoulder = (level, finish) => ![...level.anchors, ...level.belays].some((p) => beside(finish, p));
+  // A boulder starts and ends with both hands (RULES.md BL1, BL5). '' if this one can, else what is missing
+  const boulderNeeds = (level, finish) => {
+    if (!finish.big) return 'make the finish Big, so both hands fit.';
+    const marks = level.holds.filter((h) => h.start);
+    const both = marks.some((h) => h.start === 2 || marks.some((o) => o !== h && o.start !== 2 && Math.hypot(o.x - h.x, o.y - h.y) < 2));
+    return both ? '' : 'mark a start for both hands: two holds, or a Big one for both.';
+  };
+  // How a map can be climbed: a boulder from both hands on its start to both on its finish, an auto belay needs one
+  // over a finish, and a rope route ends at an anchor. For each, '' if it can be, else what is missing
   const styles = (level) => {
     const finishes = level.holds.filter((h) => h.type === 'finish');
     const over = (points) => finishes.some((f) => points.some((p) => beside(f, p)));
-    const gear = [...level.belays, ...level.anchors];
+    const needs = finishes.filter((f) => isBoulder(level, f)).map((f) => boulderNeeds(level, f));
     const none = 'mark a hold as the finish.';
     return {
-      boulder: !finishes.length ? none : finishes.some((f) => !gear.some((p) => beside(f, p))) ? ''
-        : 'it needs a finish with no belay or anchor over it.',
+      boulder: !finishes.length ? none : !needs.length ? 'it needs a finish with no belay or anchor over it.'
+        : needs.includes('') ? '' : needs[0],
       belay: !finishes.length ? none : over(level.belays) ? ''
         : level.belays.length ? 'the belay is too far to the side. Put it above the finish.' : 'put a belay above the finish.',
       rope: level.anchors.length ? '' : 'put an anchor where the route ends.',
@@ -120,5 +129,5 @@
       (level.images?.length ? `,\n  "images": [\n${list(level.images)}\n  ]` : '') + '\n}';
   };
 
-  global.ChalkLevel = { parse, stringify, bounds, mapHash, beside, ends, styles, endAt };
+  global.ChalkLevel = { parse, stringify, bounds, mapHash, beside, ends, isBoulder, boulderNeeds, styles, endAt };
 })(window);

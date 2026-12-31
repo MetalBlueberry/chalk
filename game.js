@@ -1082,7 +1082,7 @@
   const snapshot = () => ({ time: state.elapsedTime, effort: state.effort });
 
   // A finish with no anchor or auto belay over it is the top of a boulder
-  const isBoulder = (finish) => ![...level.anchors, ...level.belays].some((p) => window.ChalkLevel.beside(finish, p));
+  const isBoulder = (finish) => window.ChalkLevel.isBoulder(level, finish);
   // On rope the anchor over it is the end instead, and the finish is a hold like any other. Only once the rope
   // is already through the anchor is there nothing left to clip, and touching it counts
   const isEnd = (finish) => !level.rope || isBoulder(finish) || state.clipped.some((i) => i >= ANCHOR);
@@ -1093,19 +1093,21 @@
     LIMB_KEYS.some((k) => state.limbs[k].holdId !== null) &&
     Math.max(...LIMB_KEYS.map((k) => state.limbs[k].y)) <= CONFIG.deadlyHeight;
 
-  // A boulder is topped with both hands, if its last hold has room for them
-  const topHeld = (hold) => !isBoulder(hold) || !hold.big ||
-    (state.limbs.LH.holdId === hold.id && state.limbs.RH.holdId === hold.id);
+  // Why a hand on this finish does not end the climb, or ''
+  function notYet(hold) {
+    if (state.hooked !== null && !window.ChalkLevel.beside(hold, level.belays[state.hooked])) {
+      return isBoulder(hold) ? 'NO BELAY ON A BOULDER!' : 'NOT THIS BELAY!';
+    }
+    if (!isBoulder(hold)) return '';
+    if (!hold.big) return 'NO ROOM FOR BOTH HANDS'; // the editor asks for a Big one
+    return state.limbs.LH.holdId === hold.id && state.limbs.RH.holdId === hold.id ? '' : 'BOTH HANDS!';
+  }
 
-  // The marked hold you start from, if your hands are where the marks say: as many on each as it asks for.
-  // A hold for one hand usually has a partner; alone, the other hand is yours to put anywhere
+  // The marked hold you start from, if both hands are where the marks say: as many on each as it asks for
   function startHeld() {
     const under = ['LH', 'RH'].map((k) => getHoldById(state.limbs[k].holdId)).filter((h) => h?.start);
-    if (!under.length || under.some((h) => under.filter((o) => o === h).length !== h.start)) return null;
-    const [hold] = under;
-    if (under.length === 2) return window.ChalkMaps.together(hold.x, under[1].x) ? hold : null;
-    return HOLDS.some((h) => h !== hold && h.start && window.ChalkMaps.together(h.x, hold.x) &&
-      dist(h.x, h.y, hold.x, hold.y) < 2) ? null : hold;
+    if (under.length < 2 || under.some((h) => under.filter((o) => o === h).length !== h.start)) return null;
+    return window.ChalkMaps.together(under[0].x, under[1].x) ? under[0] : null;
   }
 
   const START_LINES = ['Here we go!', 'Let’s do this!', 'OK, pulling on!', 'Come on!', 'I’ve got this!', 'Time to send it!', 'Right, focus.', 'This is the one!'];
@@ -1123,23 +1125,22 @@
     triggerHaptic(30);
   }
 
-  // Marked start holds on the map of this boulder that you did not start from
-  const skippedStart = (finish) => {
-    const { together } = window.ChalkMaps;
-    return !(state.launch && together(state.launch.x, finish.x)) && HOLDS.some((h) => h.start && together(h.x, finish.x));
-  };
+  // This boulder was not started from marked holds of its map
+  const skippedStart = (finish) => !(state.launch && window.ChalkMaps.together(state.launch.x, finish.x));
 
   // A hand on a finish block: the time is shown, but the route is only done once you are clipped in
   function reachTop(hold) {
     if (state.top || !isEnd(hold)) return;
-    if (!topHeld(hold)) return spawnFloater(hold.x, hold.y + 0.18, 'BOTH HANDS!', '#f43f5e');
+    const wrong = notYet(hold);
+    if (wrong) return spawnFloater(hold.x, hold.y + 0.18, wrong, '#f43f5e');
     state.top = snapshot();
     if (!isBoulder(hold) || !skippedStart(hold)) state.finish = hold;
     spawnFloater(hold.x, hold.y + 0.18, 'FINISH!', '#f43f5e');
     triggerHaptic(30);
     if (state.hooked !== null) completeRoute();
     else if (isBoulder(hold) && skippedStart(hold)) {
-      showBanner('TOP, but it does not count\nStart with your hands on the taped holds');
+      const marked = HOLDS.some((h) => h.start && window.ChalkMaps.together(h.x, hold.x));
+      showBanner(`TOP, but it does not count\n${marked ? 'Start with both hands on the taped holds' : 'It has no start: mark one with ✎'}`);
     } else if (isBoulder(hold)) {
       // No rope gear: topping it counts, once you are back on the mat (RULES.md BL1-BL3)
       state.boulderTop = hold.id;
@@ -1290,7 +1291,7 @@
       spawnFloater(spot.x, spot.y + 0.16, 'CLIPPED IN!', '#22c55e');
       triggerHaptic(30);
       window.ChalkAudio?.playClip();
-      if (state.top) {
+      if (state.top && !state.done) {
         // Too late for the finish you touched without it: touch it again. The clock has run since the mat
         Object.assign(state, { top: null, finish: null });
         showBanner('');
@@ -4310,6 +4311,7 @@
   }
 
   function frame(ts) {
+    requestAnimationFrame(frame); // first, so an error in one frame does not stop the game
     if (!lastTime) lastTime = ts;
     const dt = Math.min(0.05, Math.max(0.001, (ts - lastTime) / 1000));
     lastTime = ts;
@@ -4324,8 +4326,6 @@
     if (!window.ChalkHeadless) render(); // the bot plays without a screen
     updateHUD();
     updateHeartbeat();
-
-    requestAnimationFrame(frame);
   }
 
   // Where the climber starts, shown while editing

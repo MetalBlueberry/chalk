@@ -85,8 +85,13 @@
     $('botFlat').textContent = flat ? `${flat} attempt${flat > 1 ? 's' : ''} never got off the mat.` : '';
     $('botFlat').classList.toggle('hidden', !flat);
 
+    const { map, finish } = route;
+    const missing = !route.rope && L.isBoulder(map, finish) ? L.boulderNeeds(map, finish) : '';
+    $('botGoBtn').disabled = Boolean(missing);
+
     let text = 'It plays the real game out of sight. Then you can watch every attempt.';
-    if (running) text = `Climbing… ${job.tries} of ${BATCH} attempts done`;
+    if (missing) text = `This boulder cannot be climbed yet: ${missing}`;
+    else if (running) text = `Climbing… ${job.tries} of ${BATCH} attempts done`;
     else if (tops) text = `Topped ${tops} of ${attempts.length}. Tap one to watch it.`;
     else if (attempts.length) {
       text = `Not one of ${attempts.length} made it${best.height >= OFF_THE_MAT

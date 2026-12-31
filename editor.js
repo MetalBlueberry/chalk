@@ -466,7 +466,7 @@
       const missing = L.styles(game.level)[style];
       if (missing) return say(`${name}: ${missing}`, true);
       say({
-        boulder: 'Boulder: ready. You top it with your hands on the finish.',
+        boulder: 'Boulder: ready. Start with both hands on the tape, and top it with both on the finish.',
         belay: 'Auto belay: ready. You clip in on the mat and touch the finish.',
         rope: game.level.bolts.length ? 'Rope: ready. You clip the bolts on the way up, and the anchor ends it.'
           : 'Rope: ready, but there are no bolts to clip on the way up.',
