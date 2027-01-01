@@ -722,7 +722,7 @@
         const travel = practice.bodyPixels(aside, start.hips - step.lift);
         to = { x: start.x + travel.x, y: start.y + travel.y };
       }
-      if (from && !step.tap) {
+      if (from) {
         const t = Math.min(1, ((s.time % 1.6) / 1.1));
         const eased = t * t * (3 - 2 * t);
         ctx.lineCap = 'round';

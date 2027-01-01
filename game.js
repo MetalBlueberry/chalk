@@ -569,10 +569,9 @@
     limb.marked = place;
     if (!hold || hold.swings) return;
     hold.marks ||= [];
-    const all = marksOn;
     const key = markKey(hold);
-    all.delete(key); // to the end: used last
-    all.set(key, hold.marks);
+    marksOn.delete(key); // to the end: used last
+    marksOn.set(key, hold.marks);
     marksNew = true;
     const { isArm } = LIMB_META[k];
     addMark(hold.marks, isArm, hold, seat, isArm ? limb.chalk : 1);
@@ -4324,7 +4323,6 @@
 
     const pelvisSX = worldToScreenX(body.pelvisX);
     const pelvisSY = worldToScreenY(body.pelvisY);
-    const chestSY = worldToScreenY(body.chestY);
     const headSX = worldToScreenX(body.headX);
     const headSY = worldToScreenY(body.headY);
 
