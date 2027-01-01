@@ -421,7 +421,7 @@ body {
 /* The same card as the climbing tips, with raised buttons like the sign of the map name */
 .maps-panel { width: 100%; margin: auto; padding: 16px 10px 12px; border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 22px; background: #232b35; box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45); color: #fff; font: 13px/1.4 system-ui, sans-serif; display: flex; flex-direction: column; gap: 10px; }
 /* The way back floats at the bottom of the screen however long the list is */
-:is(#mapsCloseBtn, #howCloseBtn, #botCloseBtn, #shareCloseBtn) { position: sticky; bottom: env(safe-area-inset-bottom, 0px); z-index: 3; }
+:is(#mapsCloseBtn, #boardCloseBtn, #howCloseBtn, #botCloseBtn, #shareCloseBtn) { position: sticky; bottom: env(safe-area-inset-bottom, 0px); z-index: 3; }
 .maps-panel h2, .maps-panel h3, .maps-panel p { margin: 0; }
 .maps-panel h2 { font-size: 20px; font-weight: 800; text-align: center; overflow-wrap: anywhere; }
 .maps-panel h3 { margin-top: 4px; font-size: 15px; font-weight: 800; }
@@ -456,8 +456,8 @@ body {
 .map-row .grip { flex: none; display: grid; place-items: center; width: 28px; height: 40px; padding: 0; opacity: 0.6; cursor: grab; touch-action: none; }
 .map-row .grip svg { stroke-width: 3; }
 .map-row svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
-#mapsOverlay .maps-panel { margin: 0 auto; } /* stays put while a search shortens the list */
-.maps-panel #mapSearch { flex: none; width: 100%; user-select: text; -webkit-user-select: text; }
+:is(#mapsOverlay, #boardOverlay) .maps-panel { margin: 0 auto; } /* stays put while a search shortens the list */
+.maps-panel :is(#mapSearch, #boardSearch) { flex: none; width: 100%; user-select: text; -webkit-user-select: text; }
 .map-filters { display: flex; gap: 6px; }
 .map-filters button { flex: 1; display: flex; align-items: center; justify-content: center; gap: 6px; padding: 8px 4px; }
 .map-filters button.on { border-color: #5eead4; background: #14b8a6; }

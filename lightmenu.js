@@ -8,10 +8,12 @@
   const $ = (id) => document.getElementById(id);
   const overlay = $('boardOverlay');
   const YOURS = 'Yours';
-  const MOST = 60; // rows at once
+  const BATCH = 60; // rows added each time you get near the end of the list, so that it opens at once
   const LEVELS = ['Easy', 'Medium', 'Hard'];
 
   let only = null;  // YOURS or one of LEVELS
+  let found = [];   // the rows of the list, as [route, whether it is yours]...
+  let shown = BATCH; // ...and how many of them are there already
   let holds = [];   // of the board, in the coordinates of its map
 
   const plain = (text) => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
@@ -97,28 +99,42 @@
       const b = Object.assign(document.createElement('button'), { type: 'button', textContent: kind });
       b.classList.toggle('on', kind === only);
       b.setAttribute('aria-pressed', kind === only);
-      b.addEventListener('click', () => { only = only === kind ? null : kind; render(); });
+      b.addEventListener('click', () => { only = only === kind ? null : kind; shown = BATCH; render(); });
       return b;
     }));
-    const found = [
+    found = [
       ...(only && only !== YOURS ? [] : sifted([...mine].reverse()).map((r) => [r, true])),
       ...(only === YOURS ? [] : sifted(routes.filter((r) => !only || r.level === only)).map((r) => [r, false])),
     ];
-    $('boardList').replaceChildren(...found.slice(0, MOST).map(([r, own]) => row(r, own)));
-    $('boardMore').textContent = found.length ? `${found.length - MOST} more: search to find them.` : 'No route like that.';
-    $('boardMore').classList.toggle('hidden', found.length > 0 && found.length <= MOST);
+    $('boardList').replaceChildren(...found.slice(0, shown).map(([r, own]) => row(r, own)));
+    atEnd();
+  }
+
+  // The line under the list: seeing it come brings more rows
+  const more = new IntersectionObserver(([end]) => {
+    if (!end.isIntersecting || shown >= found.length) return;
+    $('boardList').append(...found.slice(shown, shown + BATCH).map(([r, own]) => row(r, own)));
+    shown += BATCH;
+    atEnd();
+  }, { root: overlay, rootMargin: '600px' });
+  function atEnd() {
+    $('boardMore').textContent = found.length ? '…' : 'No route like that.';
+    $('boardMore').classList.toggle('hidden', found.length > 0 && shown >= found.length);
+    more.unobserve($('boardMore'));
+    more.observe($('boardMore')); // looks again, in case it is still in view
   }
 
   function open() {
     holds = M.mapAt(global.ChalkGame.x).holds;
     $('boardSearch').value = '';
+    shown = BATCH;
     render();
     overlay.classList.remove('hidden');
   }
   const close = () => overlay.classList.add('hidden');
 
   $('boardCloseBtn').addEventListener('click', close);
-  $('boardSearch').addEventListener('input', render);
+  $('boardSearch').addEventListener('input', () => { shown = BATCH; render(); });
   $('boardSearch').addEventListener('keydown', (e) => { if (e.key === 'Enter') e.target.blur(); }); // puts the phone keyboard away
   $('boardSaveBtn').addEventListener('click', () => save(Board.code));
   $('boardShareBtn').addEventListener('click', () => M.shareLights(namedNow(Board.code), Board.code));
