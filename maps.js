@@ -127,6 +127,9 @@
     });
     const first = spans.find(Boolean);
     if (first) wall.spawn.x = first.start;
+    // The brushes for the holds hang on the bare wall just before the first boulder (RULES.md MK4)
+    const boulder = spans.find((s, i) => s && !L.styles(mapOf(list[i])).boulder);
+    if (boulder) wall.brushes = { x: boulder.left };
     return wall;
   }
 

@@ -90,6 +90,18 @@
     cordUpSpeed: 5,           // a cord let go is pulled up to its device (m/s)...
     cordDownSpeed: 2.5,       // ...and comes back down slower when you ask for it
     litterTime: 3,            // seconds a dropped quickdraw lies on the mat
+    // The brushes for the holds: how long with the stick (m), how far before the boulder and how high they hang, and
+    // whether they are for one hand
+    brushes: [
+      { length: 2.8, before: 0.78, up: 0.15, single: false, color: '#fb923c' },
+      { length: 2.2, before: 0.52, up: 0.15, single: false, color: '#2dd4bf' },
+      { length: 0.34, before: 0.27, up: 1.15, single: true, color: '#facc15' },
+    ],
+    brushReach: 0.25,         // how close to the stick a hand must be to take it (m)...
+    brushLowReach: 0.4,       // ...and to one on the mat...
+    brushStoop: 0.3,          // ...which can be this far past your arm: you bend down for it (m)
+    brushHomeReach: 0.35,     // let go this close to its place on the wall, it goes back there (m)
+    brushSize: 0.06,          // how far around its tip the brush cleans (m)
     cordReach: 0.14,          // how close a passing hand takes the clip at the end of the cord (m)
     cordDwell: 0.2,           // the hand has to stay on the clip this long, so a passing swipe misses it (s)
     unhookTime: 1,            // a hand has to stay at the waist this long to take the belay off (s)

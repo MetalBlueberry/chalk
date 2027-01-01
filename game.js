@@ -171,6 +171,7 @@
     hoveredHold: null,
     onHold: false,     // the finger is right on it, close enough to be pulled in
     nearHold: null,    // a hold the finger is close to, but not close enough to take
+    onBrush: null,     // where on the stick of a brush the dragged hand would take it: { x, y, s, b }
     atWaist: null,     // 'chalk' or 'clip' while the dragged hand is there
     clipLock: false,   // just clipped on or off: the hand has to leave the waist first
     cordT: 0,          // how long the hand has been on a belay clip
@@ -195,6 +196,7 @@
       cord: null,         // { key, index }: the hand carrying a belay cord
       hooked: null,       // which belay is clipped to the waist
       reels: reeledIn(),  // cords that are not where they wait, by belay: { x, y, up }
+      brushes: freshBrushes(), // for the holds; none if this wall has no boulder
       litter: [],         // quickdraws dropped, on their way to the mat or lying on it
       deadly: false,      // the fall under way is from too high
       pain: 0,            // 0..1: how much it will hurt your legs
@@ -697,6 +699,7 @@
     nagAboutKnot(dt);
     matchRope();
     cordStep(dt);
+    for (const b of state.brushes) if (!brushHands(b).length) brushStep(b, dt); // held, it follows the hands once they have moved
     if (!level.rope && !coach) walkAway(dt);
     if (state.input.centerPop > 0) {
       state.input.centerPop = Math.max(0, state.input.centerPop - dt * 3.8);
@@ -950,6 +953,7 @@
     if (level.rope) ropeStep(dt);
     else belayStep(dt);
     chalkUp(dt);
+    for (const b of state.brushes) if (brushHands(b).length) brushStep(b, dt);
 
     // Compute IK pose
     updateIK(dt);
@@ -1256,9 +1260,216 @@
     return dist(limb.x, limb.y, rest.x, rest.y) <= CONFIG.cordReach;
   }
 
+  // ---------------------------------------------------------------------------
+  // The brushes to clean the holds with, on a stick (RULES.md MK4-MK7). (x, y) is the lower end of one, `lean` how far it is
+  // from straight up (radians, to the right), and `grips` how far along it each hand is (m). `stored`: in its place, `home`
+  // ---------------------------------------------------------------------------
+  const MAT_TOP = 0.04;  // where the stick lies
+  function freshBrushes() {
+    return !level.brushes ? [] : CONFIG.brushes.map(({ length, before, up, single, color }) => {
+      const home = { x: level.brushes.x - before, y: up };
+      return { length, single, color, home, ...home, vy: 0, lean: 0, spin: 0, grips: {}, lead: null, over: [], stored: true };
+    });
+  }
+  // Whether a hand here is at the place of the brush, so that letting go hangs it up
+  const brushHome = ({ home, length }, { x, y }) => dist(x, y, home.x, clamp(y, home.y, home.y + length)) <= CONFIG.brushHomeReach;
+  const brushPoint = (b, s) => ({ x: b.x + Math.sin(b.lean) * s, y: b.y + Math.cos(b.lean) * s });
+  const brushHands = (b) => ['LH', 'RH'].filter((k) => b.grips[k] !== undefined);
+  const brushIn = (key) => state.brushes.find((b) => b.grips[key] !== undefined);
+  const hasBrush = (key) => brushIn(key) !== undefined;
+  const onStick = (b, s) => clamp(s, 0.08, Math.max(0.08, b.length - 0.25)); // never on the brush itself
+  const brushLying = (b) => !b.stored && !brushHands(b).length;
+
+  // Where a hand at (x, y) would take the closest stick, or null. The one in the other hand goes a little before the rest
+  function brushAt(x, y) {
+    let best = null;
+    for (const b of state.brushes) {
+      const on = stickAt(b, x, y);
+      const far = on && dist(x, y, on.x, on.y) - (brushHands(b).length ? 0.1 : 0);
+      if (on && (!best || far < best.far)) best = { ...on, far };
+    }
+    return best;
+  }
+  function stickAt(b, x, y) {
+    if (b.single && brushHands(b).length) return null;
+    let s = onStick(b, (x - b.x) * Math.sin(b.lean) + (y - b.y) * Math.cos(b.lean));
+    for (const k of brushHands(b)) { // beside the other hand, not on it
+      const other = b.grips[k];
+      if (Math.abs(s - other) >= 0.12) continue;
+      s = other + (s < other ? -0.12 : 0.12);
+      if (s !== onStick(b, s)) s = 2 * other - s;
+    }
+    const at = brushPoint(b, s);
+    return dist(x, y, at.x, at.y) <= (brushLying(b) ? CONFIG.brushLowReach : CONFIG.brushReach) ? { ...at, s, b } : null;
+  }
+
+  function takeBrush(key, { b, s }) {
+    b.grips[key] = s;
+    b.lead ??= key;
+    Object.assign(b, { vy: 0, spin: 0, stored: false });
+    spawnFloater(state.limbs[key].x, state.limbs[key].y + 0.14, 'GOT IT', '#5eead4');
+    triggerHaptic(18);
+  }
+
+  function dropBrush(key) {
+    const b = brushIn(key);
+    delete b.grips[key];
+    [b.lead = null] = brushHands(b);
+  }
+
+  function brushStep(b, dt) {
+    const hands = brushHands(b);
+    const before = brushPoint(b, b.length);
+    const inp = state.input;
+    if (hands.length) {
+      // The hand you move takes the stick along. The other one guides it: it slides through there
+      if (inp.mode === 'aiming' && hands.includes(inp.limbKey)) b.lead = inp.limbKey;
+      const lead = state.limbs[b.lead];
+      const guide = state.limbs[hands.find((k) => k !== b.lead)];
+      if (b.single) b.lean = lerp(b.lean, 0, Math.min(1, dt * 12)); // turned in the hand, always brush up
+      if (guide) {
+        const [dx, dy] = [guide.x - lead.x, guide.y - lead.y];
+        const apart = Math.hypot(dx, dy);
+        if (apart > 0.1) { // closer together they give it no direction
+          // Turns the short way to lie along both hands, whichever of them is the upper one
+          const turn = Math.atan2(dx, dy) - b.lean;
+          b.lean += (turn - Math.PI * Math.round(turn / Math.PI)) * Math.min(1, dt * 30);
+        }
+        const up = dx * Math.sin(b.lean) + dy * Math.cos(b.lean) >= 0 ? 1 : -1;
+        const s = b.grips[b.lead];
+        const slide = onStick(b, s + up * apart) - (s + up * apart); // at the end of the stick it takes the hand along
+        b.grips[b.lead] = onStick(b, s + slide);
+        b.grips[guide.key] = onStick(b, b.grips[b.lead] + up * apart);
+      }
+      const put = () => {
+        b.x = lead.x - Math.sin(b.lean) * b.grips[b.lead];
+        b.y = lead.y - Math.cos(b.lean) * b.grips[b.lead];
+      };
+      put();
+      // Against the mat it slides up through the hands
+      const way = Math.cos(b.lean);
+      const under = -Math.min(b.y, b.y + way * b.length);
+      if (under > 0 && Math.abs(way) > 0.2) {
+        for (const k of hands) b.grips[k] = onStick(b, b.grips[k] - under / way);
+        put();
+      }
+    } else {
+      b.lean -= 2 * Math.PI * Math.round(b.lean / (2 * Math.PI));
+      if (b.stored) {
+        const ease = Math.min(1, dt * 12);
+        b.x = lerp(b.x, b.home.x, ease);
+        b.y = lerp(b.y, b.home.y, ease);
+        b.lean = lerp(b.lean, 0, ease);
+      } else {
+        // Nobody has it: it falls over and lies on the mat
+        const flat = (b.lean < 0 ? -1 : 1) * Math.PI / 2;
+        const way = Math.sign(flat - b.lean);
+        b.spin += way * 7 * dt;
+        b.lean += b.spin * dt;
+        if ((flat - b.lean) * way <= 0) Object.assign(b, { lean: flat, spin: 0 });
+        b.vy -= 9.2 * dt;
+        b.y += b.vy * dt;
+        const low = MAT_TOP - Math.min(0, Math.cos(b.lean) * b.length);
+        if (b.y <= low) Object.assign(b, { y: low, vy: 0 });
+      }
+    }
+
+    // Each time the brush comes over a hold it takes the newest mark off it
+    const tip = brushPoint(b, b.length);
+    const [mx, my] = [tip.x - before.x, tip.y - before.y];
+    const over = [];
+    for (const h of HOLDS) {
+      const t = clamp(((h.x - before.x) * mx + (h.y - before.y) * my) / (mx * mx + my * my || 1), 0, 1);
+      const was = b.over.includes(h.id);
+      // It has to leave by a little more than it came in, so a hand that trembles at the edge is one pass
+      if (was ? dist(h.x, h.y, tip.x, tip.y) <= h.r + CONFIG.brushSize + 0.03
+        : dist(h.x, h.y, before.x + mx * t, before.y + my * t) <= h.r + CONFIG.brushSize) over.push(h.id);
+      if (was || !hands.length || !over.includes(h.id) || !h.marks?.length) continue;
+      const mark = h.marks.pop();
+      spawnChalk(h.x + mark.x, h.y + mark.y, 9, mark.isHand ? undefined : 'rgba(41, 37, 36, 0.7)');
+      triggerHaptic(8);
+      if (!h.marks.length) spawnFloater(h.x, h.y + 0.14, 'CLEAN!', '#5eead4');
+    }
+    b.over = over;
+  }
+
+  // Its place on the wall: two clips (one for the small brush), always there, so you know where it goes. Green when letting go now would hang it up
+  function drawBrushPlace(b) {
+    const u = view.scale;
+    const x = worldToScreenX(b.home.x);
+    if (x < -60 || x > view.width + 60) return;
+    const hands = brushHands(b);
+    const ready = hands.length === 1 && brushHome(b, state.limbs[hands[0]]);
+    const grow = ready ? 1.4 + Math.sin(state.time * 6) * 0.1 : 1;
+    ctx.save();
+    ctx.fillStyle = ready ? '#22c55e' : '#94a3b8';
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 2;
+    for (const up of b.single ? [0.12] : [0.5, b.length - 0.6]) {
+      const [w, h] = [0.12 * u * grow, 0.045 * u * grow];
+      ctx.beginPath();
+      ctx.roundRect(x - w / 2, worldToScreenY(b.home.y + up) - h / 2, w, h, 0.015 * u);
+      ctx.fill();
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function drawBrush(b) {
+    const inp = state.input;
+    const foot = brushPoint(b, 0);
+    const neck = brushPoint(b, b.length - 0.08);
+    const [x, y] = [worldToScreenX(foot.x), worldToScreenY(foot.y)];
+    const [nx, ny] = [worldToScreenX(neck.x), worldToScreenY(neck.y)];
+    if (Math.max(x, nx) < -40 || Math.min(x, nx) > view.width + 40) return;
+    const u = view.scale;
+    const line = (color, width) => {
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(nx, ny);
+      ctx.strokeStyle = color;
+      ctx.lineWidth = width;
+      ctx.stroke();
+    };
+    ctx.save();
+    ctx.lineCap = 'round';
+    // It lights up for a hand that could take it
+    if (!(b.single && brushHands(b).length) && inp.mode === 'aiming' && inp.aimMoved && LIMB_META[inp.limbKey].isArm && !handFull(inp.limbKey)) {
+      line(inp.onBrush?.b === b ? '#5eead4' : 'rgba(94, 234, 212, 0.45)', 0.035 * u + 10);
+    }
+    line('#0f172a', 0.035 * u + 3);
+    line('#e0a458', 0.035 * u);
+    // The brush, across the end of the stick
+    ctx.translate(nx, ny);
+    ctx.rotate(b.lean);
+    if (b.single) ctx.scale(0.75, 1);
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    for (let i = -3; i <= 3; i++) { // bristles
+      ctx.moveTo(i * 0.026 * u, 0);
+      ctx.lineTo(i * 0.03 * u, -0.08 * u);
+    }
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.roundRect(-0.1 * u, -0.035 * u, 0.2 * u, 0.06 * u, 0.02 * u);
+    ctx.fillStyle = b.color;
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  }
+
   // The pose is broken: what the hand holds is let go. A cord is pulled up, the rest falls
   function dropHeld(key) {
     const limb = state.limbs[key];
+    const brush = brushIn(key);
+    if (brush) {
+      dropBrush(key);
+      // The last hand hangs it up if it lets go at its place. Anywhere else it falls
+      const back = !brushHands(brush).length && brushHome(brush, limb);
+      if (back) brush.stored = true;
+      spawnFloater(limb.x, limb.y + 0.14, back ? 'BRUSH BACK' : 'LET GO', back ? '#22c55e' : '#f97316');
+    }
     if (state.cord?.key === key) {
       // Over its place it just stays there. So it does in a lesson
       const back = cordHome(limb) || coach;
@@ -1321,7 +1532,7 @@
   function belayStep(dt) {
     if (state.mode !== 'playing') return;
     const inp = state.input;
-    const aiming = inp.mode === 'aiming' && inp.aimMoved && LIMB_META[inp.limbKey].isArm ? inp.limbKey : null;
+    const aiming = inp.mode === 'aiming' && inp.aimMoved && LIMB_META[inp.limbKey].isArm && !hasBrush(inp.limbKey) ? inp.limbKey : null;
 
     const spot = harness();
     const fromWaist = (limb) => dist(limb.x, limb.y, spot.x, spot.y);
@@ -1596,7 +1807,7 @@
     hangDraws();
     clipStep(dt);
     const key = inp.mode === 'aiming' && inp.aimMoved && LIMB_META[inp.limbKey].isArm ? inp.limbKey : null;
-    if (!key) return;
+    if (!key || hasBrush(key)) return;
     const limb = state.limbs[key];
     const home = holster(key);
 
@@ -1711,6 +1922,7 @@
   }
 
   function letGoAll() {
+    for (const k of ['LH', 'RH'].filter(hasBrush)) dropBrush(k);
     for (const k of LIMB_KEYS) {
       Object.assign(state.limbs[k], { holdId: null, onFloor: false, pullStrain: 0, poise: null });
     }
@@ -2885,11 +3097,11 @@
   const harness = () => waistSpot(CONFIG.harnessRise);
 
   // Whether this hand is carrying something, and so cannot grab a hold
-  const handFull = (key) => state.cord?.key === key || state.rope.carry === key || Boolean(state.draws[key]);
+  const handFull = (key) => state.cord?.key === key || state.rope.carry === key || Boolean(state.draws[key]) || hasBrush(key);
 
   // What a dragged hand can do around the waist
   function waistTargets(key) {
-    if (!LIMB_META[key].isArm) return [];
+    if (!LIMB_META[key].isArm || hasBrush(key)) return [];
     const near = (kind, spot, r = CONFIG.chalkSnapRadius) => ({ kind, r, ...spot });
     const chalk = near('chalk', chalkBag());
     if (!level.rope) {
@@ -3120,7 +3332,14 @@
       !takesLastHand(key, hold.id, { x: tx, y: ty }) && !handFull(key);
     // Around the waist a hand can clip, tie, take a quickdraw or chalk up. With a hold there too,
     // lifting the finger grabs the hold and keeping it still does the other thing
-    const waist = waistAt(key, tx, ty);
+    // And it can take the brush stick. While the other hand holds that up, it goes before any hold
+    const stick = meta.isArm && !handFull(key) ? brushAt(tx, ty) : null;
+    const lying = stick && brushLying(stick.b);
+    const reached = stick && dist(anchor.x, anchor.y, stick.x, stick.y) <= meta.fullReach * CONFIG.grabStretch + (lying ? CONFIG.brushStoop : 0) ? stick : null;
+    const held = reached && brushHands(stick.b).length > 0;
+    const atBelt = waistAt(key, tx, ty);
+    // Crouched over it, the chalk bag is in the way: then the stick goes first. Else, whichever is closer
+    const waist = reached && atBelt && (lying || dist(tx, ty, stick.x, stick.y) < atBelt.d) ? null : atBelt;
     inp.atWaist = waist ? waist.kind : null;
     if (!inp.atWaist) inp.waistUsed = false;
     if (inp.atWaist !== 'chalk') inp.chalkT = 0;
@@ -3138,7 +3357,15 @@
     }
     const onRope = spot !== null && dist(tx, ty, spot.x, spot.y) <= (state.rope.tied ? CONFIG.clipReach : CONFIG.ropeReach);
 
-    if (inp.atWaist) {
+    inp.onBrush = !inp.atWaist && (held || (!onRope && !(grabbable && inp.onHold))) ? reached : null;
+
+    if (inp.onBrush) {
+      inp.hoveredHold = null;
+      // One on the mat can be a bit too far down: the arm goes as far as it can, and the stick comes up to the hand
+      const far = Math.max(1, dist(anchor.x, anchor.y, reached.x, reached.y) / meta.fullReach);
+      inp.aimTargetX = anchor.x + (reached.x - anchor.x) / far;
+      inp.aimTargetY = anchor.y + (reached.y - anchor.y) / far;
+    } else if (inp.atWaist) {
       inp.hoveredHold = grabbable ? hold : null;
       inp.aimTargetX = waist.x;
       inp.aimTargetY = waist.y;
@@ -3177,7 +3404,7 @@
     const tapped = inp.mode === 'arming' && inp.strayed < CONFIG.tapSlack && state.time - inp.since < CONFIG.tapTime;
     if (tapped && e.type === 'pointerup' && state.mode === 'playing') {
       const limb = state.limbs[inp.limbKey];
-      if (limb.poise) {
+      if (limb.poise || hasBrush(inp.limbKey)) {
         limb.poise = null;
         dropHeld(inp.limbKey);
         triggerHaptic(10);
@@ -3224,6 +3451,7 @@
         limb.holdId = null;
         limb.onFloor = false;
         const anchor = state.body.anchors[inp.limbKey];
+        if (inp.onBrush) takeBrush(inp.limbKey, inp.onBrush);
         // Used the waist over a hold: stay there, posed, ready to move onto it
         limb.poise = inp.atWaist && !(inp.waistUsed && inp.hoveredHold) ? null : { x: inp.aimTargetX - anchor.x, y: inp.aimTargetY - anchor.y };
       }
@@ -3329,6 +3557,8 @@
       drawFixtures();
       drawRope();
     }
+    if (!editing) state.brushes.forEach(drawBrushPlace);
+    if (!editing) state.brushes.forEach(drawBrush);
     if (!editing) drawReachAndAimOverlay();
     if (editing) {
       drawSpawn();
@@ -4225,6 +4455,8 @@
       else if (isActive && inp.mode === 'aiming') {
         status = state.cord?.key === q.key ? (cordHome(state.limbs[q.key]) ? 'PUT BACK' : 'HAS CORD')
           : state.rope.carry === q.key ? (inp.clipT > 0 ? 'CLIPPING…' : 'HAS ROPE')
+          : hasBrush(q.key) ? 'BRUSHING'
+          : inp.onBrush ? 'TAKE BRUSH'
           : inp.cleanT > 0 ? 'TAKING…'
           : inp.atWaist === 'draw' ? (state.draws[q.key] ? 'HAS DRAW' : 'TAKING…')
           : inp.atWaist === 'untie' ? 'UNTYING…'
