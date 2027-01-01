@@ -22,6 +22,7 @@
   'Voice': 'Voz',
   'Effects': 'Efectos',
   'Deadly falls': 'Caídas mortales',
+  'Other climbers': 'Otros escaladores',
   'Wall': 'Muro',
   'Painted': 'Pintado',
   'Folded': 'Plegado',

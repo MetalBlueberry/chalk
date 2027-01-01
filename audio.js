@@ -1,4 +1,5 @@
-/* Chalk — faint sounds that confirm your input: a clip, lowering clicks, a heartbeat and your own effort
+/* Chalk — faint sounds that confirm your input: a clip, lowering clicks, a heartbeat and your own effort.
+ * And the same ones from somebody else in the gym, from the side they are on and fainter the further away
  *
  * Audio is lazy and fail-silent: if the files or the AudioContext are
  * unavailable, every call is a no-op and the game keeps working with
@@ -27,10 +28,6 @@
 
   let ctx = null;
   const loads = new Map(); // file -> promise of its AudioBuffer, or null
-  let lastClip = -1;
-  let lastEffort = { 1: -1, 2: -1, 3: -1 }; // last variant played, per level
-  let loweringSrc = null; // looping source while lowering
-  let loweringWanted = false; // true between playLowering() and stopLowering()
   let heartBpm = 0; // 0 = silent
   let heartTimer = null; // the next beat
   // Voice and effects are switched off separately, and the choice is remembered
@@ -73,78 +70,127 @@
     return loads.get(file);
   }
 
-  function source(buffer, volume) {
+  function source(buffer, volume, to = ctx.destination) {
     const src = ctx.createBufferSource();
     src.buffer = buffer;
     const gain = ctx.createGain();
     gain.gain.value = volume;
-    src.connect(gain).connect(ctx.destination);
+    src.connect(gain).connect(to);
     return src;
   }
 
-  // A carabiner closing (belay, quickdraw or rope): one of three clicks, never the same twice in a row
-  function playClip() {
-    try {
-      if (!on.effects || !resume()) return;
-      let i;
-      do { i = Math.floor(Math.random() * CLIP_FILES.length); } while (i === lastClip);
-      lastClip = i;
-      load(CLIP_FILES[i]).then((buffer) => {
-        if (!buffer) return;
-        const src = source(buffer, CLIP_VOLUME);
-        src.playbackRate.value = 0.95 + Math.random() * 0.1;
-        src.start();
-      }).catch(() => {});
-    } catch (_) {
-      // No sound must ever break the game.
+  // The sounds of one climber. ready: whether there can be sound now. out: where it goes
+  function climber(ready, out) {
+    let lastClip = -1;
+    let lastEffort = { 1: -1, 2: -1, 3: -1 }; // last variant played, per level
+    let loweringSrc = null; // looping source while lowering
+    let loweringWanted = false; // true between playLowering() and stopLowering()
+
+    // A carabiner closing (belay, quickdraw or rope): one of three clicks, never the same twice in a row
+    function playClip() {
+      try {
+        if (!on.effects || !ready()) return;
+        let i;
+        do { i = Math.floor(Math.random() * CLIP_FILES.length); } while (i === lastClip);
+        lastClip = i;
+        load(CLIP_FILES[i]).then((buffer) => {
+          if (!buffer) return;
+          const src = source(buffer, CLIP_VOLUME, out());
+          src.playbackRate.value = 0.95 + Math.random() * 0.1;
+          src.start();
+        }).catch(() => {});
+      } catch (_) {
+        // No sound must ever break the game.
+      }
     }
+
+    // Human effort: the player's own voice. Level 1 = light (yellow),
+    // 2 = medium (red), 3 = hard (close to slipping). One of the level's
+    // six takes, never the same twice in a row, with a small random
+    // pitch and gain change so it never sounds exactly the same.
+    function playEffort(level) {
+      try {
+        const files = EFFORT_FILES[level];
+        if (!on.voice || !files || !ready()) return;
+        let i;
+        do { i = Math.floor(Math.random() * files.length); } while (i === lastEffort[level]);
+        lastEffort[level] = i;
+        load(files[i]).then((buffer) => {
+          if (!buffer) return;
+          const src = source(buffer, EFFORT_VOLUME * (0.85 + Math.random() * 0.15), out());
+          src.playbackRate.value = 0.92 + Math.random() * 0.16;
+          src.start();
+        }).catch(() => {});
+      } catch (_) {
+        // No sound must ever break the game.
+      }
+    }
+
+    function playLowering() {
+      try {
+        loweringWanted = true;
+        if (!on.effects || !ready() || loweringSrc) return;
+        load(LOWERING_FILE).then((buffer) => {
+          if (!buffer || !on.effects || !loweringWanted || loweringSrc) return;
+          loweringSrc = source(buffer, LOWERING_VOLUME, out());
+          loweringSrc.loop = true;
+          loweringSrc.start();
+        }).catch(() => {});
+      } catch (_) {
+        // No sound must ever break the game.
+      }
+    }
+
+    function stopLowering() {
+      loweringWanted = false;
+      try {
+        loweringSrc?.stop();
+      } catch (_) {
+        // already stopped
+      }
+      loweringSrc = null;
+    }
+
+    // The lowering clicks are a loop: when the effects go off or on, cut it, or pick it up again
+    function effectsChanged() {
+      if (!loweringWanted) return;
+      if (on.effects) playLowering();
+      else {
+        stopLowering();
+        loweringWanted = true;
+      }
+    }
+
+    return { playClip, playEffort, playLowering, stopLowering, effectsChanged };
   }
 
-  // Human effort: the player's own voice. Level 1 = light (yellow),
-  // 2 = medium (red), 3 = hard (close to slipping). One of the level's
-  // six takes, never the same twice in a row, with a small random
-  // pitch and gain change so it never sounds exactly the same.
-  function playEffort(level) {
-    try {
-      const files = EFFORT_FILES[level];
-      if (!on.voice || !files || !resume()) return;
-      let i;
-      do { i = Math.floor(Math.random() * files.length); } while (i === lastEffort[level]);
-      lastEffort[level] = i;
-      load(files[i]).then((buffer) => {
-        if (!buffer) return;
-        const src = source(buffer, EFFORT_VOLUME * (0.85 + Math.random() * 0.15));
-        src.playbackRate.value = 0.92 + Math.random() * 0.16;
-        src.start();
-      }).catch(() => {});
-    } catch (_) {
-      // No sound must ever break the game.
-    }
-  }
+  const you = climber(resume, () => ctx.destination);
 
-  function playLowering() {
-    try {
-      loweringWanted = true;
-      if (!on.effects || !resume() || loweringSrc) return;
-      load(LOWERING_FILE).then((buffer) => {
-        if (!buffer || !on.effects || !loweringWanted || loweringSrc) return;
-        loweringSrc = source(buffer, LOWERING_VOLUME);
-        loweringSrc.loop = true;
-        loweringSrc.start();
-      }).catch(() => {});
-    } catch (_) {
-      // No sound must ever break the game.
+  // Somebody else in the gym. What they sound like follows them while it sounds
+  const SILENT = 3; // this many screens away they are not heard
+  const place = { volume: 0, pan: 0 };
+  let bus = null; // { gain, pan }
+  const ease = (param, to) => param.setTargetAtTime(to, ctx.currentTime, 0.05);
+  function farOut() {
+    if (!bus) {
+      bus = { gain: ctx.createGain(), pan: ctx.createStereoPanner?.() };
+      bus.gain.gain.value = place.volume;
+      if (bus.pan) {
+        bus.pan.pan.value = place.pan;
+        bus.gain.connect(bus.pan).connect(ctx.destination);
+      } else bus.gain.connect(ctx.destination); // an old browser: no sides
     }
+    return bus.gain;
   }
-
-  function stopLowering() {
-    loweringWanted = false;
-    try {
-      loweringSrc?.stop();
-    } catch (_) {
-      // already stopped
-    }
-    loweringSrc = null;
+  // They never wake the sound up: before your first touch it would all pile up and sound at once
+  const far = climber(() => ctx?.state === 'running', farOut);
+  // aside: how many screens to your right (or left, negative) they are. away: how many in all
+  function putFar(aside, away) {
+    place.volume = Math.max(0, 1 - away / SILENT) ** 2;
+    place.pan = Math.max(-1, Math.min(1, aside));
+    if (!bus) return;
+    ease(bus.gain.gain, place.volume);
+    if (bus.pan) ease(bus.pan.pan, place.pan);
   }
 
   // Browsers block audio until a user gesture, and the game is touch-first
@@ -202,15 +248,9 @@
       } catch (_) {
         // not remembered, but still applied
       }
-      // The lowering clicks are a loop: cut it, or pick it up again
-      if (kind !== 'effects' || !loweringWanted) return;
-      if (on.effects) playLowering();
-      else {
-        stopLowering();
-        loweringWanted = true;
-      }
+      if (kind === 'effects') for (const who of [you, far]) who.effectsChanged();
     });
   }
 
-  window.ChalkAudio = { playClip, playEffort, playLowering, stopLowering, setHeartRate };
+  window.ChalkAudio = { ...you, setHeartRate, far, putFar };
 })();

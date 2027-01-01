@@ -50,6 +50,9 @@
   let look = null;    // you are looking around the wall: { fingers on it, strayed, active } (see lookDown)
   let test = null;    // test mode: { x, y, real } where the climber was dropped
   let coach = null; // a lesson is running (tutorial.js)
+  let guest = null;     // somebody else climbing in the gym (gymbot.js): { state, show, belays: those of their climb,
+                        // rope: whether it is out, ropeShow: how much of it shows (0..1), edges: of what you see (viewEdges) }
+  let hosting = false;  // what runs now is about them (asGuest)
   const sandbox = () => test !== null && !test.real; // nothing can slip or fall. Never in a lesson: it is the same game
 
   // The chalk and rubber on the holds, remembered on this device. Only for the looks, so it is never saved with a map.
@@ -175,6 +178,8 @@
   const STAND_BACK = 0.13; // how much lower (m) someone standing back from the wall is drawn
   const YOU = { shirt: '#0ea5e9', hair: '#1e293b' };
   const PARTNER = { shirt: '#a855f7', hair: '#facc15' };
+  const MATE = { shirt: '#14b8a6', hair: '#1c1917' }; // the partner of the other climber
+  const GUEST = { shirt: '#f97316', hair: '#7c2d12' };
   // `loose` is the end of a rope that was let go, while it falls: { x, y, vy, rest }
   const freshRope = () => ({ tied: false, secure: false, carry: null, length: null, clip: -1, lowering: false, loose: null });
 
@@ -244,7 +249,20 @@
     stopLooking();
     window.ChalkAudio?.stopLowering();
     window.ChalkAudio?.setHeartRate(0);
-    state = {
+    state = freshState(spawnX);
+    placeSwing();
+
+    state.camX = cameraTargetX();
+    updateIK();
+    showBanner('');
+    endOverlayEl.classList.add('hidden');
+    endOverlayEl.classList.remove('died');
+    updateHUD();
+  }
+
+  // A climber standing on the mat at spawnX, with nothing on them
+  function freshState(spawnX) {
+    return {
       mode: 'playing', // 'playing' | 'lowering' | 'down' (lowered by the belay) | 'fallen'
       ...freshGo(),
       cord: null,         // { key, index }: the hand carrying a belay cord
@@ -319,15 +337,27 @@
       time: 0,
       ik: {},
     };
-    placeSwing();
-
-    state.camX = cameraTargetX();
-    updateIK();
-    showBanner('');
-    endOverlayEl.classList.add('hidden');
-    endOverlayEl.classList.remove('died');
-    updateHUD();
   }
+
+  // Runs something for the other climber of the gym as it runs for you: on their body, and with their climb as the one being
+  // played. So they move, tire, chalk up and sound by the very same code (RULES.md M14)
+  function asGuest(run) {
+    const yours = { state, level, show };
+    guest.edges = viewEdges();
+    ({ state, show } = guest);
+    if (level.rope !== guest.rope) level = { ...level, rope: guest.rope };
+    hosting = true;
+    try {
+      return run();
+    } finally {
+      Object.assign(guest, { state, show });
+      ({ state, level, show } = yours);
+      hosting = false;
+    }
+  }
+  const sounds = () => (hosting ? window.ChalkAudio?.far : window.ChalkAudio);
+  // Whether the other climber has this belay, so you cannot take it
+  const taken = (b, i) => !hosting && Boolean(guest?.belays.has(b)) && state.hooked !== i && state.cord?.index !== i;
 
   // Test mode: hang the climber with the hips at (x, y), grabbing whatever is in comfortable reach
   function placeClimber(x, y) {
@@ -442,6 +472,7 @@
   }
 
   function triggerHaptic(ms = 12) {
+    if (hosting) return;
     if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
       try {
         navigator.vibrate(ms);
@@ -734,7 +765,7 @@
     if (!top) return;
     const plays = state.effortSince >= EFFORT_GAP[efforts[top]];
     if (plays) {
-      window.ChalkAudio?.playEffort(efforts[top]);
+      sounds()?.playEffort(efforts[top]);
       state.effortSince = 0;
     }
     for (const k of Object.keys(efforts)) {
@@ -884,6 +915,7 @@
 
   // What the limb cards say, a few times a second
   function syncAdvice(evaluation, loaded, dt) {
+    if (hosting) return; // nobody reads it
     state.adviceT = (state.adviceT || 0) - dt;
     if (state.adviceT > 0) return;
     state.adviceT = 0.25;
@@ -1358,6 +1390,7 @@
   // is clear (styles.css)
   let bannerText = '';
   function showBanner(text) {
+    if (hosting) return; // that is for you
     bannerText = text;
     const [title, next = ''] = text.split('\n');
     const hint = document.createElement('small');
@@ -1471,7 +1504,7 @@
 
   // With the rope out, a cord is up and out of the way. On the maps you are not on that goes by what you asked for, so
   // walking past a boulder moves none (RULES.md F2b). `x` is where you are
-  const cordAway = (b, x = state.pelvisX) => (window.ChalkMaps.together(b.x, x) ? level.rope : ropeWanted(b.x));
+  const cordAway = (b, x = state.pelvisX) => (hosting ? !guest.belays.has(b) : window.ChalkMaps.together(b.x, x) ? level.rope : ropeWanted(b.x));
   function reeledIn(x) {
     return Object.fromEntries(level.belays.flatMap((b, i) => (cordAway(b, x) ? [[i, { ...cordTop(b), up: false }]] : [])));
   }
@@ -1479,6 +1512,7 @@
   // Cords on their way up, or back down to where they wait
   function cordStep(dt) {
     level.belays.forEach((b, i) => {
+      if (hosting && !guest.belays.has(b)) return; // theirs are the only ones they move
       if (state.hooked === i || state.cord?.index === i) {
         delete state.reels[i];
         return;
@@ -1504,7 +1538,7 @@
 
   // Whether (x, y) is on the clip at the end of a cord; returns which belay, or -1
   function cordAt(x, y) {
-    return level.belays.findIndex((_, i) => dist(x, y, cordEnd(i).x, cordEnd(i).y) <= CONFIG.cordReach);
+    return level.belays.findIndex((b, i) => !taken(b, i) && dist(x, y, cordEnd(i).x, cordEnd(i).y) <= CONFIG.cordReach);
   }
 
   // Whether the hand carrying a cord is over the place the cord waits
@@ -1959,6 +1993,7 @@
   const OUT_OF_VIEW = 0.65; // how far past the edge of the view somebody is all out of it, with the rope and their hands (m)
   // The edges of what shows, now and where the camera is going
   function viewEdges() {
+    if (hosting) return guest.edges; // what you see, not them
     const to = cameraTargetX();
     return [Math.min(state.camX, to), Math.max(state.camX, to) + view.width / view.scale];
   }
@@ -1966,7 +2001,7 @@
 
   function walkBelayer(dt) {
     const bel = state.belayer;
-    const visibleW = view.width / view.scale;
+    const visibleW = view.width / baseScale; // as you climb: zooming out does not send them further away
     const offering = offeringRope();
     // The first quickdraw clipped, or you until there is one
     const anchorX = state.clipped.length ? clipPoint(state.clipped[0]).x : state.pelvisX;
@@ -3047,7 +3082,7 @@
     ageEffects(dt);
     cordStep(dt);
     updateIK(dt);
-    updateCamera(dt);
+    if (!hosting) updateCamera(dt);
   }
 
   // Keeps the watcher beside the line the climber is taking, and on screen. True once there
@@ -3142,8 +3177,10 @@
     ctx.save();
     ctx.lineCap = 'round';
     const boxed = (b) => !editing && cordAway(b); // then a belay is only its box, once the cord is in
-    for (const b of level.belays) if (!boxed(b)) drawCordEye(b); // behind every cord
+    const theirs = (b, i) => (hosting ? !guest.belays.has(b) : !editing && taken(b, i)); // drawn with whoever has it
+    level.belays.forEach((b, i) => { if (!boxed(b) && !theirs(b, i)) drawCordEye(b); }); // behind every cord
     level.belays.forEach((b, i) => {
+      if (theirs(b, i)) return;
       let end = editing ? cordRest(b) : cordEnd(i);
       if (!editing && state.hooked === i) end = harness();
       else if (!editing && state.cord?.index === i) end = state.limbs[state.cord.key];
@@ -4096,12 +4133,18 @@
       ctx.save();
       ctx.clip();
     }
+    const passing = !editing && guest && guest.state.back > (state.back || 0); // in front of you
+    const nearer = (state.back || 0) < 1; // their partner stands a step back from the wall
+    if (!editing && guest && !passing) drawGuest();
+    if (!editing && guest && !nearer) drawMate();
     if (!editing) eachDial(drawDialArc);
     if (behind) drawClimber(figure, show ? YOU : PARTNER);
     ctx.globalAlpha = editing ? 0.6 : 1;
     if (!editing || (test && state.mode === 'playing')) drawClimber(state, show ? PARTNER : YOU);
     ctx.globalAlpha = 1;
     if (figure && !behind) drawClimber(figure, show ? YOU : PARTNER);
+    if (passing) drawGuest();
+    if (!editing && guest && nearer) drawMate();
     if (!editing) ctx.restore();
     if (!editing) eachDial((...on) => on[4].way && drawDialLine(...on));
     if (!editing) drawGrabHelp();
@@ -4123,6 +4166,39 @@
     coach?.drawPad(ctx);
 
     ctx.restore();
+  }
+
+  // The other climber, with all that shows on you but the help for your finger
+  function drawGuest() {
+    const { camX, camBottom } = state;
+    asGuest(() => {
+      Object.assign(state, { camX, camBottom });
+      ctx.save();
+      drawBelays();
+      ctx.globalAlpha = guest.ropeShow;
+      if (guest.ropeShow) {
+        for (const i of state.placed) drawDraw(level.bolts[i].x, level.bolts[i].y);
+        if (state.belayer.figure) drawRope();
+      }
+      ctx.globalAlpha = 1;
+      if (!offWall(worldToScreenX(state.pelvisX), worldToScreenY(state.pelvisY), 1.5 * view.scale)) {
+        eachDial(drawDialArc);
+        drawClimber(state, GUEST);
+        eachDial((...on) => on[4].way && drawDialLine(...on));
+        drawPullStrainArcs();
+        ctx.globalAlpha = guest.ropeShow;
+        if (guest.ropeShow) drawQuickdraws();
+        ctx.globalAlpha = 1;
+        drawSweatAndChalk();
+        drawParticlesAndFloaters();
+      }
+      drawLitter();
+      ctx.restore();
+    });
+  }
+  function drawMate() {
+    const { figure } = guest.state.belayer;
+    if (figure && !offWall(worldToScreenX(figure.pelvisX), worldToScreenY(figure.pelvisY), view.scale)) drawClimber(figure, MATE);
   }
 
   // Whether what is at (x, y) on the screen is out of the wall view, with `room` pixels for how big it is
@@ -4309,7 +4385,7 @@
         ctx.restore();
         continue;
       }
-      const isHeld = LIMB_KEYS.some((k) => state.limbs[k].holdId === h.id);
+      const isHeld = LIMB_KEYS.some((k) => state.limbs[k].holdId === h.id || (!editing && guest?.state.limbs[k].holdId === h.id));
 
       const drawn = level.lightboard && h.light === 'off'; // in the picture of the board
       if (drawn && !isHeld) continue;
@@ -4765,6 +4841,7 @@
       }
     }
 
+    if (hosting) return ctx.restore(); // the rest is help for your finger
     const inp = state.input;
     const ring = (at, radius, color, solid, progress) => {
       const x = worldToScreenX(at.x);
@@ -5248,7 +5325,7 @@
 
   // Watching a climb, the sounds come from what changes, by the same rules as when you do it
   function showSounds(before, lowering) {
-    const audio = window.ChalkAudio;
+    const audio = sounds();
     const drew = state.draws.LH !== before.draws.LH || state.draws.RH !== before.draws.RH;
     if ((state.hooked !== null && before.hooked === null) || state.clipped.length > before.clipped ||
         state.placed.length > before.placed || (drew && state.placed.length === before.placed)) audio?.playClip();
@@ -5264,9 +5341,9 @@
 
   // Where a recorded limb is, if it is on a hold: { hold, seat, spot }, the seat being the number of the spot. Recordings are
   // rounded, so it stays on `was`, where it was the moment before, unless it is clearly somewhere else
-  function placeAt(key, x, y, was) {
+  function placeAt(key, x, y, was, holds) {
     let best = null;
-    for (const hold of HOLDS) {
+    for (const hold of holds) {
       if (Math.abs(hold.x - x) > 0.5 || Math.abs(hold.y - y) > 0.5) continue;
       spotsFor(key, hold).forEach((spot, seat) => {
         const d = dist(spot.x, spot.y, x, y);
@@ -5279,16 +5356,20 @@
 
   // A recording only has where the climber was. This finds out the rest, once, before it plays: for every frame and limb the
   // hold it is `on`, the frame it `left` the last one and the frame it `lands` on the next; the frames where the climb
-  // starts and tops; and the effort so far, which adds up to the effort it was saved with
-  function readTape({ frames, gear, fps, finish, effort, time }) {
+  // starts and tops; and, if `scored`, the effort so far, which adds up to the effort it was saved with. That takes long enough
+  // to notice, and nobody sees the score of the other climber
+  function readTape({ frames, gear, fps, finish, effort, time }, scored = true) {
     const tape = { fps, time, total: effort, frames, on: {}, left: {}, lands: {}, start: Infinity, top: Infinity, launch: false, effort: [] };
     const spotOf = (i, j) => [frames[i][3 + j * 2] / 100, frames[i][4 + j * 2] / 100];
     const grounded = (i, k) => !LIMB_META[k].isArm && spotOf(i, LIMB_KEYS.indexOf(k))[1] <= 0.02;
     LIMB_KEYS.forEach((k, j) => {
       const on = [];
+      const xs = frames.map((f) => f[3 + j * 2] / 100);
+      const [from, to] = [Math.min(...xs) - 0.5, Math.max(...xs) + 0.5];
+      const holds = HOLDS.filter((h) => h.x >= from && h.x <= to); // not the whole gym, for each of hundreds of frames
       for (let i = 0; i < frames.length; i++) {
         const same = i && frames[i][3 + j * 2] === frames[i - 1][3 + j * 2] && frames[i][4 + j * 2] === frames[i - 1][4 + j * 2];
-        on.push(same ? on[i - 1] : placeAt(k, ...spotOf(i, j), on[i - 1]));
+        on.push(same ? on[i - 1] : placeAt(k, ...spotOf(i, j), on[i - 1], holds));
       }
       // Only there for an instant: it was passing over it
       for (let i = 0, end; i < on.length; i = end) {
@@ -5321,6 +5402,7 @@
       else if (tape.start === Infinity) tape.start = i;
       if (topped(i)) tape.top = i;
     }
+    if (!scored) return tape;
 
     // The score runs from the start to the top
     const last = Math.min(tape.top, frames.length - 1);
@@ -5441,7 +5523,7 @@
       if (limb.holdId !== null) state.maxHeight = Math.max(state.maxHeight, limb.y);
     }
 
-    state.effort = tape.effort[i];
+    state.effort = tape.effort[i] ?? 0;
     state.effortRate = loaded && i >= tape.start && i < tape.top ? evaluation.coreDrain : 0;
     if (tape.launch && !state.started && i >= tape.start) cheerStart();
     state.started = i >= tape.start;
@@ -5463,6 +5545,120 @@
     }
   }
 
+  // Where the other climber is from the middle of what you see, in screens: to the side, and in all
+  function guestAway({ pelvisX, pelvisY } = guest.state) {
+    const wide = view.width / view.scale;
+    const aside = pelvisX - state.camX - wide / 2;
+    return [aside / wide, Math.hypot(aside, pelvisY - state.camBottom - view.wallHeightPx / view.scale / 2) / wide];
+  }
+
+  // For gymbot.js: the body of the other climber, and how they walk to a climb and away from it. The rest is the playback's
+  const guestBody = {
+    get here() { return guest !== null; },
+    get far() { return guestAway()[1]; },
+    farFrom: (x) => guestAway({ pelvisX: x, pelvisY: 0.72 })[1],
+    run: (f) => asGuest(f),
+    // They come in at x, or from off screen if you would see them appear. `across`: through your view, on their way to x
+    enter(x, across) {
+      const [left, right] = viewEdges();
+      const at = across ? (x > (left + right) / 2 ? left - OUT_OF_VIEW : right + OUT_OF_VIEW) : inView(x) ? wayOut(x > state.pelvisX ? 1 : -1, left - OUT_OF_VIEW, right + OUT_OF_VIEW) : x;
+      const out = at > (left + right) / 2 ? 1 : -1; // their partner a little further out
+      guest = { state: null, show: { tape: null }, belays: new Set(), rope: false, ropeShow: 0 };
+      asGuest(() => {
+        state = Object.assign(freshState(at), { back: 1, belayer: { x: at + out, here: true } });
+        updateIK();
+      });
+    },
+    leave() {
+      if (!guest) return;
+      guestBody.release();
+      guest = null;
+    },
+    // Their next climb (unroll in climbs.js), with its belays, which from now on they have. false if you have one
+    take(climb) {
+      const at = climb.gear.flatMap(([, g]) => [g.hooked, g.cord?.slice(1), ...(g.up || [])]).filter(Boolean);
+      const belays = level.belays.filter((b) => at.some(([x, y]) => dist(b.x, b.y, x, y) < 0.05));
+      if (belays.some((b) => [state.hooked, state.cord?.index].includes(level.belays.indexOf(b)))) return false;
+      guest.belays = new Set(belays);
+      guest.state.reels = {};
+      for (const b of belays) { // the cords come from where they are
+        const i = level.belays.indexOf(b);
+        if (state.reels[i]) guest.state.reels[i] = { ...state.reels[i], up: false };
+      }
+      asGuest(() => {
+        startGo();
+        dryHand(state.limbs.LH);
+        dryHand(state.limbs.RH);
+        show = { tape: readTape(climb, false), rope: climb.rope };
+        const bel = state.belayer;
+        state.side = bel.x < state.pelvisX ? -1 : 1;
+        Object.assign(bel, { side: state.side, walks: false, spot: null, notice: null, speed: 0 });
+      });
+      return true;
+    },
+    // Done with the belays. Their cords go on from where they are
+    release() {
+      window.ChalkAudio?.far?.stopLowering();
+      if (!guest) return;
+      guest.rope = false;
+      for (const b of guest.belays) {
+        const i = level.belays.indexOf(b);
+        for (const { reels } of show ? [state, show.state] : [state]) {
+          delete reels[i];
+          if (guest.state.reels[i]) reels[i] = { ...guest.state.reels[i], up: false };
+        }
+      }
+      guest.belays.clear();
+    },
+    // Along the mat, a step back from the wall until they are there, side by side with their partner, who then takes their
+    // place. They wait for the cord to come down or the rope to be out. Inside run()
+    walkIn(dt, first, ahead) {
+      const coming = Math.abs(first[0] - state.pelvisX) > 0.6;
+      const there = stroll(first[0], dt, coming ? 1 : 0, CONFIG.belayerSpeed);
+      const beside = clamp(state.pelvisX + state.side, bounds.left + 0.4, bounds.right - 0.53);
+      const ready = coming ? walkYou(beside, dt, CONFIG.belayerSpeed * 1.2) : show.rope ? walkYou(first[11], dt, CONFIG.belayerSpeed) : stepAside(dt, ahead);
+      if (there && ready) guest.rope = show.rope;
+      showTick(dt);
+      return there && ready && !Object.keys(state.reels).length && (!show.rope || guest.ropeShow === 1);
+    },
+    walkOut(dt) {
+      if (state.hooked !== null) state.reels[state.hooked] = { ...harness(), up: false };
+      for (const reel of Object.values(state.reels)) reel.up = false; // ready for the next one
+      Object.assign(state, { hooked: null, cord: null });
+      sounds()?.stopLowering();
+      guest.rope = false; // they put it away, with the quickdraws
+      const back = stroll(state.pelvisX, dt, 1);
+      showTick(dt);
+      if (!back || Object.keys(state.reels).length || guest.ropeShow) return false;
+      Object.assign(state, { rope: freshRope(), placed: [], clipped: [], draws: { LH: false, RH: false } });
+      return true;
+    },
+    // Both past the same side of what you see
+    get outOfSight() {
+      const [left, right] = viewEdges();
+      const xs = [guest.state.pelvisX, guest.state.belayer.x];
+      return Math.max(...xs) <= left - OUT_OF_VIEW + 0.02 || Math.min(...xs) >= right + OUT_OF_VIEW - 0.02;
+    },
+    // The two of them walk out of your view, by the side they are closest to
+    walkOff(dt) {
+      const [left, right] = viewEdges();
+      guest.exit ??= guest.state.pelvisX > (left + right) / 2 ? 1 : -1;
+      const out = wayOut(guest.exit, left - OUT_OF_VIEW, right + OUT_OF_VIEW);
+      asGuest(() => {
+        stroll(out, dt, 1, CONFIG.belayerSpeed);
+        walkYou(out + (out < left ? -0.3 : 0.3), dt, CONFIG.belayerSpeed * 1.2);
+        showTick(dt);
+      });
+    },
+    stand(dt) {
+      guest.exit = null;
+      asGuest(() => {
+        stroll(state.pelvisX, dt, 1);
+        showTick(dt);
+      });
+    },
+  };
+
   function frame(ts) {
     requestAnimationFrame(frame); // first, so an error in one frame does not stop the game
     if (!lastTime) lastTime = ts;
@@ -5477,6 +5673,12 @@
       else window.ChalkClimbs.record(dt);
     }
     if (!editing) standTick(guideIsOpen() ? 0 : dt);
+    if (!guideIsOpen()) window.ChalkGymBot?.tick(dt);
+    if (guest && !guideIsOpen()) {
+      guest.ropeShow = clamp(guest.ropeShow + (guest.rope ? 2 : -2) * dt, 0, 1);
+      asGuest(() => standTick(dt));
+    }
+    if (guest) window.ChalkAudio?.putFar(...guestAway());
     marksSaved += dt;
     if (marksSaved > 10) {
       marksSaved = 0;
@@ -5599,12 +5801,14 @@
     // For the menu of the light board: shows the lights it put on
     relight,
     practice: lessonAccess,
+    guest: guestBody,
     get level() { return level; },
     canvas,
     paletteFor,
     get scale() { return view.scale; },
     zoomBy(factor, px = view.width / 2, py = view.wallHeightPx / 2) { zoomTo(zoom * factor, px, py); },
     setLevel(next) {
+      guestBody.leave(); // the wall they are on is going
       level = next;
       applyLevel();
       placeSwing();
@@ -5828,7 +6032,7 @@
         tapeEffort(i, seconds, frame.slice(12));
       }
       if (audible) showSounds(before, gear?.low);
-      else window.ChalkAudio?.stopLowering();
+      else sounds()?.stopLowering();
       showSweat(seconds, audible);
       showTick(dt);
     },

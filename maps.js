@@ -898,6 +898,11 @@
       return index;
     },
     startOf: (index) => spans[index]?.start,
+    // The other maps on the wall, the closest to x first: how far along the wall each sits, and the map itself
+    others: (x) => spans.map((span, i) => ({ span, i }))
+      .filter(({ span, i }) => span && i !== indexAt(x) && !gearOf(list[i]) && !isBoard(list[i]))
+      .map(({ span, i }) => ({ shift: span.shift, map: () => mapOf(list[i]), away: Math.max(span.left - x, x - span.right) }))
+      .sort((a, b) => a.away - b.away),
     // Whether two places on the wall are on the same map
     together: (a, b) => editing !== null || indexAt(a) === indexAt(b),
     startNear: (x) => spans[indexAt(x)]?.start,
