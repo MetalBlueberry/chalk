@@ -57,8 +57,7 @@
   const MARKS_KEPT = 'chalk.marks';
   const MOST_KEPT = 6000; // marks in all, about 120 kB. Past that, the holds not used for longest lose theirs
   const marksOn = new Map();
-  let lessonWalk = null; // where you and your partner are walking to, for a lesson in the gym: { x, partner }
-  let lessonMarks = null; // a lesson's wall has its own, clean at the start and never saved
+  let lessonWalk = null; // where you and your partner are walking to, for a lesson in the gym (walkToLesson)
   let marksNew = false;   // some are not saved yet
   let marksSaved = 0;     // how long ago they were (s)
   try {
@@ -88,7 +87,6 @@
   // The marks on a hold, if it has any
   function marksOf(hold) {
     const key = markKey(hold);
-    if (lessonMarks) return lessonMarks.get(key);
     const marks = marksOn.get(key);
     if (marks?.packed) marksOn.set(key, unpackMarks(hold, marks.packed)); // keeps its turn
     return marksOn.get(key);
@@ -571,11 +569,11 @@
     limb.marked = place;
     if (!hold || hold.swings) return;
     hold.marks ||= [];
-    const all = lessonMarks || marksOn;
+    const all = marksOn;
     const key = markKey(hold);
     all.delete(key); // to the end: used last
     all.set(key, hold.marks);
-    marksNew ||= !lessonMarks;
+    marksNew = true;
     const { isArm } = LIMB_META[k];
     addMark(hold.marks, isArm, hold, seat, isArm ? limb.chalk : 1);
   }
@@ -1639,7 +1637,7 @@
         : dist(h.x, h.y, before.x + mx * t, before.y + my * t) <= h.r + CONFIG.brushSize) over.push(h.id);
       if (was || !hands.length || !over.includes(h.id) || !h.marks?.length) continue;
       const mark = h.marks.pop();
-      marksNew ||= !lessonMarks;
+      marksNew = true;
       spawnChalk(h.x + mark.x, h.y + mark.y, 9, mark.isHand ? undefined : 'rgba(41, 37, 36, 0.7)');
       triggerHaptic(8);
       if (!h.marks.length) spawnFloater(h.x, h.y + 0.14, 'CLEAN!', '#5eead4');
@@ -2897,22 +2895,21 @@
   }
 
   // Around a playback everybody walks: the further to go, the quicker, so that nobody waits long
-  function walkStep(from, to, dt) {
-    const speed = Math.max(CONFIG.belayerSpeed, Math.abs(to - from) / 1.2);
+  function walkStep(from, to, dt, speed = Math.max(CONFIG.belayerSpeed, Math.abs(to - from) / 1.2)) {
     return clamp(to - from, -speed * dt, speed * dt);
   }
 
   // You, watching, walk to x. True once there
-  function walkYou(x, dt) {
+  function walkYou(x, dt, speed) {
     const bel = state.belayer;
-    bel.x += walkStep(bel.x, x, dt);
+    bel.x += walkStep(bel.x, x, dt, speed);
     return Math.abs(x - bel.x) < 0.001;
   }
 
   // The climber of a playback walks along the mat to x, up to the wall or back from it. True once there
-  function stroll(x, dt, back) {
+  function stroll(x, dt, back, speed) {
     state.back = stepBack(state.back, back, dt);
-    const move = walkStep(state.pelvisX, x, dt);
+    const move = walkStep(state.pelvisX, x, dt, speed);
     state.pelvisX = state.desiredPelvisX = state.pelvisX + move;
     state.isOnFloor = true;
     const { anchors } = getBodyAnchors(state.pelvisX, state.pelvisY, state.tilt);
@@ -2932,12 +2929,53 @@
     return Math.abs(x - state.pelvisX) < 0.001 && state.back === back;
   }
 
-  // You and your partner go along the mat to where a lesson starts
+  // You and your partner go along the mat to where a lesson starts. When it is far the way is cut, as in a film: you
+  // walk off, the view goes dark with the name of the place on it, and you walk the last steps (RULES.md T2)
+  const LESSON_FAR = 6;  // from here on it is cut (m)
+  const LAST_STEPS = 2;  // what you still walk after it (m)
+  const CUT = { out: 1, dark: 1.35, light: 1.95, end: 2.3 }; // starts to go dark, is dark, starts to clear, is clear (s)
+  function planLessonWalk(x, partner, name) {
+    const way = Math.abs(x - state.pelvisX);
+    const far = way > LESSON_FAR;
+    const pace = CONFIG.belayerSpeed;
+    // Your partner may have to catch up with you
+    const hurry = Math.abs(partner - state.belayer.x) / Math.max(2.5, way / pace);
+    return { x, partner, name, far, time: 0, pace, hurry: far ? pace : Math.max(pace, hurry) };
+  }
   function walkToLesson(dt) {
-    const you = stroll(lessonWalk.x, dt, 0);
-    const partner = walkYou(lessonWalk.partner, dt);
+    const walk = lessonWalk;
+    const was = walk.time;
+    walk.time += dt;
+    if (walk.far && was < CUT.dark && walk.time >= CUT.dark) {
+      const back = LAST_STEPS * Math.sign(walk.x - state.pelvisX);
+      const { camBottom } = state;
+      resetGame(walk.x - back);
+      Object.assign(state, { camBottom, back: 0, belayer: { x: walk.partner - back, here: true } });
+      state.camX = cameraTargetX();
+    }
+    const waiting = walk.far && walk.time >= CUT.dark && walk.time < CUT.light; // nobody sees you walk
+    const you = stroll(waiting ? state.pelvisX : walk.x, dt, 0, walk.pace);
+    const partner = walkYou(waiting ? state.belayer.x : walk.partner, dt, walk.hurry);
     showTick(dt);
-    if (you && partner) lessonWalk = null;
+    if (you && partner && !waiting && (!walk.far || walk.time >= CUT.end)) lessonWalk = null;
+  }
+
+  // The dark of the cut, over the wall
+  function drawCut() {
+    if (!lessonWalk?.far) return;
+    const { time, name } = lessonWalk;
+    const dark = Math.min(clamp((time - CUT.out) / (CUT.dark - CUT.out), 0, 1), clamp((CUT.end - time) / (CUT.end - CUT.light), 0, 1));
+    if (!dark) return;
+    ctx.save();
+    ctx.globalAlpha = dark;
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(0, 0, view.width, view.wallHeightPx);
+    ctx.fillStyle = '#f8fafc';
+    ctx.font = `900 24px ${ROUNDED}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(name, view.width / 2, view.wallHeightPx / 2, view.width - 32);
+    ctx.restore();
   }
 
   // What every moment of a playback ends with
@@ -3221,7 +3259,6 @@
   // or tap the wall, and then goes back to following you. The climb goes on meanwhile
   const LOOK_ZOOM = [0.35, 1.6];
   function lookDown(e, pt) {
-    if (coach) return; // a lesson looks after the view
     look ||= { fingers: new Map(), active: false };
     if (!look.fingers.size) look.strayed = 0;
     look.fingers.set(e.pointerId, pt);
@@ -3828,7 +3865,7 @@
   canvas.addEventListener('pointerdown', onPointerDown);
   canvas.addEventListener('wheel', (e) => {
     const pt = getCanvasPoint(e);
-    if (editing || show || coach || state.knot || state.mode !== 'playing' || state.input.pointerId !== null || hitTestPad(pt.x, pt.y).type !== 'wall') return;
+    if (editing || show || lessonWalk || state.knot || state.mode !== 'playing' || state.input.pointerId !== null || hitTestPad(pt.x, pt.y).type !== 'wall') return;
     e.preventDefault();
     look ||= { fingers: new Map() };
     look.active = true;
@@ -3971,6 +4008,7 @@
     drawParticlesAndFloaters();
     if (!editing) drawSay();
     coach?.drawWall(ctx);
+    drawCut();
 
     ctx.restore();
 
@@ -5329,46 +5367,38 @@
       const k = far ? r / far / CONFIG.bodySensitivity : 0;
       return { x: x * k, y: y * k };
     },
-    begin(wall, teacher, partnerX) {
-      lessonMarks = new Map();
-      window.ChalkGame.setLevel(wall);
-      resetGame(wall.spawn.x);
-      Object.assign(state.belayer, { x: partnerX, here: true, arriving: false }); // already beside you
-      endOverlayEl.classList.add('hidden');
-      showBanner('');
-      coach = teacher;
-    },
-    end() {
-      coach = null;
-      lessonMarks = null;
-    },
-    // A lesson on the wall of the gym itself. You start with nothing on you, and both walk to your places
-    join(teacher, x, partner) {
+    // A lesson on the wall of the gym. You start with nothing on you, and both walk to your places
+    join(teacher, x, partner, rope, name) {
       window.ChalkClimbs.stop();
       window.ChalkClimbs.end(null); // nothing from before the lesson goes on after it
       test = null;
       const { pelvisX, camX, camBottom, belayer } = state;
-      level = { ...level, rope: false };
+      level = { ...level, rope };
       resetGame(pelvisX);
       const far = view.width / view.scale / 2 + 0.4;
       Object.assign(state, {
         camX, camBottom, back: 0,
         belayer: belayer.here ? belayer : { x: wayOut(1, pelvisX - far, pelvisX + far), here: true },
       });
-      lessonWalk = { x, partner };
+      lessonWalk = planLessonWalk(x, partner, name);
       coach = teacher;
     },
     get walking() { return lessonWalk !== null; },
+    get watching() { return show !== null; },
     // You stay where you are, and the game goes on as always
     leave(text) {
       coach = null;
       lessonWalk = null;
       state.say = text ? { text, life: 4, urgent: false } : null;
+      state.lookX = null;
+      if (state.belayer.demo) state.belayer.demo = { fall: 0 }; // they were showing something up there
       if (state.isOnFloor) startGo(); // the score of the lesson is not one to save
       showBanner('');
       endOverlayEl.classList.add('hidden');
     },
     belayAt: (x, y) => level.belays.findIndex((b) => dist(b.x, b.y, x, y) < 0.01),
+    boltAt: (x, y) => level.bolts.findIndex((b) => dist(b.x, b.y, x, y) < 0.01),
+    anchorAt: (x, y) => level.anchors.findIndex((a) => dist(a.x, a.y, x, y) < 0.01),
     // Your partner shows these poses, from the one they are in. What is left of a climb up is finished first
     demo(poses) {
       const bel = state.belayer;
@@ -5517,7 +5547,7 @@
         hushed: true, lookX: you.pelvisX, hooked: null, cord: null, rope: freshRope(),
         placed: [], clipped: [], draws: { LH: false, RH: false },
       });
-      const stays = yours.rope && you.belayer.here;
+      const stays = (yours.rope || coach) && you.belayer.here; // in a lesson they wait by you
       const far = view.width / view.scale / 2 + 0.4;
       const outside = wayOut(state.pelvisX >= you.pelvisX ? 1 : -1, you.pelvisX - far, you.pelvisX + far);
       const gone = stroll(stays ? you.belayer.x : outside, dt, 1);

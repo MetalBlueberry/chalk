@@ -10,6 +10,7 @@
 
   const BUILTIN = [
     { id: 'first-steps', name: 'First Steps · 3' },
+    { id: 'playground', name: 'Playground' },
     { id: 'blue-sky', name: 'Blue Sky · 4+' },
     { id: 'sampler', name: 'Sampler · 6a' },
     { id: 'grand-tour', name: 'Grand Tour · 6a' },
@@ -379,11 +380,14 @@
       const index = list.findIndex((e) => e.kind === 'builtin' && e.builtin === id);
       if (index < 0) return null;
       if (list[index].hidden) {
+        const here = indexAt(game.x);
+        const along = game.x - (spans[here]?.left ?? 0);
         delete list[index].hidden;
         persist();
-        show(index);
+        game.setLevel(wall());
+        if (spans[here]) game.travel(spans[here].left + along); // you have not moved
       }
-      return spans[index];
+      return { ...spans[index], name: nameOf(list[index]) };
     };
     const goToBuiltin = (id) => goTo(list.findIndex((e) => e.kind === 'builtin' && e.builtin === id));
 
@@ -818,16 +822,10 @@
       }
       importLink(); // after the built-ins, so it is not walked away from
     });
-    // Put the wall back after a lesson
-    back = (x) => {
-      game.setLevel(wall());
-      game.travel(x);
-    };
     return { open };
   }
 
   let ready = null;
-  let back = null;
   let place = null;
 
   global.ChalkMaps = {
@@ -839,7 +837,6 @@
     share: (x, climb) => shareOne(x, climb),
     shareLights: (name, code) => shareLights(name, code),
     get ready() { return ready; },
-    back: (x) => back(x),
     place: (id) => place(id),
     get editing() { return editing; },
     // The name of the map in the editor. It is not part of what a recording is checked against

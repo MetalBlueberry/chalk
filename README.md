@@ -35,11 +35,11 @@ So climb like on a real wall: long arms, push with your legs, and rest when you 
 
 ## What is in it
 
-- 🧗 **16 maps**, from a first easy wall to an 8a, with bouldering, auto belays and lead climbing on rope.
+- 🧗 **17 maps**, from a first easy wall to an 8a, with bouldering, auto belays and lead climbing on rope.
 - 🪢 **Real rope work:** tie your figure 8, clip the quickdraws, ask your partner to take, and get lowered from the top.
 - 🪨 **Holds that matter:** jugs, slopers, edges that only work one way, and tiny foot chips.
 - 🤍 **Chalk and sweat:** hands get sweaty when they work hard. Chalk up, and leave your marks on the holds.
-- 🎓 **Four lessons** with your partner, from your first steps to rope climbing.
+- 🎓 **Seven lessons** with your partner, on the walls of the gym, from your first steps to jumping and rope climbing.
 - 👀 **Show me how:** stuck? Your partner climbs the route while you watch.
 - ✏️ **A wall editor:** set your own routes, let the bot try them, and share them with a link.
 

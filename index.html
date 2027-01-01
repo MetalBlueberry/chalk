@@ -276,8 +276,11 @@
             <p class="lessons-shut hidden" id="lessonsShut">Close the editor to start a lesson.</p>
             <button type="button" class="primary-btn" id="lessonBasicsBtn">1 · Basics on a belay</button>
             <button type="button" class="primary-btn" id="lessonBalanceBtn">2 · Balance and holds</button>
-            <button type="button" class="primary-btn" id="lessonMovesBtn">3 · Advanced moves</button>
-            <button type="button" class="primary-btn" id="lessonRopeBtn">4 · Rope climbing</button>
+            <button type="button" class="primary-btn" id="lessonBoulderBtn">3 · Your first boulder</button>
+            <button type="button" class="primary-btn" id="lessonSwapBtn">4 · Swapping hands and feet</button>
+            <button type="button" class="primary-btn" id="lessonSwingBtn">5 · Letting your feet go</button>
+            <button type="button" class="primary-btn" id="lessonJumpBtn">6 · Jumping</button>
+            <button type="button" class="primary-btn" id="lessonRopeBtn">7 · Rope climbing</button>
             <button type="button" class="lesson-reset" id="lessonResetBtn">Reset tutorials</button>
           </div>
           <p class="guide-intro">Colours show how hard a limb is working right now. Shaking shows how tired it is: the more it shakes, the closer it is to slipping. Rest: hips over your feet, legs straight, arms long. A green limb recovers. Dashed line: where your hips hang. Black bar: your feet.</p>
@@ -300,7 +303,7 @@
       </div>
       <button type="button" class="coach-exit hidden" id="coachExitBtn">Exit lesson</button>
       <button type="button" class="coach-exit coach-next hidden" id="coachNextBtn">Next ▸</button>
-      <button type="button" class="coach-exit coach-retry hidden" id="coachRetryBtn">↻ Retry step</button>
+      <button type="button" class="coach-exit coach-next hidden" id="coachShowBtn">▶ Show me</button>
 
       <!-- Win / Fall overlay -->
       <div class="overlay hidden" id="endOverlay" role="dialog" aria-modal="true">
@@ -338,6 +341,7 @@
   <script src="game.js"></script>
   <script src="lightmenu.js"></script>
   <script src="editor.js"></script>
+  <script src="lessondemos.js"></script>
   <script src="tutorial.js"></script>
   <script src="bot/attempts.js"></script>
   <script src="bot.js"></script>
