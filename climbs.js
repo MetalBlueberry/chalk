@@ -162,6 +162,13 @@
     return { total: tops.length, done: tops.filter((h) => mine.some((c) => fits(c.finish, h))).length };
   }
 
+  // Whether you have a climb of this map. Quick, for asking it about a whole list
+  function climbed(map) {
+    if (!saved.length) return false;
+    const hash = mapHash(map);
+    return saved.some((c) => !c.theirs && !c.bot && c.map === hash);
+  }
+
   // The climbs only this device keeps that count for a map, and throwing some away
   const yours = (map) => saved.filter((c) => !isShipped(c) && proves(c, map));
   function forget(climbs) {
@@ -508,5 +515,5 @@
     $('showStopBtn').addEventListener('click', leave);
   }
 
-  global.ChalkClimbs = { start, record, end, settle, soFar, add, has, routeName, watch, play, stop, absorb, yours, forget, proves, ship, isShipped, proof, progress, warning, clean, slim };
+  global.ChalkClimbs = { start, record, end, settle, soFar, add, has, routeName, watch, play, stop, absorb, yours, forget, proves, ship, isShipped, proof, progress, climbed, warning, clean, slim };
 })(window);

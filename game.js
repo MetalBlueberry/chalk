@@ -124,6 +124,7 @@
   const lowerBtn = document.getElementById('lowerBtn');
   const howBtn = document.getElementById('howBtn');
   const askRopeBtn = document.getElementById('askRopeBtn');
+  const boardBtn = document.getElementById('boardBtn');
   const mapNavEl = document.getElementById('mapNav');
 
   let view = {
@@ -2439,7 +2440,7 @@
     const x = at < view.width / 2 ? 8 : Math.max(8, view.width - w - 8 - taken);
     // Above any button it would be behind
     const wall = canvas.getBoundingClientRect();
-    const lift = Math.max(bannerRoom(), ...[shoutBtn, howBtn, askRopeBtn].filter((b) => b.offsetWidth).map((b) => {
+    const lift = Math.max(bannerRoom(), ...[shoutBtn, howBtn, askRopeBtn, boardBtn].filter((b) => b.offsetWidth).map((b) => {
       const { left, right, top } = b.getBoundingClientRect();
       return left - wall.left < x + w + 4 && right - wall.left > x - 4 ? wall.top + view.wallHeightPx - top + 4 : 0;
     }));
@@ -3494,7 +3495,7 @@
   }
 
   // ---------------------------------------------------------------------------
-  // The light board (lightboard.js, RULES.md LB1-LB8). Its lights and its tilt only change while you stand on the mat
+  // The light board (lightboard.js, RULES.md LB1-LB11). Its lights and its tilt only change while you stand on the mat
   // ---------------------------------------------------------------------------
   const canSet = () => Boolean(level.lightboard) && !editing && !show && !coach && !test && state.mode === 'playing' && !state.sent &&
     state.limbs.LF.onFloor && state.limbs.RF.onFloor;
@@ -3516,7 +3517,8 @@
     if (!canSet()) return false;
     const holds = ofBoard(level.holds);
     const button = Board.buttonAt(level.lightboard.x, x, y);
-    if (button) Board[button](holds);
+    if (button === 'menu') window.ChalkLightMenu.open();
+    else if (button) Board[button]();
     else {
       let best = -1;
       let far = 0.16;
@@ -3801,6 +3803,7 @@
   onShout(shoutBtn, shoutLabel);
   onShout(lowerBtn, () => 'LOWER ME!');
   askRopeBtn.addEventListener('click', askRope);
+  boardBtn.addEventListener('click', () => window.ChalkLightMenu.open());
   playAgainBtn.addEventListener('click', moveOn);
   for (const [id, save] of [['saveYesBtn', true], ['saveNoBtn', false]]) {
     document.getElementById(id).addEventListener('click', () => {
@@ -3812,7 +3815,7 @@
   // Position guide: the climb is paused while it is open
   const guideOverlayEl = document.getElementById('guideOverlay');
   const guideIsOpen = () => !guideOverlayEl.classList.contains('hidden') ||
-    ['mapsOverlay', 'howOverlay', 'botOverlay', 'shareOverlay'].some((id) => !document.getElementById(id).classList.contains('hidden')); // these lists pause too
+    ['mapsOverlay', 'howOverlay', 'botOverlay', 'shareOverlay', 'boardOverlay'].some((id) => !document.getElementById(id).classList.contains('hidden')); // these lists pause too
   document.getElementById('guideBtn').addEventListener('click', () => {
     window.ChalkGuide.renderGuide(document.getElementById('guideGrid'));
     guideOverlayEl.classList.remove('hidden');
@@ -3836,13 +3839,16 @@
 
     drawGymWall();
     drawImages();
-    drawLabels();
+    drawLabels(level.labels);
     if (!editing) drawSides();
     if (boardsAt !== null) window.ChalkBoards.draw(ctx, boardsAt, worldToScreenX, worldToScreenY, view.scale);
     if (level.lightboard) Board.draw(ctx, {
       x: level.lightboard.x, holds: ofBoard(HOLDS), toX: worldToScreenX, toY: worldToScreenY, scale: view.scale, base: baseScale, dpr: view.dpr,
       hand: Boolean(state.input.dial), time: state.time,
     });
+    if (level.lightboard && Board.name) { // the route on the board, on the mat below it as for any other
+      drawLabels([{ x: level.lightboard.x, y: -0.14, text: `${Board.name} · ${Board.tilt}°`, color: Board.LIGHTS.hand }]);
+    }
     drawHolds();
     if (ropeAt !== null) window.ChalkBoards.drawRope(ctx, ropeAt, swingAt, worldToScreenX, worldToScreenY, view.scale);
     // Bolts and belays are always on the wall. The ones in use go in front
@@ -3942,12 +3948,12 @@
   }
 
   // Text cards anywhere on the wall or mat, placed in the level editor
-  function drawLabels() {
+  function drawLabels(labels) {
     ctx.save();
     ctx.font = '800 12px system-ui, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    for (const label of level.labels) {
+    for (const label of labels) {
       const x = worldToScreenX(label.x);
       const y = worldToScreenY(label.y);
       if (offWall(x, y, label.text.length * 6 + 20)) continue;
@@ -4059,7 +4065,8 @@
       }
       const isHeld = LIMB_KEYS.some((k) => state.limbs[k].holdId === h.id);
 
-      if (level.lightboard && h.light === 'off' && !isHeld && !h.marks?.length) continue; // in the picture of the board
+      const drawn = level.lightboard && h.light === 'off'; // in the picture of the board
+      if (drawn && !isHeld) continue;
 
       // TOP tape V marker behind hold
       if (!h.light && h.type === 'finish' && (editing || !level.rope || isBoulder(h))) {
@@ -4088,7 +4095,7 @@
       ctx.save();
       // While editing they change all the time, and show no marks
       if (editing) drawHold(ctx, sx, sy, rPx, h);
-      else stampHold(ctx, view.dpr, sx, sy, rPx, h, h.marks);
+      else if (!drawn) stampHold(ctx, view.dpr, sx, sy, rPx, h, h.marks);
 
       // A selected hold has a handle to turn it; that of an edge shows which way it loads
       if (editing && selected >= 0 && h.id === `b${selected}`) {
@@ -4932,6 +4939,7 @@
     // Your partner can only show you while you stand on the mat
     howBtn.classList.toggle('hidden', Boolean(show || editing || test || coach || state.knot) || state.mode !== 'playing' || !state.isOnFloor);
     howBtn.classList.toggle('up', Boolean(call)); // above the shout, when there is one
+    boardBtn.classList.toggle('hidden', !canSet() || Math.abs(state.pelvisX - level.lightboard.x) > Board.ROOM.left);
     askRopeBtn.classList.toggle('hidden', !canAskRope() || !window.ChalkMaps.hasBolts(state.pelvisX));
     const ask = level.rope ? 'No rope, thanks' : 'Rope, please!';
     if (askRopeBtn.textContent !== ask) askRopeBtn.textContent = ask;
@@ -5121,6 +5129,8 @@
   };
 
   window.ChalkGame = {
+    // For the menu of the light board: shows the lights it put on
+    relight,
     practice: lessonAccess,
     get level() { return level; },
     canvas,

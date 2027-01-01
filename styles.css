@@ -351,6 +351,7 @@ body {
 
 .test-bar.hidden, .test-bar label.hidden { display: none; }
 .test-bar:has(#testRopeLabel:not(.hidden)) { grid-template-columns: repeat(2, 1fr); }
+.icon-btn:disabled { opacity: 0.35; }
 .icon-btn.on { border-color: #5eead4; background: rgba(94, 234, 212, 0.25); }
 
 /* Nothing can be touched until the maps are there. It only says so if that takes a moment */
@@ -459,6 +460,9 @@ body {
 .map-filters button.on { border-color: #5eead4; background: #14b8a6; }
 .map-filters i { display: flex; }
 .map-filters svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.board-picture { flex: none; width: 46px; height: 50px; border-radius: 7px; }
+.board-kinds { flex-wrap: wrap; }
+.maps-panel button:disabled { opacity: 0.45; }
 .map-row[hidden], #mapsNone.hidden { display: none; }
 .maps-panel #mapsNone { text-align: center; }
 /* Part of the list has no order to change */

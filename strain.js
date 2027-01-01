@@ -43,6 +43,9 @@
   const HOOK_LOW = 0.35;
   const HOOK_SLIP = 0.25; // how badly missing it counts
   const LEAN = 0.03;      // how little of tipping backwards you can put up with
+  // How much of the lean of a board counts. Its holds are shaped for it, and keep much of their bite where one of these would
+  // open up. With less, the tilt would make no difference on good holds
+  const TILTED = 0.5;
   // Tiring, per second. TIRE_MOST is the 6 s of the worst. Recovering is slower still, so a mistake costs you time
   // rather than the climb
   const TIRE_MOST = 0.17;
@@ -225,7 +228,7 @@
       const depth = on.some(isHand) && !on.every(isHand) ? DEPTH : 0;
       // Standing on the mat, or with only your feet on (E12), how far the wall leans does not matter
       const tilted = on.some(isHand) && !on.some((k) => limbs[k].onFloor);
-      const lean = tilted ? Math.max(...on.map((k) => limbs[k].grip?.lean || 0)) * Math.PI / 180 : 0;
+      const lean = tilted ? Math.max(...on.map((k) => limbs[k].grip?.lean || 0)) * TILTED * Math.PI / 180 : 0;
       found = share(parts, on.map((k) => limbs[k]), com, depth, lean);
       if (!found) return result;
       const force = (i) => found.forces.slice(3 * i, 3 * i + 3);

@@ -295,6 +295,7 @@
   // The screen: the arrows to travel between maps, the name of the one you are on, and the list of maps
   // ---------------------------------------------------------------------------
   let shareOne = () => {}; // set up with the screen
+  let shareLights = () => {};
 
   const ICONS = {
     grip: '<path d="M9 5v.01M15 5v.01M9 12v.01M15 12v.01M9 19v.01M15 19v.01"/>',
@@ -572,6 +573,26 @@
     }
 
     // Our own screen for a link: the browser's prompt box cuts long ones short
+    function showShare(name, link, warning, file) {
+      const local = /^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(global.location.hostname);
+      $('shareTitle').textContent = `Share “${name}”`;
+      $('shareWarning').textContent = warning;
+      $('shareWarning').classList.toggle('hidden', !warning);
+      $('shareText').value = link;
+      $('shareNote').textContent = `${link.length} characters.${link.length > 4096 ? ' Too long for one Telegram message.' : ''}${local ? ' It only opens on your own network.' : ''}`;
+      $('shareCopyBtn').textContent = 'Copy link';
+      $('shareFileBtn').textContent = 'Share file';
+      $('shareSendBtn').classList.toggle('hidden', !navigator.share);
+      $('shareOverlay').classList.remove('hidden');
+      $('shareFileBtn').classList.toggle('hidden', !file);
+    }
+
+    // The same screen for the lights of the light board. They fit in a short link, so there is no file
+    shareLights = (name, code) => {
+      const link = `${global.location.origin}${global.location.pathname}#board=${code}${name ? `.${encodeURIComponent(name)}` : ''}`;
+      showShare(name || 'Light board route', link, '', false);
+    };
+
     async function share(entry, climbs) {
       try {
         // Everyone has the built-in maps: naming one is enough, unless you have a climb to send along
@@ -582,17 +603,7 @@
         outgoing = { name: nameOf(entry), data };
         const link = brief ? `${global.location.origin}${global.location.pathname}#map=${entry.builtin}`
           : await shareLink(data);
-        const warning = C.warning(mapOf(entry));
-        const local = /^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(global.location.hostname);
-        $('shareTitle').textContent = `Share “${nameOf(entry)}”`;
-        $('shareWarning').textContent = warning;
-        $('shareWarning').classList.toggle('hidden', !warning);
-        $('shareText').value = link;
-        $('shareNote').textContent = `${link.length} characters.${link.length > 4096 ? ' Too long for one Telegram message.' : ''}${local ? ' It only opens on your own network.' : ''}`;
-        $('shareCopyBtn').textContent = 'Copy link';
-        $('shareFileBtn').textContent = 'Share file';
-        $('shareSendBtn').classList.toggle('hidden', !navigator.share);
-        $('shareOverlay').classList.remove('hidden');
+        showShare(nameOf(entry), link, C.warning(mapOf(entry)), true);
       } catch (_) {
         global.alert('This browser cannot make share links. Use the map as text instead.');
       }
@@ -612,6 +623,19 @@
 
     // A link that brought you here: #map=<the map> or ?map=<address of its JSON>. You are asked first.
     async function importLink() {
+      // A route of the light board: #board=<its lights>.<its name>
+      const sent = /^#board=([\w-]+)(?:\.(.*))?$/.exec(global.location.hash);
+      if (sent) {
+        C.stop();
+        global.history.replaceState(null, '', global.location.pathname);
+        if (!Board.decode(sent[1])) return global.alert('Could not open the route: the link is not complete.');
+        let name = '';
+        try { name = decodeURIComponent(sent[2] || ''); } catch (_) { /* cut short */ }
+        name = name.trim().slice(0, 40) || 'Shared route';
+        if (![...Board.routes(), ...Board.mine].some((r) => r.code === sent[1] && !r.unsaved)) Board.saveRoute(name, sent[1]);
+        Board.put({ code: sent[1] }, sent[1]);
+        return goToBuiltin(Board.ID);
+      }
       const code = global.location.hash.startsWith('#map=') ? global.location.hash.slice(5) : '';
       const url = new URLSearchParams(global.location.search).get('map');
       if (!code && !url) return;
@@ -751,6 +775,9 @@
       const title = list[index] ? nameOf(list[index]) : 'Maps';
       if ($('mapNameText').textContent !== title) $('mapNameText').textContent = title;
       $('mapNameBtn').classList.toggle('builtin', list[index]?.kind === 'builtin');
+      const fixed = Boolean(list[index] && (gearOf(list[index]) || isBoard(list[index])));
+      $('editBtn').disabled = fixed;
+      $('editBtn').title = fixed ? 'There is nothing to edit here' : 'Edit the wall';
       $('mapPrevBtn').classList.toggle('hidden', nextTo(index, -1) < 0);
       $('mapNextBtn').classList.toggle('hidden', nextTo(index, 1) < 0);
     }
@@ -798,6 +825,7 @@
     start,
     indexAt,
     share: (x, climb) => shareOne(x, climb),
+    shareLights: (name, code) => shareLights(name, code),
     get ready() { return ready; },
     back: (x) => back(x),
     get editing() { return editing; },

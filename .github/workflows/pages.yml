@@ -27,7 +27,7 @@ jobs:
       - name: Collect site files
         run: |
           mkdir _site
-          cp index.html poses.html styles.css guide.css cartoon.css knot.js holds.js boards.js lightboard.js walls.js level.js editor.js game.js guide.js version.js physics.js strain.js audio.js maps.js climbs.js tutorial.js LICENSE.md _site/
+          cp index.html poses.html styles.css guide.css cartoon.css knot.js holds.js boards.js lightboard.js lightroutes.js lightmenu.js walls.js level.js editor.js game.js guide.js version.js physics.js strain.js audio.js maps.js climbs.js tutorial.js LICENSE.md _site/
           cp bot.js _site/
           cp -r bot _site/
           cp -r sounds _site/

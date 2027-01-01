@@ -1,4 +1,4 @@
-/* Chalk — the light board: a boulder wall with a fixed grid of holds, each with a light of its own (RULES.md LB1-LB8). The
+/* Chalk — the light board: a boulder wall with a fixed grid of holds, each with a light of its own (RULES.md LB1-LB11). The
  * lights say which holds are in the route and what for. You tap them, or take the route of the day or a random one. Its
  * holds are in maps/light-board.json; this file has the lights, the routes, the tilt, and how the board looks.
  */
@@ -17,7 +17,8 @@
   // ---------------------------------------------------------------------------
   // What is lit. By the place of each hold in the map: { 12: 'hand', ... }
   // ---------------------------------------------------------------------------
-  let now = { tilt: TILT.usual, lit: null, from: 'daily', day: '' };
+  // `from`: 'daily', 'random', the id of a route of the menu, or 'mine' once you have changed a light
+  let now = { tilt: TILT.usual, lit: null, from: 'daily' };
   try {
     const saved = JSON.parse(global.localStorage.getItem(STORE));
     if (saved && saved.lit && typeof saved.lit === 'object') {
@@ -25,33 +26,24 @@
       now = {
         tilt: tilt >= 0 && tilt <= TILT.most ? tilt : TILT.usual,
         lit: Object.fromEntries(Object.entries(saved.lit).filter(([, role]) => LIGHTS[role])),
-        from: ['daily', 'random'].includes(saved.from) ? saved.from : 'mine',
-        day: String(saved.day),
+        from: typeof saved.from === 'string' ? saved.from : 'mine',
       };
     }
   } catch (_) { /* none yet, or unreadable: the route of the day */ }
   function save() {
     try { global.localStorage.setItem(STORE, JSON.stringify(now)); } catch (_) { /* only until it is closed */ }
   }
-  const today = () => {
-    const d = new Date();
-    return d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate();
-  };
 
   // Puts the lights and the tilt on the holds of the board, in the order of the map. An end is a finish and a start is a
   // start as on any boulder (RULES.md BL1, BL5): with one start hold both hands go on it
-  let fresh = false; // yesterday's route is only replaced when the game opens, never while you climb
-  function dress(holds) {
-    if (!fresh && holds.length) {
-      fresh = true;
-      if (!now.lit || (now.from === 'daily' && now.day !== String(today()))) daily(holds);
-    }
-    const lit = now.lit || {};
+  function dress(holds, setup = now) {
+    if (setup === now && !now.lit && holds.length) daily(); // the first time. From then on it stays as you left it
+    const lit = setup.lit || {};
     const starts = Object.values(lit).filter((role) => role === 'start').length;
     holds.forEach((hold, i) => {
       const role = lit[i] || 'off';
       hold.light = role;
-      hold.lean = now.tilt;
+      hold.lean = setup.tilt;
       delete hold.type;
       delete hold.start;
       if (role === 'finish') hold.type = 'finish';
@@ -72,112 +64,93 @@
     save();
     return next || 'off';
   }
-  const light = (lit, from) => {
-    Object.assign(now, { lit, from, day: String(today()) });
+  // Puts on a route: { lit, tilt }. Lights of your own that you did not save stay in the menu until the next ones (LB9)
+  function light({ lit, tilt = now.tilt }, from) {
+    if (now.from === 'mine' && Object.keys(now.lit || {}).length > 2 && !mine.some((r) => r.code === encode(now))) {
+      mine = [...mine.filter((r) => !r.unsaved), { name: 'Not saved', code: encode(now), unsaved: true }];
+      keep();
+    }
+    Object.assign(now, { lit: { ...lit }, tilt, from });
     save();
-  };
-  // The numbers of routes (see `route`) that the bot has topped at 20 degrees. Any change to `route` or to the holds of the
-  // board makes other routes of them, and then they have to be tried again
-  const PROVEN = [
-    1, 5, 12, 22, 30, 33, 40, 44, 54, 56, 57, 65, 73, 76, 78, 91, 103, 110, 113, 129, 135, 170,
-    172, 173, 174, 179, 182, 186, 189, 191, 194, 209, 211, 219, 223, 227, 231, 239, 248, 250, 260, 266, 272, 274,
-    283, 285, 294, 302, 332, 333, 335, 350,
-  ];
-  let shown = -1;
-  function daily(holds) {
-    const d = new Date();
-    shown = Math.round(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 864e5) % PROVEN.length;
-    light(route(holds, PROVEN[shown]), 'daily');
   }
-  function random(holds) {
-    const by = 1 + Math.floor(Math.random() * (PROVEN.length - 1)); // never the same one again
-    shown = shown < 0 ? Math.floor(Math.random() * PROVEN.length) : (shown + by) % PROVEN.length;
-    light(route(holds, PROVEN[shown]), 'random');
+  const clear = () => light({ lit: {} }, 'mine');
+
+  // ---------------------------------------------------------------------------
+  // A route as a short text, to save it and to send it in a link: a digit for the tilt and two for each light. They count the
+  // holds as they are in maps/light-board.json, so that list must never change its order
+  // ---------------------------------------------------------------------------
+  const DIGITS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+  const HOLDS = 476;
+  function encode({ lit, tilt }) {
+    return DIGITS[tilt / TILT.step] + Object.entries(lit).map(([i, role]) => {
+      const n = i * 4 + TAPS.indexOf(role);
+      return DIGITS[n >> 6] + DIGITS[n & 63];
+    }).join('');
   }
-  const clear = () => light({}, 'mine');
-  function setTilt(tilt) {
-    now.tilt = tilt;
-    save();
+  // null if it is not one
+  function decode(code) {
+    if (!/^[A-O]([\w-]{2})*$/.test(code) || code.length > 2 * HOLDS + 1) return null;
+    const lit = {};
+    for (let at = 1; at < code.length; at += 2) {
+      const n = DIGITS.indexOf(code[at]) * 64 + DIGITS.indexOf(code[at + 1]);
+      if (n >> 2 >= HOLDS) return null;
+      lit[n >> 2] = TAPS[n & 3];
+    }
+    const count = (role) => Object.values(lit).filter((r) => r === role).length;
+    return count('start') > 2 || count('finish') > 2 ? null : { lit, tilt: DIGITS.indexOf(code[0]) * TILT.step };
   }
 
   // ---------------------------------------------------------------------------
-  // Making a route: always the same one from the same number, so the one of the day is the same for everybody
+  // The routes of the menu (lightroutes.js), and the ones you saved: { name, code }
   // ---------------------------------------------------------------------------
-  function dice(seed) {
-    let n = (seed * 48271 + 11) % 2147483647 || 1;
-    for (let i = 0; i < 5; i++) n = n * 48271 % 2147483647; // days in a row start far apart
-    return () => (n = n * 48271 % 2147483647) / 2147483647;
+  const routes = () => global.ChalkLightRoutes || [];
+  const SAVED = 'chalk.boardroutes';
+  let mine = [];
+  try {
+    mine = JSON.parse(global.localStorage.getItem(SAVED)).filter((r) => typeof r.name === 'string' && decode(r.code));
+  } catch (_) { /* none yet */ }
+  function keep() {
+    called = null;
+    try {
+      global.localStorage.setItem(SAVED, JSON.stringify(mine));
+      return true;
+    } catch (_) { return false; }
   }
-  // How good a hold is to pull down on, 0 to 1
-  function worth(hold) {
-    const down = Math.cos((hold.dir || 0) * Math.PI / 180);
-    const way = hold.kind !== 'edge' ? 1 : Math.max(0, hold.both ? Math.abs(down) : down) ** 2;
-    return way * (hold.sloper ? 0.15 : 1);
+  // Adds one, or gives the one with these lights this name
+  function saveRoute(name, code = encode(now)) {
+    mine = [...mine.filter((r) => r.code !== code), { name, code }];
+    return keep();
   }
-  function route(holds, seed) {
-    const all = holds.map((hold, i) => ({ i, x: hold.x, y: hold.y, good: worth(hold), small: isSmall(hold) }));
-    const mid = (Math.min(...all.map((h) => h.x)) + Math.max(...all.map((h) => h.x))) / 2;
-    const top = Math.max(...all.map((h) => h.y));
-    const main = all.filter((h) => !h.small && h.good > 0.1);
-    const next = dice(seed);
-    for (let tries = 0; tries < 400; tries++) {
-      const lit = attempt(next, all, main, mid, top);
-      if (lit) return lit;
+  function forget(code) {
+    mine = mine.filter((r) => r.code !== code);
+    keep();
+  }
+  // What the lights are called: a route keeps its name at another tilt. '' with no lights on
+  let called = null; // { code, name }, for it is asked for every frame
+  function nameNow() {
+    const code = encode({ tilt: 0, lit: now.lit || {} }).slice(1);
+    if (called?.code !== code) {
+      const route = [...mine.filter((r) => !r.unsaved), ...routes()].find((r) => r.code.slice(1) === code);
+      called = { code, name: !code ? '' : route ? route.name : 'Your own lights' };
     }
-    return {};
+    return called.name;
   }
-  function attempt(next, all, main, mid, top) {
-    // One of them by chance, the better ones more often
-    const pick = (list, weigh) => {
-      const weights = list.map(weigh);
-      let at = next() * weights.reduce((sum, w) => sum + w, 0);
-      return list.find((_, i) => (at -= weights[i]) <= 0) || null;
-    };
-    const left = pick(main.filter((h) => h.y > 1.3 && h.y < 1.75 && Math.abs(h.x - mid) < 1.4), (h) => h.good);
-    const right = pick(main.filter((h) => h.x - left.x > 0.2 && h.x - left.x < 0.6 && Math.abs(h.y - left.y) < 0.3), (h) => h.good);
-    if (!right) return null;
-    const lit = { [left.i]: 'start', [right.i]: 'start' };
-    const hands = [left, right];
-    const stances = [[...hands]];
-    let side = next() < 0.5 ? 0 : 1;
-    for (let n = 0; n < 18; n++) {
-      const other = hands[1 - side];
-      const free = (h) => !lit[h.i];
-      // Both hands end on one hold at the top
-      const end = pick(main.filter((h) => free(h) && h.y > top - 0.35 && h.y - other.y < 0.48 && Math.abs(h.x - other.x) < 0.3 &&
-        Math.hypot(h.x - hands[side].x, h.y - hands[side].y) < 0.85), (h) => h.good ** 2);
-      if (end) {
-        lit[end.i] = 'finish';
-        stances.push([end, end]);
-        return n > 4 && addFeet(next, all, lit, stances) ? lit : null;
-      }
-      const way = side ? 1 : -1;
-      const to = pick(main.filter((h) => free(h) && h.y < top - 0.3 && h.y - other.y > 0.1 && h.y - other.y < 0.5 &&
-        (h.x - other.x) * way > -0.08 && (h.x - other.x) * way < 0.5 && Math.abs(h.x - mid) < 2.1 &&
-        Math.hypot(h.x - hands[side].x, h.y - hands[side].y) < 0.85),
-      (h) => h.good * (h.y - other.y > 0.2 ? 1 : 0.35));
-      if (!to) return null;
-      lit[to.i] = 'hand';
-      hands[side] = to;
-      stances.push([...hands]);
-      side = 1 - side;
-    }
-    return null;
+  const put = (route, from) => light(decode(route.code), from);
+  // Each date has its own, the same for everybody and every year. They count as in a leap year, so 1 March is always the 61st
+  function daily() {
+    const d = new Date();
+    const n = (Date.UTC(2024, d.getMonth(), d.getDate()) - Date.UTC(2024, 0, 1)) / 864e5;
+    if (routes().length) put(routes()[n % routes().length], 'daily');
+    else light({ lit: {} }, 'daily');
   }
-  // Something to stand on under every position, for each foot: a hold that is lit already, or else a small one
-  function addFeet(next, all, lit, stances) {
-    for (const [a, b] of stances) {
-      const x = (a.x + b.x) / 2;
-      const y = Math.max(0.24, Math.min(a.y, b.y) - 1.05);
-      for (const way of [-1, 1]) {
-        const far = (h) => Math.hypot(h.x - (x + way * 0.2), (h.y - y) * 0.8);
-        if (all.some((h) => lit[h.i] && far(h) < 0.2)) continue;
-        const [foot] = all.filter((h) => h.small && !lit[h.i] && far(h) < 0.35).sort((p, q) => far(p) - far(q));
-        if (!foot) return false;
-        lit[foot.i] = 'foot';
-      }
-    }
-    return true;
+  function random() {
+    const code = encode(now);
+    const others = routes().filter((r) => r.code !== code);
+    if (others.length) put(others[Math.floor(Math.random() * others.length)], 'random');
+  }
+  function setTilt(tilt) {
+    now.tilt = tilt;
+    save();
   }
 
   // ---------------------------------------------------------------------------
@@ -186,6 +159,7 @@
   const BOARD = { half: 2.51, top: 5.37 };
   const SIDE = { x: -3.05, half: 0.36, dial: 1.2, radius: 0.17 }; // the controls: `dial` is how high it is
   const BUTTONS = [
+    { does: 'menu', text: 'ROUTES', y: 2.53 },
     { does: 'daily', text: 'TODAY', y: 2.28 },
     { does: 'random', text: 'RANDOM', y: 2.03 },
     { does: 'clear', text: 'ALL OFF', y: 1.78 },
@@ -196,33 +170,121 @@
   // Where the dial points, in radians to the right from straight up
   const dialTurn = (tilt) => (tilt / TILT.most - 0.5) * TILT.sweep * Math.PI / 180;
 
-  // The board with all its holds is one picture: painting them one by one would be too slow while you zoom
+  // The board with all its holds is one picture: painting them one by one would be too slow while you zoom. Its parts are
+  // kept, so turning the dial, or new chalk on a hold, only lays them on each other again
+  let parts = null;  // { wall, holds, dark: [the shape of the small ones, and of the others], marks: [what each hold had on it] }
   let picture = null;
   let made = '';
-  function boardAt(holds, x, sharp) {
-    const spec = `${sharp} ${holds.length}`;
+  function layer(w, h, paint) {
+    const canvas = global.document.createElement('canvas');
+    Object.assign(canvas, { width: w, height: h });
+    paint(canvas.getContext('2d'));
+    return canvas;
+  }
+  // How far down something `out` metres from the board throws its shadow (m). The lamps hang high up in front of it, so it
+  // gets longer and longer as the board leans over
+  const shadowOf = (out, tilt) => out * Math.min(7, Math.tan(Math.min(82, 22 + tilt * 0.85) * Math.PI / 180));
+  const OUT = [0.018, 0.045]; // how far a small hold and any other stands out (m)
+  function boardAt(holds, x, sharp, tilt) {
+    const [w, h] = [Math.ceil(2 * BOARD.half * sharp), Math.ceil(BOARD.top * sharp)];
+    const size = `${sharp} ${holds.length}`;
+    const place = (c, hold, marks) => drawHold(c, (hold.x - x + BOARD.half) * sharp, (BOARD.top - hold.y) * sharp, radiusOf(hold) * sharp, hold, marks);
+    const marksOn = ({ marks }) => (marks?.length ? `${marks.length} ${marks[marks.length - 1].seed}` : '');
+    if (parts?.size !== size) {
+      const paint = (list) => (c) => { for (const hold of list) place(c, hold); };
+      const dark = (list) => layer(w, h, (c) => {
+        paint(list)(c);
+        c.globalCompositeOperation = 'source-in';
+        c.fillStyle = '#040812';
+        c.fillRect(0, 0, w, h);
+      });
+      parts = {
+        size,
+        wall: layer(w, h, (c) => {
+          c.fillStyle = '#2b3444';
+          c.fillRect(0, 0, w, h);
+          c.fillStyle = 'rgba(15, 23, 42, 0.55)'; // where its panels meet
+          for (const y of [0.52, 2.1, 3.7]) c.fillRect(0, (BOARD.top - y) * sharp, w, Math.max(1, 0.012 * sharp));
+        }),
+        holds: layer(w, h, (c) => { for (const hold of holds) place(c, hold, hold.marks); }),
+        marks: holds.map(marksOn),
+        dark: [dark(holds.filter(isSmall)), dark(holds.filter((hold) => !isSmall(hold)))],
+      };
+    }
+    const spec = `${size} ${tilt}`;
+    holds.forEach((hold, i) => {
+      const marks = marksOn(hold);
+      if (marks === parts.marks[i]) return;
+      parts.marks[i] = marks;
+      place(parts.holds.getContext('2d'), hold, hold.marks);
+      made = '';
+    });
     if (made === spec) return picture;
     made = spec;
     picture ||= global.document.createElement('canvas');
-    picture.width = Math.ceil(2 * BOARD.half * sharp);
-    picture.height = Math.ceil(BOARD.top * sharp);
+    Object.assign(picture, { width: w, height: h }); // also wipes it
     const c = picture.getContext('2d');
-    c.fillStyle = '#2b3444';
-    c.fillRect(0, 0, picture.width, picture.height);
-    c.fillStyle = 'rgba(15, 23, 42, 0.55)'; // where its panels meet
-    for (const y of [0.52, 2.1, 3.7]) c.fillRect(0, (BOARD.top - y) * sharp, picture.width, Math.max(1, 0.012 * sharp));
-    for (const hold of holds) drawHold(c, (hold.x - x + BOARD.half) * sharp, (BOARD.top - hold.y) * sharp, radiusOf(hold) * sharp, hold);
+    c.drawImage(parts.wall, 0, 0);
+    parts.dark.forEach((shape, k) => {
+      const far = shadowOf(OUT[k], tilt) * sharp;
+      const steps = Math.max(1, Math.ceil(far / (0.03 * sharp)));
+      c.globalAlpha = 0.42 / Math.sqrt(steps);
+      for (let n = steps; n > 0; n--) c.drawImage(shape, 0, far * n / steps);
+    });
+    c.globalAlpha = 1;
+    c.drawImage(parts.holds, 0, 0);
+    if (tilt) { // it turns away from the lamps
+      const shade = c.createLinearGradient(0, 0, 0, h);
+      shade.addColorStop(0, `rgba(6, 10, 22, ${0.28 * tilt / TILT.most})`);
+      shade.addColorStop(1, `rgba(6, 10, 22, ${0.72 * tilt / TILT.most})`);
+      c.fillStyle = shade;
+      c.fillRect(0, 0, w, h);
+    }
     return picture;
   }
 
-  // `x` is the middle of the board, `base` the usual scale, and `hand` is on the dial
+  // What the board leaning over does around it: a shadow on the wall beside it, widest at the top, and one on the mat
+  function drawAround(ctx, [left, right, top, floor], s, out) {
+    ctx.fillStyle = 'rgba(40, 28, 16, 0.11)';
+    for (let i = 5; i > 0; i--) {
+      const wide = out * 0.75 * s * i / 5;
+      ctx.beginPath(); // only what shows beside it: painting behind the whole board too made zooming slow
+      for (const [edge, way] of [[left, -1], [right, 1]]) {
+        ctx.moveTo(edge, floor);
+        ctx.lineTo(edge + way * wide, top + wide * 0.4);
+        ctx.lineTo(edge, top + wide * 0.4);
+      }
+      ctx.fill();
+    }
+    const deep = out * 0.6 * s;
+    const mat = ctx.createLinearGradient(0, floor, 0, floor + deep + 1);
+    mat.addColorStop(0, 'rgba(8, 20, 40, 0.5)');
+    mat.addColorStop(0.7, 'rgba(8, 20, 40, 0.3)');
+    mat.addColorStop(1, 'rgba(8, 20, 40, 0)');
+    ctx.fillStyle = mat;
+    ctx.beginPath();
+    ctx.moveTo(left, floor);
+    ctx.lineTo(right, floor);
+    ctx.lineTo(right + deep * 0.5, floor + deep);
+    ctx.lineTo(left - deep * 0.5, floor + deep);
+    ctx.fill();
+  }
+
+  // `x` is the middle of the board, `base` the usual scale, and `hand` is on the dial. The shadows come before the lights,
+  // which shine by themselves: nothing makes them darker
   function draw(ctx, { x, holds, toX, toY, scale, base, dpr, hand, time }) {
     const [left, top] = [toX(x - BOARD.half), toY(BOARD.top)];
     const [w, h] = [2 * BOARD.half * scale, BOARD.top * scale];
+    const out = Math.sin(now.tilt * Math.PI / 180);
     ctx.save();
+    if (out) drawAround(ctx, [left - 4, left + w + 4, top, top + h], scale, out);
     ctx.fillStyle = '#0f172a';
     ctx.fillRect(left - 4, top - 4, w + 8, h + 4);
-    ctx.drawImage(boardAt(holds, x, base * dpr), left, top, w, h);
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(left, top, w, h);
+    ctx.clip();
+    ctx.drawImage(boardAt(holds, x, base * dpr, now.tilt), left, top, w, h);
     for (const hold of holds) {
       if (!LIGHTS[hold.light]) continue;
       const [hx, hy, r] = [toX(hold.x), toY(hold.y), (isSmall(hold) ? 0.12 : 0.2) * scale];
@@ -235,6 +297,7 @@
       ctx.arc(hx, hy, r, 0, Math.PI * 2);
       ctx.fill();
     }
+    ctx.restore();
     drawSide(ctx, toX(x + SIDE.x), toY, scale, hand, time);
     ctx.restore();
   }
@@ -254,7 +317,7 @@
     };
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    box(1.62, 2 * SIDE.half, 1.66, '#3b4658', 2.5);
+    box(1.745, 2 * SIDE.half, 1.91, '#3b4658', 2.5);
     for (const { does, text, y } of BUTTONS) {
       const on = now.from === does;
       box(y, 0.62, 0.2, on ? '#22e0ff' : '#e2e8f0', 2);
@@ -283,7 +346,10 @@
   }
 
   global.ChalkLightBoard = {
-    ID, LIGHTS, WORDS, TILT, SIDE, ROOM, dress, tap, daily, random, clear, setTilt, route, dialAt, dialTurn, buttonAt, draw,
+    ID, LIGHTS, WORDS, TILT, SIDE, ROOM, dress, tap, daily, random, clear, setTilt, put, encode, decode, saveRoute, forget, routes, dialAt, dialTurn, buttonAt, draw,
     get tilt() { return now.tilt; },
+    get name() { return nameNow(); },
+    get code() { return encode({ ...now, lit: now.lit || {} }); },
+    get mine() { return mine; },
   };
 })(typeof window === 'undefined' ? globalThis : window);

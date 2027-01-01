@@ -92,6 +92,8 @@
 
       <!-- Ask your partner to come and belay you, or send them off, while you stand below a route with bolts -->
       <button type="button" class="shout ask hidden" id="askRopeBtn"></button>
+      <!-- The routes of the light board, while you stand below it -->
+      <button type="button" class="shout ask hidden" id="boardBtn">Routes</button>
 
       <!-- Wall editor: covers the control pad while editing -->
       <button type="button" class="edit-name hidden" id="editNameBtn" title="Rename this map"><span></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-4L16 5l3 3L8 19zM14 7l3 3"/></svg></button>
@@ -235,6 +237,20 @@
       </div>
 
       <!-- A link to share -->
+      <!-- The light board: its routes, yours, and sharing them (lightmenu.js) -->
+      <div class="overlay maps hidden" id="boardOverlay" role="dialog" aria-modal="true" aria-label="Light board">
+        <div class="maps-panel">
+          <h2>Light board</h2>
+          <p id="boardNow"></p>
+          <div class="maps-add"><button type="button" id="boardSaveBtn">Save these lights</button><button type="button" id="boardShareBtn">Share them</button></div>
+          <input type="search" id="boardSearch" placeholder="Search by name, level or tilt" aria-label="Search routes" autocomplete="off" enterkeyhint="search" />
+          <div class="map-filters board-kinds" id="boardKinds" role="group" aria-label="Only show"></div>
+          <div id="boardList"></div>
+          <p class="hidden" id="boardMore"></p>
+          <button type="button" class="primary-btn" id="boardCloseBtn">Back to the wall</button>
+        </div>
+      </div>
+
       <div class="overlay maps hidden" id="shareOverlay" role="dialog" aria-modal="true" aria-label="Share">
         <div class="maps-panel">
           <h2 id="shareTitle">Share</h2>
@@ -309,12 +325,14 @@
   <script src="level.js"></script>
   <script src="lightboard.js"></script>
   <script src="climbs.js"></script>
+  <script src="lightroutes.js"></script>
   <script src="maps.js"></script>
   <script src="guide.js"></script>
   <script src="version.js"></script>
   <script src="knot.js"></script>
   <script src="audio.js"></script>
   <script src="game.js"></script>
+  <script src="lightmenu.js"></script>
   <script src="editor.js"></script>
   <script src="tutorial.js"></script>
   <script src="bot/attempts.js"></script>

@@ -334,10 +334,11 @@
 
     // The cheapest moves from a stance to one that is a goal: { steps }, or null if there are none.
     // With so many holds that it runs out of patience, the steps go as far as it got.
-    // topY is where the hands are heading, up or down; avoid makes moves that went wrong dearer
-    function plan(st0, here, { goal, topY, max = 1000, avoid = new Map(), weight = 3, down = false }) {
+    // topY is where the hands are heading, up or down, or `toward` a place to any side; avoid makes moves that went wrong dearer
+    function plan(st0, here, { goal, topY, toward = null, max = 1000, avoid = new Map(), weight = 3, down = false }) {
       const height = (h) => (h >= 0 ? holds[h].y : 0.9);
-      const left = (st) => weight * Math.max(0, (down ? -1 : 1) * (topY * 2 - height(st[0]) - height(st[1])) - 0.5);
+      const away = (h) => (h >= 0 ? hypot(holds[h].x - toward.x, holds[h].y - toward.y) : hypot(here.x - toward.x, 0.9 - toward.y));
+      const left = (st) => weight * Math.max(0, toward ? away(st[0]) + away(st[1]) - 0.5 : (down ? -1 : 1) * (topY * 2 - height(st[0]) - height(st[1])) - 0.5);
       const open = heap();
       open.push({ st: st0, here, spent: 0, f: left(st0), step: null });
       const seen = new Set();

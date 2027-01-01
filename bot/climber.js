@@ -333,7 +333,7 @@
           const far = hypot(dx, dy);
           if (far > 0.09) continue;
           const [x, y] = [cord.x + dx, cord.y + dy];
-          const v = Math.min(0.2, ...everyHold.flatMap((h) => h.spots.hand).map((h) => hypot(h.x - x, h.y - y))) - far / 4;
+          const v = Math.min(0.2, ...inRoute.flatMap((h) => h.spots.hand).map((h) => hypot(h.x - x, h.y - y))) - far / 4;
           if (!spot || v > spot.v) spot = { x, y, v };
         }
       }
@@ -440,7 +440,7 @@
     // On the wall
     // -------------------------------------------------------------------------
     // Clear of every other hold, or the hand would take one on the way
-    const clearOf = (i, x, y, target, gap) => everyHold.every((h) => h.i === target ||
+    const clearOf = (i, x, y, target, gap) => inRoute.every((h) => h.i === target ||
       h.spots[i < 2 ? 'hand' : 'foot'].every((spot) => hypot(spot.x - x, spot.y - y) > gap));
 
     // Where to let a limb go into the air, on the way to a hold it cannot reach yet
@@ -543,7 +543,7 @@
           continue;
         }
         if (!steps.length || !same(steps[0].from, st)) {
-          const way = brain.plan(st, here(), { goal: arrived, topY, weight, avoid });
+          const way = brain.plan(st, here(), { goal: arrived, topY, toward: end.light ? end : null, weight, avoid });
           if (!way) throw new Off('saw no way on');
           steps = way.steps;
         }
