@@ -116,6 +116,8 @@
     unhookTime: 1,            // a hand has to stay at the waist this long to take the belay off (s)
     tapTime: 0.3,             // a touch on a limb's card longer than this is not a tap (s)...
     tapSlack: 10,             // ...nor is one that moved further than this (px)
+    leanMost: 0.8,            // how far you can ask the body to lean with the wheel (rad); by itself it leans up to 0.26
+    leanGive: 0.7,            // share of that it gives up when a limb is at its limit
     doubleTap: 0.35,          // after a yellow button, no button takes a tap for this long (s)
     lowerSpeed: 0.7,          // how fast the belay lets you down (m/s)
     // A limb held in the air (see RULES.md C6): for one far out, scaled down nearer to hanging

@@ -757,9 +757,9 @@
   }
 
   // Where on its card to start a swipe: the middle, or as far from it as the swipe needs to stay on the pad.
-  // Not on the body button, which would move the hips
+  // Not on the body button or the wheel round it
   function startOn(card, way) {
-    const { width, padTop, padHeight, centerX, centerY, centerRadius } = practice.view;
+    const { width, padTop, padHeight, centerX, centerY, wheelRadius } = practice.view;
     const EDGE = 24; // px
     const clamp = (v, low, high) => Math.max(low, Math.min(high, v));
     const along = (start, size, travel, low, high) =>
@@ -767,7 +767,7 @@
     const x = along(card.x, width / 2, way.x, 0, width);
     const y = along(card.y, padHeight / 2, way.y, padTop, padTop + padHeight);
     const far = Math.hypot(x - centerX, y - centerY);
-    const out = Math.max(1, (centerRadius + EDGE) / far);
+    const out = Math.max(1, (wheelRadius + EDGE) / far);
     return { x: centerX + (x - centerX) * out, y: centerY + (y - centerY) * out };
   }
 

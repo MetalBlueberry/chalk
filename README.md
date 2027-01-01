@@ -20,7 +20,7 @@ The top of the screen is the wall. The bottom is your body: a card for each hand
 
 1. **Touch a card and drag**, from anywhere on it: that limb lets go and follows your finger to the next hold. A quick tap just lets go.
 2. **Let go on a hold** to grab it.
-3. **Drag the middle** to move your body: stand up, lean, or get your weight over a foot.
+3. **Drag the middle** to move your body: stand up, or get your weight over a foot. **Turn the wheel** round it to lean to a side.
 
 There are no scripted moves. The game works out how hard each arm and leg has to work to keep you on the wall, and shows it in its colour:
 

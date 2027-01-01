@@ -137,6 +137,7 @@
     centerX: 195,
     centerY: 644,
     centerRadius: 46,
+    wheelRadius: 69, // the outside of the wheel round the body button
     joystickRadius: 112,
     scale: 100, // px per meter
   };
@@ -178,6 +179,7 @@
   // One go: from the mat, up, and back to the mat. The score you see, the clock and the recording are all this
   const freshGo = () => ({
     started: false,     // effort and time count from the moment you leave the floor
+    lean: null,         // the tilt you asked for with the wheel (rad), or null: the body leans by itself
     elapsedTime: 0,
     effort: 0,
     slipCount: 0,
@@ -215,7 +217,8 @@
     pointerId: null,
     since: state?.time ?? 0,
     strayed: 0,        // how far the finger has been from where it went down (px)
-    mode: 'idle',      // 'idle' | 'arming' | 'aiming' | 'body'
+    mode: 'idle',      // 'idle' | 'arming' | 'aiming' | 'body' | 'lean'
+    wheelAt: null,     // the direction of the finger from the middle of the wheel, while it turns it (rad)
     limbKey: null,
     hoveredHold: null,
     onHold: false,     // the finger is right on it, close enough to be pulled in
@@ -602,6 +605,7 @@
     view.centerX = rect.width * 0.5;
     view.centerY = view.padTop + view.padHeight * 0.5;
     view.centerRadius = clamp(Math.min(rect.width, view.padHeight) * 0.165, 38, 56);
+    view.wheelRadius = view.centerRadius + 23;
     view.joystickRadius = Math.min(rect.width * 0.36, view.padHeight * 0.36);
 
     // Top viewport displays ~2.5x character height vertically
@@ -1152,7 +1156,7 @@
       state.desiredPelvisY = state.pelvisY;
     }
 
-    state.tilt = lerp(state.tilt, tiltOf(state), Math.min(1, dt * 7));
+    state.tilt = lerp(state.tilt, leanNow(), Math.min(1, dt * 7));
 
     ropeAfter();
     if (state.mode !== 'playing') return;
@@ -2744,6 +2748,33 @@
   const tiltOf = ({ limbs, pelvisX }) => clamp(
     (limbs.RH.y - limbs.LH.y) * 0.14 + ((limbs.LF.x + limbs.RF.x) * 0.5 - pelvisX) * 0.22, -0.26, 0.26);
 
+  // Where your body tends to lean. What you ask for with the wheel is a preference (RULES.md C11): it gives up part of it as
+  // your limbs work harder, and never takes a limb on the wall past what it reaches
+  function leanNow() {
+    const natural = tiltOf(state);
+    if (state.lean === null) return natural;
+    const on = LIMB_KEYS.filter((k) => state.limbs[k].holdId !== null || (state.limbs[k].onFloor && !state.isOnFloor));
+    const worst = sandbox() ? 0 : Math.max(0, ...on.map((k) => Math.max(state.limbs[k].tension, state.limbs[k].fatigue)));
+    const want = lerp(natural, state.lean, 1 - CONFIG.leanGive * Math.min(1, worst) ** 2);
+    // How far the worst limb is from a length that suits it (m)
+    const misfit = (tilt) => {
+      const { anchors } = getBodyAnchors(state.pelvisX, state.pelvisY, tilt);
+      return Math.max(0, ...on.map((k) => {
+        const d = dist(anchors[k].x, anchors[k].y, state.limbs[k].x, state.limbs[k].y);
+        return Math.max(d - stretchOf(k, d, false).softLimit, minLimbDist(LIMB_META[k].isArm) - d);
+      }));
+    };
+    const allowed = misfit(natural) + 0.002;
+    if (misfit(want) <= allowed) return want;
+    let [good, bad] = [natural, want];
+    for (let i = 0; i < 7; i++) {
+      const half = (good + bad) / 2;
+      if (misfit(half) <= allowed) good = half;
+      else bad = half;
+    }
+    return good;
+  }
+
   // In a lesson your partner climbs next to you to show a step (tutorial.js): from pose to pose, round and round, always
   // moving like a climber: one hand or foot at a time, and the hips only as far as the limbs that hold on reach.
   // A pose is { hips: [x, y], LH, RH, LF, RF, hold, once }: each limb is on { x, y } of a hold, with the `turn` of the lip to
@@ -3267,6 +3298,7 @@
     if (Math.hypot(dx, dy) <= view.centerRadius) {
       return { type: 'center' };
     }
+    if (Math.hypot(dx, dy) <= view.wheelRadius) return { type: 'wheel' };
     if (dx < 0 && dy < 0) return { type: 'limb', key: 'LH' };
     if (dx >= 0 && dy < 0) return { type: 'limb', key: 'RH' };
     if (dx < 0 && dy >= 0) return { type: 'limb', key: 'LF' };
@@ -3350,6 +3382,8 @@
       state.desiredPelvisY = state.pelvisY;
       state.chase = null;
       triggerHaptic(8);
+    } else if (hit.type === 'wheel') {
+      inp.mode = 'lean'; // it turns once the finger has moved more than a tap does
     } else if (hit.type === 'limb') {
       // It stays on its hold until the finger has moved more than a tap does (RULES.md C1)
       inp.mode = 'arming';
@@ -3400,11 +3434,28 @@
         releaseAimedLimb();
       }
       updateAimTarget(pt.x, pt.y);
+    } else if (inp.mode === 'lean') {
+      turnWheel(pt.x - view.centerX, pt.y - view.centerY);
     } else if (inp.mode === 'body') {
       const move = bodyDrag(pt.x - inp.startPx, pt.y - inp.startPy);
       state.desiredPelvisX = inp.startPelvisX + move.x;
       state.desiredPelvisY = inp.startPelvisY - move.y;
     }
+  }
+
+  // The finger goes round the wheel, from wherever it took it, and the lean you ask for turns with it. (x, y) from its middle
+  function turnWheel(x, y) {
+    const inp = state.input;
+    if (inp.strayed < CONFIG.tapSlack || Math.hypot(x, y) < 12) return; // so close to the middle it has no direction
+    const angle = Math.atan2(y, x);
+    if (inp.wheelAt === null) {
+      state.lean ??= state.tilt; // from the lean you have
+      triggerHaptic(8);
+    } else {
+      const turned = Math.atan2(Math.sin(angle - inp.wheelAt), Math.cos(angle - inp.wheelAt));
+      state.lean = clamp(state.lean - turned, -CONFIG.leanMost, CONFIG.leanMost);
+    }
+    inp.wheelAt = angle;
   }
 
   // Moving a hand while the other one holds you without legs costs a burst of effort
@@ -3810,8 +3861,13 @@
 
     // A tap on a limb's card lets go: of its hold, or of its pose and what it carries. Then it hangs. Pressing
     // for longer, or starting to drag, is a change of mind and does nothing
-    const tapped = inp.mode === 'arming' && inp.strayed < CONFIG.tapSlack && state.time - inp.since < CONFIG.tapTime;
-    if (tapped && e.type === 'pointerup' && state.mode === 'playing') {
+    const quick = inp.strayed < CONFIG.tapSlack && state.time - inp.since < CONFIG.tapTime && e.type === 'pointerup' && state.mode === 'playing';
+    // A tap on the wheel: the body leans by itself again
+    if (quick && inp.mode === 'lean' && state.lean !== null) {
+      state.lean = null;
+      triggerHaptic(10);
+    }
+    if (quick && inp.mode === 'arming') {
       const limb = state.limbs[inp.limbKey];
       if (limb.poise || hasBrush(inp.limbKey)) {
         limb.poise = null;
@@ -4860,6 +4916,60 @@
     return null;
   }
 
+  // The wheel round the body button: how far you lean, and whether you asked for it (RULES.md C11)
+  function drawWheel() {
+    const { centerX, centerY, centerRadius, wheelRadius } = view;
+    const active = state.input.mode === 'lean';
+    const rim = (centerRadius + wheelRadius) / 2;
+    const up = -Math.PI / 2;
+    const at = up - (state.lean ?? state.tilt);
+    const spot = (angle, r) => [centerX + Math.cos(angle) * r, centerY + Math.sin(angle) * r];
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    circle(centerX, centerY + 4, wheelRadius, PAD.ink, PAD.ink, 3);
+    if (active) ctx.translate(0, 3);
+    circle(centerX, centerY, wheelRadius, active ? PAD.teal : PAD.paper, PAD.ink, 3);
+
+    // It turns both ways: an arrow down each side, and the one you asked for in yellow
+    for (const side of [-1, 1]) {
+      const end = up + side * 1.95;
+      const path = () => {
+        ctx.beginPath();
+        ctx.arc(centerX, centerY, rim, up + side, end, side < 0);
+        ctx.moveTo(...spot(end - side * 0.16, rim - 6));
+        ctx.lineTo(...spot(end, rim));
+        ctx.lineTo(...spot(end - side * 0.16, rim + 6));
+      };
+      path();
+      if (state.lean !== null && state.lean * side < 0) outlined(PAD.yellow, 3.5);
+      else {
+        ctx.strokeStyle = PAD.ink;
+        ctx.lineWidth = 3.5;
+        ctx.stroke();
+      }
+    }
+
+    // Its name along the bottom
+    ctx.font = `800 11px ${ROUNDED}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = PAD.ink;
+    const letters = [...T('LEAN')].map((letter) => ({ letter, w: (ctx.measureText(letter).width + 1.5) / rim }));
+    let angle = Math.PI / 2 + letters.reduce((sum, { w }) => sum + w, 0) / 2;
+    for (const { letter, w } of letters) {
+      ctx.save();
+      ctx.translate(...spot(angle - w / 2, rim));
+      ctx.rotate(angle - w / 2 - Math.PI / 2);
+      ctx.fillText(letter, 0, 0);
+      ctx.restore();
+      angle -= w;
+    }
+
+    circle(...spot(at, rim), 9, state.lean === null ? PAD.light : PAD.yellow, PAD.ink, 2.5);
+    ctx.restore();
+  }
+
   function drawControlPad() {
     ctx.save();
     const { width, padTop, padHeight, centerX, centerY, centerRadius } = view;
@@ -4982,7 +5092,14 @@
       if (advice) {
         ctx.font = `800 11px ${ROUNDED}`;
         ctx.fillStyle = '#7c2d12';
-        ctx.fillText(T(advice.fix), q.lx, by + barH + 9);
+        // Between the edge of the card and the wheel
+        const textY = by + barH + 9;
+        const side = q.key[0] === 'L' ? 1 : -1;
+        const wheel = Math.sqrt(Math.max(0, (view.wheelRadius + 7) ** 2 - (textY - centerY) ** 2));
+        const room = width / 2 - wheel - 12;
+        const half = Math.min(room, ctx.measureText(T(advice.fix)).width) / 2;
+        const inner = centerX - side * (wheel + half);
+        ctx.fillText(T(advice.fix), side > 0 ? Math.min(q.lx, inner) : Math.max(q.lx, inner), textY, room);
       }
       ctx.restore();
     }
@@ -5004,6 +5121,8 @@
       outlined(PAD.light, 2);
       ctx.restore();
     }
+
+    drawWheel();
 
     // Center Body control circle
     const isBodyActive = inp.mode === 'body';
@@ -5031,7 +5150,7 @@
     ctx.textAlign = 'center';
     ctx.font = `800 9px ${ROUNDED}`;
     ctx.fillStyle = PAD.ink;
-    ctx.fillText(T('BODY'), centerX, centerY + centerRadius * 0.54);
+    ctx.fillText(T(inp.wheelAt === null ? 'BODY' : state.lean < 0 ? 'LEAN RIGHT' : 'LEAN LEFT'), centerX, centerY + centerRadius * 0.54);
     ctx.restore();
 
     // From where the joystick started to your finger while aiming, over everything else: blue when there is a hold to grab
