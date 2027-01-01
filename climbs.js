@@ -344,7 +344,9 @@
       up: (Array.isArray(g.up) ? g.up : []).filter(Array.isArray).map(at),
     }]);
     show = { frames, gear, fps: [5, 10, 20].includes(climb.fps) ? climb.fps : 10, t: 0, rest: 0, speed: 1, paused: false, part: 'in' };
-    game.watch(style(climb) === 'rope', frames[0].map((v) => v / 100));
+    game.watch(style(climb) === 'rope', {
+      frames, gear, fps: show.fps, finish: [climb.finish[0] + shift, climb.finish[1]], effort: climb.effort, time: climb.time,
+    });
     document.body.classList.add('watching');
     $('showBar').classList.remove('hidden');
     $('showPauseBtn').textContent = '❚❚';
@@ -387,7 +389,7 @@
       const e = show.eased;
       e.t = Math.min(1, e.t + step / e.time);
       const k = e.t * e.t * (3 - 2 * e.t);
-      global.ChalkGame.pose(e.from.map((v, j) => v + (e.to[j] - v) * k), null, step, false, e.ahead, 0);
+      global.ChalkGame.pose(e.from.map((v, j) => v + (e.to[j] - v) * k), null, step, false, e.ahead, 0, null);
       if (e.t >= 1) show.part = show.next;
       return;
     }
@@ -409,7 +411,7 @@
     const frame = a.map((v, j) => (v + (b[j] - v) * (show.t - i)) / 100);
     const gear = show.gear.filter(([from]) => from <= i).pop();
     // No sound while paused
-    global.ChalkGame.pose(frame, gear && gear[1], dt, step > 0, aheadOf(i), seconds);
+    global.ChalkGame.pose(frame, gear && gear[1], dt, step > 0, aheadOf(i), seconds, i);
   }
 
   function stop() {

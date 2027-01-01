@@ -574,18 +574,6 @@
   function leaveMarks(who = state) {
     for (const k of LIMB_KEYS) leaveMark(k, who.limbs[k], getHoldById(who.limbs[k].holdId), who.limbs[k].seat);
   }
-  // In a recording a limb is on a hold once it has stayed there a moment (s): it may only be passing over it
-  function showMarks(seconds) {
-    for (const k of LIMB_KEYS) {
-      const limb = state.limbs[k];
-      const on = placeAt(k, limb.x, limb.y);
-      const over = on ? `${on.hold.id}/${on.seat}` : null;
-      limb.overT = over === limb.over && seconds >= 0 ? limb.overT + seconds : 0;
-      limb.over = over;
-      if (!on) leaveMark(k, limb, null);
-      else if (limb.overT > 0.15) leaveMark(k, limb, on.hold, on.seat);
-    }
-  }
 
   // ---------------------------------------------------------------------------
   // Layout & Coordinate Conversion
@@ -859,6 +847,54 @@
     }
   }
 
+  // How close a limb on a hold is to being pulled off, 0..1, with this much (m) between the hold and its shoulder or hip.
+  // The last hand, or the last foot, holds out longer: letting it go has to be meant
+  function stretchOf(k, d, isLast) {
+    const { fullReach, isArm } = LIMB_META[k];
+    const lastRatio = isArm ? CONFIG.lastHandStretchRatio : CONFIG.lastFootStretchRatio;
+    const softLimit = fullReach * CONFIG.softStretchRatio;
+    const snapLimit = fullReach * (isLast ? lastRatio : CONFIG.snapStretchRatio);
+    return { softLimit, strain: clamp((d - softLimit) / (snapLimit - softLimit), 0, 1) };
+  }
+
+  // What the limb cards say, a few times a second
+  function syncAdvice(evaluation, loaded, dt) {
+    state.adviceT = (state.adviceT || 0) - dt;
+    if (state.adviceT > 0) return;
+    state.adviceT = 0.25;
+    state.advice = loaded ? advise(state.pelvisX, state.pelvisY, state.tilt, state.limbs, state.advice) : {};
+    state.recovers = LIMB_KEYS.filter((k) => evaluation.tire[k] < 0);
+  }
+
+  // With no hand on, the legs hold everything
+  const onLegsOnly = () => !sandbox() && !handsOn() && !state.limbs.LF.onFloor && !state.limbs.RF.onFloor;
+
+  // A limb tires or recovers. Returns whether it is a foot that is giving out
+  function tireLimb(k, dt, evaluation, onWall, legsOnly, legDrain) {
+    const limb = state.limbs[k];
+    limb.drain = 0;
+    // How far a foot on a hold is above where it can work: the hips have dropped below it
+    const over = !LIMB_META[k].isArm && limb.holdId !== null ? limb.y - state.pelvisY - CONFIG.footMaxAboveHip : 0;
+    const giving = !sandbox() && !LIMB_META[k].isArm && limb.holdId !== null && (legsOnly || over > 0.01);
+    if (giving) {
+      const high = over > 0.01 ? CONFIG.highFootTireRate + CONFIG.highFootTireGain * over : 0;
+      limb.drain = Math.max(high, legDrain);
+      limb.fatigue = Math.min(1, limb.fatigue + limb.drain * dt);
+    } else if (limb.poise) {
+      // Held in the air: a little effort, but it neither tires nor rests
+    } else if ((limb.holdId === null && !limb.onFloor) || (state.isOnFloor && limb.onFloor)) {
+      limb.fatigue = Math.max(0, limb.fatigue - (limb.sore ? CONFIG.soreRecoveryRate
+        : CONFIG.freeRecoveryRate * (onWall ? CONFIG.wallRecovery : 1)) * dt);
+      if (limb.fatigue === 0) limb.sore = false;
+    } else {
+      const rate = evaluation.tire[k];
+      limb.fatigue = clamp(limb.fatigue + rate * (rate > 0 ? 1 + limb.sweat * CONFIG.sweatPenalty : 1) * dt, 0, 1);
+    }
+    return giving;
+  }
+  // Hard is when the fatigue is close to a slip
+  const voiceOf = (k, { tension, fatigue }) => effortOf(k, Math.max(tension, fatigue * 0.92), fatigue >= 0.85);
+
   function updatePhysicsAndEnergy(dt) {
     state.time += dt;
     state.effortSince += dt;
@@ -1005,7 +1041,6 @@
       }
 
       const anchor = prelimBody.anchors[k];
-      const fullReach = LIMB_META[k].fullReach;
       const d = dist(anchor.x, anchor.y, limb.x, limb.y);
 
       // Gently push the body away when chest/hips crowd a hand or foot past its fold limit
@@ -1017,14 +1052,10 @@
         pullBackY -= ny * (foldLimit - d);
       }
 
-      const softLimit = fullReach * CONFIG.softStretchRatio;
-      // The last hand, or the last foot, holds out longer: letting it go has to be meant
       const isLast = (isArm ? handsStillHolding : feetStillOn) <= 1;
-      const lastRatio = isArm ? CONFIG.lastHandStretchRatio : CONFIG.lastFootStretchRatio;
-      const snapLimit = fullReach * (isLast ? lastRatio : CONFIG.snapStretchRatio);
+      const { softLimit, strain } = stretchOf(k, d, isLast);
 
       if (d > softLimit) {
-        const strain = clamp((d - softLimit) / (snapLimit - softLimit), 0, 1);
         limb.pullStrain = strain;
 
         // Gentle spring resistance ONLY after full 100% extension when over-pulling
@@ -1169,17 +1200,10 @@
       onWall
     );
     syncDials(state, evaluation, onWall && !ropeTaut(), dt);
-    // What the limb cards say, a few times a second
-    state.adviceT = (state.adviceT || 0) - dt;
-    if (state.adviceT <= 0) {
-      state.adviceT = 0.25;
-      state.advice = onWall && !ropeTaut()
-        ? advise(state.pelvisX, state.pelvisY, state.tilt, state.limbs, state.advice) : {};
-      state.recovers = LIMB_KEYS.filter((k) => evaluation.tire[k] < 0);
-    }
+    syncAdvice(evaluation, onWall && !ropeTaut(), dt);
 
     // With no hand on, the legs hold everything, and give out fast unless they are well placed
-    const legsOnly = !sandbox() && activeHands === 0 && !state.limbs.LF.onFloor && !state.limbs.RF.onFloor;
+    const legsOnly = onLegsOnly();
     const legDrain = legsOnly ? noHandDrain() : 0;
     let poiseDrain = 0;
     const efforts = {}; // how hard each limb is working, for the voice
@@ -1199,25 +1223,8 @@
       }
 
       // Fatigue update: restores completely in green / unloaded positions!
-      // How far a foot on a hold is above where it can work: the hips have dropped below it
-      const over = !LIMB_META[k].isArm && limb.holdId !== null ? limb.y - state.pelvisY - CONFIG.footMaxAboveHip : 0;
-      const giving = !sandbox() && !LIMB_META[k].isArm && limb.holdId !== null && (legsOnly || over > 0.01);
-
-      if (giving) {
-        const high = over > 0.01 ? CONFIG.highFootTireRate + CONFIG.highFootTireGain * over : 0;
-        limb.drain = Math.max(high, legDrain);
-        limb.fatigue = Math.min(1, limb.fatigue + limb.drain * dt);
-      } else if (limb.poise) {
-        // Held in the air: a little effort, but it neither tires nor rests
-        poiseDrain += poiseStrain(k) * CONFIG.poiseEffortDrain;
-      } else if (!isAnchored || (state.isOnFloor && limb.onFloor)) {
-        limb.fatigue = Math.max(0, limb.fatigue - (limb.sore ? CONFIG.soreRecoveryRate
-          : CONFIG.freeRecoveryRate * (onWall ? CONFIG.wallRecovery : 1)) * dt);
-        if (limb.fatigue === 0) limb.sore = false;
-      } else {
-        const rate = evaluation.tire[k];
-        limb.fatigue = clamp(limb.fatigue + rate * (rate > 0 ? 1 + limb.sweat * CONFIG.sweatPenalty : 1) * dt, 0, 1);
-      }
+      const giving = tireLimb(k, dt, evaluation, onWall, legsOnly, legDrain);
+      if (limb.poise && !giving) poiseDrain += poiseStrain(k) * CONFIG.poiseEffortDrain;
       updateSweat(limb, dt, onWall);
 
       // Recoverable SLIP if limb is abused at red until fatigue maxes out
@@ -1234,10 +1241,7 @@
         triggerHaptic(35);
       }
 
-      if (!sandbox() && isAnchored) {
-        // Hard is when the fatigue is close to a slip
-        efforts[k] = effortOf(k, Math.max(limb.tension, limb.fatigue * 0.92), limb.fatigue >= 0.85);
-      }
+      if (!sandbox() && isAnchored) efforts[k] = voiceOf(k, limb);
     }
     voiceEffort(efforts);
 
@@ -1369,10 +1373,13 @@
     if (!hold) return;
     Object.assign(state, { launch: hold, top: null, finish: null, effort: 0, elapsedTime: 0, slipCount: 0, snapCount: 0 });
     showBanner('');
+    cheerStart();
+    triggerHaptic(30);
+  }
+  function cheerStart() {
     const lines = START_LINES.filter((text) => text !== lastStart);
     lastStart = lines[Math.floor(Math.random() * lines.length)];
     spawnFloater(state.pelvisX, state.pelvisY + 0.85, lastStart, '#facc15', 2.6);
-    triggerHaptic(30);
   }
 
   // This boulder was not started from marked holds of its map
@@ -4374,7 +4381,7 @@
     const inp = state.input;
     const aimed = who === state && inp.mode === 'aiming' && inp.limbKey === k && inp.hoveredHold && !inp.atWaist
       ? spotFor(k, inp.hoveredHold, { x: inp.fingerX, y: inp.fingerY }).turn : null;
-    const on = limb.holdId !== null || (show && who === state) ? limb.turn : aimed;
+    const on = limb.holdId !== null ? limb.turn : aimed;
     const turn = on ?? (meta.isArm ? Math.atan2(ik.jointX - ik.endX, ik.endY - ik.jointY) * 180 / Math.PI : 0);
     const past = limb.tip ?? turn;
     limb.tip = past + (((turn - past) % 360 + 540) % 360 - 180) * 0.35; // the short way round, over a few frames
@@ -4970,7 +4977,7 @@
     let worst = 0;
     for (const k of LIMB_KEYS) {
       const limb = state.limbs[k];
-      if (show || limb.holdId !== null || limb.onFloor) worst = Math.max(worst, limb.fatigue);
+      if (limb.holdId !== null || limb.onFloor) worst = Math.max(worst, limb.fatigue);
     }
     const bpm = worst <= 0.72 ? 0 : Math.round(70 + ((Math.min(1, worst) - 0.72) / 0.28) * 60);
     window.ChalkAudio?.setHeartRate(bpm);
@@ -4986,24 +4993,199 @@
     else audio?.stopLowering();
     const efforts = {};
     for (const k of LIMB_KEYS) {
-      const stress = state.limbs[k].tension;
-      efforts[k] = effortOf(k, stress, stress >= 0.92);
+      const limb = state.limbs[k];
+      if (limb.holdId !== null || limb.onFloor) efforts[k] = voiceOf(k, limb);
     }
     voiceEffort(efforts);
   }
 
-  // Where a recorded limb is, if it is on a hold: { hold, seat }, the seat being the number of the spot
-  function placeAt(key, x, y) {
+  // Where a recorded limb is, if it is on a hold: { hold, seat, spot }, the seat being the number of the spot. Recordings are
+  // rounded, so it stays on `was`, where it was the moment before, unless it is clearly somewhere else
+  function placeAt(key, x, y, was) {
+    let best = null;
     for (const hold of HOLDS) {
       if (Math.abs(hold.x - x) > 0.5 || Math.abs(hold.y - y) > 0.5) continue;
-      const seat = spotsFor(key, hold).findIndex((spot) => dist(spot.x, spot.y, x, y) < 0.03);
-      if (seat >= 0) return { hold, seat };
+      spotsFor(key, hold).forEach((spot, seat) => {
+        const d = dist(spot.x, spot.y, x, y);
+        if (d < 0.03 && (!best || d < best.d)) best = { hold, seat, spot, d };
+      });
     }
-    return null;
+    const still = was ? dist(was.spot.x, was.spot.y, x, y) : Infinity;
+    return still < 0.045 && !(best && best.d < still - 0.02) ? was : best;
   }
-  function spotAt(key, x, y) {
-    const on = placeAt(key, x, y);
-    return on ? spotsFor(key, on.hold)[on.seat] : undefined;
+
+  // A recording only has where the climber was. This finds out the rest, once, before it plays: for every frame and limb the
+  // hold it is `on`, the frame it `left` the last one and the frame it `lands` on the next; the frames where the climb
+  // starts and tops; and the effort so far, which adds up to the effort it was saved with
+  function readTape({ frames, gear, fps, finish, effort, time }) {
+    const tape = { fps, time, total: effort, frames, on: {}, left: {}, lands: {}, start: Infinity, top: Infinity, launch: false, effort: [] };
+    const spotOf = (i, j) => [frames[i][3 + j * 2] / 100, frames[i][4 + j * 2] / 100];
+    const grounded = (i, k) => !LIMB_META[k].isArm && spotOf(i, LIMB_KEYS.indexOf(k))[1] <= 0.02;
+    LIMB_KEYS.forEach((k, j) => {
+      const on = [];
+      for (let i = 0; i < frames.length; i++) {
+        const same = i && frames[i][3 + j * 2] === frames[i - 1][3 + j * 2] && frames[i][4 + j * 2] === frames[i - 1][4 + j * 2];
+        on.push(same ? on[i - 1] : placeAt(k, ...spotOf(i, j), on[i - 1]));
+      }
+      // Only there for an instant: it was passing over it
+      for (let i = 0, end; i < on.length; i = end) {
+        for (end = i + 1; end < on.length && on[end]?.hold === on[i]?.hold;) end++;
+        if (on[i] && end < on.length && end - i < fps * 0.15) on.fill(null, i, end);
+      }
+      const left = [];
+      const lands = [];
+      for (let i = 0; i < on.length; i++) left.push(on[i] || grounded(i, k) || !i ? i : left[i - 1]);
+      for (let i = on.length - 1; i >= 0; i--) lands[i] = on[i] ? i : grounded(i, k) ? null : lands[i + 1] ?? null;
+      Object.assign(tape.on, { [k]: on });
+      Object.assign(tape.left, { [k]: left });
+      Object.assign(tape.lands, { [k]: lands });
+    });
+
+    const handsAt = (i) => [tape.on.LH[i]?.hold, tape.on.RH[i]?.hold];
+    const end = HOLDS.find((h) => h.type === 'finish' && dist(h.x, h.y, ...finish) < 0.03);
+    const ends = end?.light ? HOLDS.filter((h) => h.light === 'finish') : [end];
+    const boulder = end && isBoulder(end);
+    const anchored = gear.find(([, g]) => g.clipped.some((p) => p[2]))?.[0] ?? Infinity;
+    const tied = gear.some(([, g]) => g.tied);
+    const topped = (i) => {
+      if (!end) return false; // where the bot got stuck
+      if (boulder) return ends.every((h) => handsAt(i).includes(h)) && handsAt(i).every((h) => ends.includes(h));
+      return tied ? i >= anchored : handsAt(i).includes(end);
+    };
+    for (let i = 0; i < frames.length && tape.top === Infinity; i++) {
+      if (grounded(i, 'LF') || grounded(i, 'RF')) continue;
+      if (!tape.launch && handsAt(i).every((h) => h?.start)) Object.assign(tape, { start: i, launch: true });
+      else if (tape.start === Infinity) tape.start = i;
+      if (topped(i)) tape.top = i;
+    }
+
+    // The score runs from the start to the top
+    const last = Math.min(tape.top, frames.length - 1);
+    const stride = Math.max(1, Math.ceil(frames.length / 600)); // long ones in bigger steps, so that they start at once
+    let sum = 0;
+    let rate = 0;
+    for (let i = 0; i < frames.length; i++) {
+      if (i >= tape.start && i < last) {
+        if ((i - tape.start) % stride === 0) {
+          const limbs = Object.fromEntries(LIMB_KEYS.map((k, j) => {
+            const at = tape.on[k][i];
+            const [x, y] = at ? [at.spot.x, at.spot.y] : spotOf(i, j);
+            return [k, { x, y, holdId: at ? at.hold.id : null, onFloor: !at && grounded(i, k), grip: at && gripAt(at.hold, at.spot.turn) }];
+          }));
+          rate = evaluatePose(frames[i][0] / 100, frames[i][1] / 100, frames[i][2] / 100, limbs, true).coreDrain;
+        }
+        sum += rate / fps;
+      }
+      tape.effort.push(sum);
+    }
+    if (Number.isFinite(effort) && sum > 0) tape.effort = tape.effort.map((v) => v * effort / sum);
+    return tape;
+  }
+
+  // Nobody is touching the controls, and no limb is on anything
+  function clearTape() {
+    Object.assign(state.input, freshTouch());
+    for (const k of LIMB_KEYS) Object.assign(state.limbs[k], { holdId: null, turn: null, poise: null, pullStrain: 0, drain: 0 });
+    state.dials = null;
+    state.effortRate = 0;
+  }
+
+  // Puts the limbs on their holds as at frame i
+  function tapeGrips(i, seconds) {
+    const { on } = show.tape;
+    for (const k of LIMB_KEYS) {
+      const limb = state.limbs[k];
+      const at = on[k][i];
+      const id = at ? at.hold.id : null;
+      if (seconds > 0 && id !== limb.holdId) {
+        if (limb.holdId !== null) spawnChalk(limb.x, limb.y, 7);
+        if (at) spawnChalk(at.spot.x, at.spot.y, 11);
+      }
+      limb.holdId = id;
+      limb.turn = null;
+      if (at) Object.assign(limb, { ...at.spot, seat: at.seat, onFloor: false });
+    }
+  }
+
+  // The controls, as the finger had them: the limb on its way to a hold is the one being dragged
+  function tapeTouch(i, seconds) {
+    const { fps, frames, left, lands } = show.tape;
+    const inp = state.input;
+    const free = LIMB_KEYS.filter((k) => state.limbs[k].holdId === null && !state.limbs[k].onFloor);
+    const soon = (k) => (lands[k][i] === null ? Infinity : lands[k][i] - i);
+    const key = free.filter((k) => soon(k) < fps * 2.5).sort((a, b) => soon(a) - soon(b))[0] || free.find(handFull);
+    const clipT = inp.clipT;
+    Object.assign(inp, freshTouch());
+    const { anchors } = getBodyAnchors(state.pelvisX, state.pelvisY, state.tilt);
+    for (const k of LIMB_KEYS) {
+      const limb = state.limbs[k];
+      const hang = hangSpot(k, anchors[k]);
+      limb.poise = free.includes(k) && k !== key && !state.isOnFloor && dist(limb.x, limb.y, hang.x, hang.y) > 0.12
+        ? { x: limb.x - anchors[k].x, y: limb.y - anchors[k].y } : null;
+    }
+    if (!key) return;
+    const { x, y } = state.limbs[key];
+    const from = frames[left[key][i]];
+    const j = LIMB_KEYS.indexOf(key);
+    const [fromX, fromY] = [from[3 + j * 2] / 100, from[4 + j * 2] / 100];
+    const next = handFull(key) || soon(key) === Infinity ? null : show.tape.on[key][lands[key][i]];
+    const away = next ? dist(x, y, next.spot.x, next.spot.y) : Infinity;
+    const drag = view.joystickRadius / (LIMB_META[key].fullReach * 2.2);
+    const far = Math.max(1, dist(x, y, fromX, fromY) * drag / view.joystickRadius);
+    Object.assign(inp, {
+      mode: 'aiming', limbKey: key, aimMoved: true,
+      aimStartX: fromX, aimStartY: fromY, aimTargetX: x, aimTargetY: y, fingerX: x, fingerY: y,
+      hoveredHold: away <= CONFIG.holdSnapRadius ? next.hold : null,
+      nearHold: away > CONFIG.holdSnapRadius && away <= CONFIG.holdSightRadius ? next.hold : null,
+      atWaist: waistAt(key, x, y)?.kind ?? null,
+      originPx: view.centerX, originPy: view.centerY,
+      px: view.centerX + (x - fromX) * drag / far, py: view.centerY - (y - fromY) * drag / far,
+    });
+    const clipping = state.rope.tied && state.rope.carry === key &&
+      clippable().map(clipPoint).some((c) => dist(x, y, c.x, c.y) <= CONFIG.clipReach);
+    inp.clipT = clipping ? Math.min(1, clipT + seconds / CONFIG.clipTime) : 0;
+  }
+
+  // How hard it is, by the same rules as when you climb. `felt`: the tension of each limb in the recording
+  function tapeEffort(i, seconds, felt) {
+    const { tape } = show;
+    const hands = handsOn();
+    const onWall = !state.isOnFloor && (hands > 0 || state.pelvisY > 0.90);
+    syncGrips();
+    leaveMarks();
+    const evaluation = evaluatePose(state.pelvisX, state.pelvisY, state.tilt, state.limbs, onWall);
+    // Far more at ease than these holds allow: they were hanging on the rope
+    const taut = state.rope.tied && Math.max(...felt) < 0.16 && Math.max(...Object.values(evaluation.tensions)) > Math.max(...felt) + 0.2;
+    const loaded = onWall && !taut;
+    syncDials(state, evaluation, loaded, seconds);
+    syncAdvice(evaluation, loaded, seconds);
+
+    const { anchors } = getBodyAnchors(state.pelvisX, state.pelvisY, state.tilt);
+    const feet = ['LF', 'RF'].filter((k) => state.limbs[k].holdId !== null || state.limbs[k].onFloor).length;
+    const legsOnly = onLegsOnly() && !taut;
+    const legDrain = legsOnly ? noHandDrain() : 0;
+    for (const k of LIMB_KEYS) {
+      const limb = state.limbs[k];
+      const d = dist(anchors[k].x, anchors[k].y, limb.x, limb.y);
+      limb.pullStrain = limb.holdId === null ? 0 : stretchOf(k, d, (LIMB_META[k].isArm ? hands : feet) <= 1).strain;
+      limb.tension = lerp(limb.tension, taut ? 0 : evaluation.tensions[k], Math.min(1, seconds * 10));
+      if (taut) {
+        limb.drain = 0;
+        limb.fatigue = Math.max(0, limb.fatigue - CONFIG.holdRecoveryRate * seconds);
+      } else tireLimb(k, seconds, evaluation, onWall, legsOnly, legDrain);
+      limb.fatigue = Math.min(0.95, limb.fatigue); // the rests are not in the recording, so nothing slips here
+      if (limb.holdId !== null) state.maxHeight = Math.max(state.maxHeight, limb.y);
+    }
+
+    state.effort = tape.effort[i];
+    state.effortRate = loaded && i >= tape.start && i < tape.top ? evaluation.coreDrain : 0;
+    if (tape.launch && !state.started && i >= tape.start) cheerStart();
+    state.started = i >= tape.start;
+    if (state.top || i < tape.top) return;
+    state.top = state.done = { time: tape.time, effort: tape.total };
+    const hand = state.limbs[state.limbs.LH.y > state.limbs.RH.y ? 'LH' : 'RH'];
+    spawnFloater(hand.x, hand.y + 0.18, 'FINISH!', '#f43f5e');
+    showBanner(`TOPPED: ${Number.isFinite(tape.total) ? timeAndEffort(state.top) : `${tape.time.toFixed(1)}s`}`);
   }
 
   // Sweat and chalk are not recorded: they follow from where the hands were and how hard they worked
@@ -5011,9 +5193,7 @@
     const bag = chalkBag();
     for (const k of ['LH', 'RH']) {
       const limb = state.limbs[k];
-      const holding = spotAt(k, limb.x, limb.y) !== undefined;
-      if (seconds < 0) dryHand(limb); // back to the start
-      else if (holding) wearHand(limb, seconds);
+      if (limb.holdId !== null) wearHand(limb, seconds);
       else if (state.cord?.key !== k && state.rope.carry !== k && dist(limb.x, limb.y, bag.x, bag.y) <= BAG_REACH &&
         chalkHand(limb, seconds) && audible) chalkPuff(bag);
     }
@@ -5213,8 +5393,9 @@
       };
     },
     // Playback: your partner takes the wall while you watch, and all is put back afterwards.
-    // `first` is the frame the climb starts with. They come in from off screen, or from where they stand
-    watch(rope, first) {
+    // `climb` has its frames on this wall, in centimetres, its gear, and where its finish is. They come in from off screen, or from where they stand
+    watch(rope, climb) {
+      const first = climb.frames[0].map((v) => v / 100);
       stopLooking();
       if (test) placeClimber(state.pelvisX, 0); // from wherever you were dropped, down to the mat
       const you = state;
@@ -5233,6 +5414,7 @@
         back: 1, hushed: true, side, lookX: x, camX: you.camX, camBottom: you.camBottom,
         belayer: { x: you.pelvisX, here: true, figure: copyFigure(you, 0) }, // the same body steps back from the wall
       });
+      show.tape = readTape(climb);
     },
     // Your partner walks to the start of the climb and you out of the way. True once both are there
     walkIn(dt, first, ahead) {
@@ -5288,20 +5470,22 @@
       endOverlayEl.classList.toggle('hidden', !back.over);
       endOverlayEl.classList.toggle('died', back.over && state.mode === 'fallen' && state.deadly);
     },
-    // One frame of a recorded climb, in wall metres
-    pose(frame, gear, dt, audible, ahead, seconds) {
+    // One moment of a recorded climb, in wall metres. `i`: its frame, or null on the way to the climb or from it
+    pose(frame, gear, dt, audible, ahead, seconds, i) {
       const [px, py, tilt] = frame;
       const before = { hooked: state.hooked, cord: state.cord, placed: state.placed.length, clipped: state.clipped.length, draws: { ...state.draws } };
-      Object.assign(state, { pelvisX: px, pelvisY: py, desiredPelvisX: px, desiredPelvisY: py, tilt, isOnFloor: py < 0.75 });
-      LIMB_KEYS.forEach((k, i) => {
+      Object.assign(state, { pelvisX: px, pelvisY: py, desiredPelvisX: px, desiredPelvisY: py, tilt });
+      LIMB_KEYS.forEach((k, j) => {
         const limb = state.limbs[k];
-        limb.x = frame[3 + i * 2];
-        limb.y = frame[4 + i * 2];
-        limb.turn = spotAt(k, limb.x, limb.y)?.turn ?? null;
-        limb.tension = limb.fatigue = frame[12 + i];
+        limb.x = frame[3 + j * 2];
+        limb.y = frame[4 + j * 2];
+        if (i === null) limb.tension = frame[12 + j];
         limb.onFloor = !LIMB_META[k].isArm && limb.y <= 0.02;
         limb.step = null; // the walk in is over
       });
+      if (i === null) clearTape();
+      else tapeGrips(i, seconds);
+      state.isOnFloor = state.limbs.LF.onFloor && state.limbs.RF.onFloor && LIMB_KEYS.every((k) => state.limbs[k].holdId === null);
       if (!level.rope && ahead) stepAside(dt, ahead);
       if (gear) {
         // The gear was saved by where it is, so find it again on this wall
@@ -5343,10 +5527,13 @@
       }
       state.hushed = !audible;
       state.effortSince += dt;
+      if (i !== null) {
+        tapeTouch(i, seconds);
+        tapeEffort(i, seconds, frame.slice(12));
+      }
       if (audible) showSounds(before, gear?.low);
       else window.ChalkAudio?.stopLowering();
       showSweat(seconds, audible);
-      showMarks(seconds);
       showTick(dt);
     },
     // Test the wall. A climber left there while editing carries on; otherwise one is dropped mid-view.
