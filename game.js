@@ -28,7 +28,7 @@
   } = window.ChalkPhysics;
   const { evaluatePose, advise, anglesOf, colour, TIRE_MOST } = window.ChalkStrain;
 
-  const { paletteFor, radiusOf, spotsOf, gripAt, addMark, drawHold, stamp, stampHold, drawTip, drawDialArc, drawDialLine } = window.ChalkHolds;
+  const { paletteFor, radiusOf, spotsOf, gripAt, addMark, packMarks, unpackMarks, drawHold, stamp, stampHold, drawTip, drawDialArc, drawDialLine } = window.ChalkHolds;
 
   // The wall layout (see level.js). The editor changes `level` and calls applyLevel().
   let level = window.ChalkMaps.wall(); // every loaded map, side by side
@@ -49,13 +49,50 @@
   let coach = null; // a lesson is running (tutorial.js)
   const sandbox = () => test !== null && !test.real; // nothing can slip or fall. Never in a lesson: it is the same game
 
-  // The chalk and rubber on the holds, until the game is closed. Only for the looks, so it is never saved with a map.
-  // Kept by the place of a hold in its own map, which stays the same when the maps move along the wall
+  // The chalk and rubber on the holds, remembered on this device. Only for the looks, so it is never saved with a map.
+  // Kept by the place of a hold in its own map, which stays the same when the maps move along the wall. The holds
+  // used last come last. What was saved stays packed, as { packed }, until its hold is on the wall
+  const MARKS_KEPT = 'chalk.marks';
+  const MOST_KEPT = 6000; // marks in all, about 120 kB. Past that, the holds not used for longest lose theirs
   const marksOn = new Map();
+  let lessonMarks = null; // a lesson's wall has its own, clean at the start and never saved
+  let marksNew = false;   // some are not saved yet
+  let marksSaved = 0;     // how long ago they were (s)
+  try {
+    for (const [key, list] of JSON.parse(window.localStorage.getItem(MARKS_KEPT)) || []) {
+      if (typeof key === 'string' && Array.isArray(list)) marksOn.set(key, { packed: list.filter(Array.isArray) });
+    }
+  } catch (_) { /* none yet, or unreadable: a clean wall */ }
+
+  function saveMarks() {
+    if (!marksNew || window.ChalkHeadless) return;
+    marksNew = false;
+    let room = MOST_KEPT;
+    const kept = [];
+    for (const [key, marks] of [...marksOn].reverse()) {
+      const list = marks.packed || packMarks(marks);
+      room -= list.length;
+      if (room < 0) break;
+      if (list.length) kept.push([key, list]);
+    }
+    try { window.localStorage.setItem(MARKS_KEPT, JSON.stringify(kept.reverse())); } catch (_) { /* no room: only until it is closed */ }
+  }
+  window.addEventListener('pagehide', saveMarks);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) saveMarks(); });
+
   const markKey = (h) => [Math.round((h.x - window.ChalkMaps.shiftAt(h.x)) * 100), Math.round(h.y * 100), h.color, h.kind, h.shape, h.dir, h.big, h.both, h.sloper].join();
 
+  // The marks on a hold, if it has any
+  function marksOf(hold) {
+    const key = markKey(hold);
+    if (lessonMarks) return lessonMarks.get(key);
+    const marks = marksOn.get(key);
+    if (marks?.packed) marksOn.set(key, unpackMarks(hold, marks.packed)); // keeps its turn
+    return marksOn.get(key);
+  }
+
   function applyLevel() {
-    HOLDS = level.holds.map((h, i) => ({ ...h, id: `b${i}`, r: radiusOf(h), marks: marksOn.get(markKey(h)), spots: { hand: spotsOf(h, 'hand'), foot: spotsOf(h, 'foot') } }));
+    HOLDS = level.holds.map((h, i) => ({ ...h, id: `b${i}`, r: radiusOf(h), marks: marksOf(h), spots: { hand: spotsOf(h, 'hand'), foot: spotsOf(h, 'foot') } }));
     bounds = window.ChalkLevel.bounds(level);
   }
   applyLevel();
@@ -511,7 +548,12 @@
     if (place === limb.marked) return;
     limb.marked = place;
     if (!hold) return;
-    if (!hold.marks) marksOn.set(markKey(hold), hold.marks = []);
+    hold.marks ||= [];
+    const all = lessonMarks || marksOn;
+    const key = markKey(hold);
+    all.delete(key); // to the end: used last
+    all.set(key, hold.marks);
+    marksNew ||= !lessonMarks;
     const { isArm } = LIMB_META[k];
     addMark(hold.marks, isArm, hold, seat, isArm ? limb.chalk : 1);
   }
@@ -1386,6 +1428,7 @@
         : dist(h.x, h.y, before.x + mx * t, before.y + my * t) <= h.r + CONFIG.brushSize) over.push(h.id);
       if (was || !hands.length || !over.includes(h.id) || !h.marks?.length) continue;
       const mark = h.marks.pop();
+      marksNew ||= !lessonMarks;
       spawnChalk(h.x + mark.x, h.y + mark.y, 9, mark.isHand ? undefined : 'rgba(41, 37, 36, 0.7)');
       triggerHaptic(8);
       if (!h.marks.length) spawnFloater(h.x, h.y + 0.14, 'CLEAN!', '#5eead4');
@@ -4695,6 +4738,11 @@
       else window.ChalkClimbs.record(dt);
     }
     if (!editing) standTick(guideIsOpen() ? 0 : dt);
+    marksSaved += dt;
+    if (marksSaved > 10) {
+      marksSaved = 0;
+      saveMarks();
+    }
     if (!window.ChalkHeadless) render(); // the bot plays without a screen
     updateHUD();
     updateHeartbeat();
@@ -4752,6 +4800,7 @@
       return { x: x * k, y: y * k };
     },
     begin(wall, teacher, partnerX) {
+      lessonMarks = new Map();
       window.ChalkGame.setLevel(wall);
       resetGame(wall.spawn.x);
       Object.assign(state.belayer, { x: partnerX, here: true, arriving: false }); // already beside you
@@ -4760,7 +4809,10 @@
       showBanner('');
       coach = teacher;
     },
-    end() { coach = null; },
+    end() {
+      coach = null;
+      lessonMarks = null;
+    },
     // Your partner shows these poses, from the one they are in. What is left of a climb up is finished first
     demo(poses) {
       const bel = state.belayer;

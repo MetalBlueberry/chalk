@@ -306,17 +306,27 @@
   // What climbing leaves on a hold: chalk from the hands and black rubber from the shoes. Every touch is a thin layer over
   // the ones before, so either can cover the other. Each place on a hold keeps its last `most` touches, of hands and
   // feet together: from then on every new one takes the oldest there away
-  const MARKS = { most: 6, chalk: 0.22, rubber: 0.95 }; // how strong one layer is
+  // One layer is faint: a hold you use a lot slowly turns white
+  const MARKS = { most: 15, chalk: 0.13, rubber: 0.6 }; // how strong one layer is
   // A touch on place number `slot` of spotsOf. A shoe stands on the rim, so what it leaves goes a little further in. `amount`
   // is how much chalk is on the hand, 0 to 1
-  function addMark(marks, isHand, hold, slot, amount = 1) {
+  function addMark(marks, isHand, hold, slot, amount = 1, seed = Math.floor(Math.random() * 1e9)) {
     const spot = spotsOf(hold, isHand ? 'hand' : 'foot')[slot];
     if (!spot || amount < 0.05) return;
     const [inX, inY] = turnedBy(spot.turn)([0, isHand ? 0 : -0.04]);
     const [x, y] = [spot.x - hold.x + inX, spot.y - hold.y + inY];
-    marks.push({ isHand, slot, x, y, amount, spread: Math.min(0.09, 0.9 * radiusOf(hold)), seed: Math.floor(Math.random() * 1e9) });
+    marks.push({ isHand, slot, x, y, amount, spread: Math.min(0.09, 0.9 * radiusOf(hold)), seed });
     const here = marks.filter((m) => m.slot === slot);
     if (here.length > MARKS.most) marks.splice(marks.indexOf(here[0]), 1);
+  }
+  // To keep them: the rest follows from the hold
+  const packMarks = (marks) => marks.map((m) => [m.isHand ? 1 : 0, m.slot, Math.round(m.amount * 100), m.seed]);
+  function unpackMarks(hold, packed) {
+    const marks = [];
+    for (const [isHand, slot, amount, seed] of packed) {
+      if ([slot, amount, seed].every(Number.isInteger)) addMark(marks, isHand === 1, hold, slot, Math.min(1, amount / 100), seed);
+    }
+    return marks;
   }
   // `scale` is pixels per metre
   function drawMarks(ctx, scale, marks) {
@@ -517,5 +527,5 @@
     ctx.stroke();
   }
 
-  global.ChalkHolds = { SEAT, designsOf, paletteFor, radiusOf, randomShape, spotsOf, gripAt, handles, MARKS, addMark, drawHold, stamp, stampHold, drawTip, drawDialArc, drawDialLine };
+  global.ChalkHolds = { SEAT, designsOf, paletteFor, radiusOf, randomShape, spotsOf, gripAt, handles, MARKS, addMark, packMarks, unpackMarks, drawHold, stamp, stampHold, drawTip, drawDialArc, drawDialLine };
 })(typeof window === 'undefined' ? globalThis : window);
