@@ -473,6 +473,24 @@
         pose(0, 1.15, {}, 2),
         pose(0, 0.93, {}, 2.2),
       ]),
+      {
+        ...tryIt('You can lean too. Touch the LEAN wheel round the middle button and go round it: to that side you reach further.', [], [
+          pose(0, 1.18),
+          { ...pose(0, 1.18, {}, 2), lean: -0.42 },
+          pose(0, 1.18),
+          { ...pose(0, 1.18, {}, 2), lean: 0.42 },
+        ]),
+        use: 'lean',
+        turn: Math.PI / 4,
+      },
+      {
+        ...tryIt('It stays as you move, until your body is under strain. Tap the wheel, and you lean by yourself again.', [], [
+          { ...pose(0, 1.18), lean: -0.42 },
+          { ...pose(-0.15, 1.18), lean: -0.42 },
+          pose(0, 1.18),
+        ]),
+        use: 'lean',
+      },
       tryIt('Tired arm? A quick tap on its card lets go, and it hangs and rests. Only with the other hand on, or you drop!', [], [
         pose(0, 1.05),
         pose(0, 0.95, { LH: null }, 2.5),
@@ -699,6 +717,23 @@
         ctx.beginPath();
         ctx.arc(centerX, centerY, centerRadius + 4, 0, Math.PI * 2);
         ring(4 + Math.sin(s.time * 6) * 1.5);
+      }
+
+      // The wheel: a finger going round it to lean, or a tap on it once you do
+      if (inp.mode === 'idle' && step.use === 'lean' && Boolean(step.turn) === (s.lean === null)) {
+        const rim = (centerRadius + view.wheelRadius) / 2;
+        const spot = (angle) => [centerX + Math.cos(angle) * rim, centerY + Math.sin(angle) * rim];
+        ctx.beginPath();
+        ctx.arc(centerX, centerY, view.wheelRadius + 4, 0, Math.PI * 2);
+        ring(4 + Math.sin(s.time * 6) * 1.5);
+        const t = Math.min(1, ((s.time % 1.6) / 1.1));
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(...spot(-Math.PI / 2 + (step.turn || 0) * t * t * (3 - 2 * t) - (step.turn ? 0 : s.lean)), step.turn ? 16 : 20 - 6 * Math.sin(t * Math.PI), 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
       }
 
       // The gesture: where the finger starts and where it should end

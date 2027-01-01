@@ -6,6 +6,7 @@
 
   const FREE = -1;
   const MAT = -10; // from here down are the spots on the mat
+  const LEANS = [-0.7, -0.35, 0.35, 0.7]; // what it asks of the wheel, in rad as the tilt of the body
   const hypot = Math.hypot;
 
   // holds: those the bot may use. opt, all of it optional:
@@ -15,6 +16,7 @@
   //   loose     what it costs to break those habits, when they get it nowhere; nofeet allows hanging from the hands
   //   dear      how many times more those habits cost, so that it breaks them no more than it must
   //   swap      one hand may take the hold the other is on                 down   it is climbing down
+  //   leaning   it may turn the wheel for any move (RULES.md C11). It finds more, and takes three times as long
   function planner(holds, opt = {}) {
     const P = global.ChalkPhysics;
     const { evaluatePose } = global.ChalkStrain;
@@ -28,6 +30,9 @@
     const FUSS = opt.fuss ?? 0.35;     // what any move costs, so it does not fidget
     const STAY = opt.stay || 1.3;      // how long it takes to make a move (s)...
     const TRAVEL = opt.travel || 1;    // ...and to move the hips
+    const COARSE = 2;                  // leaning, the hips are only tried at one place in so many each way
+    const LEANING = 2;                             // what it costs to turn the wheel, so that it only does when it is worth it...
+    const UPRIGHT = 0.15;              // ...and to tap it, to stand by itself again
     const shortest = { true: P.minLimbDist(true), false: P.minLimbDist(false) };
     const isArm = (i) => i < 2;
     const onMat = (h) => h <= MAT;
@@ -57,12 +62,19 @@
     // Where limb i is when it is on h
     const pos = (i, h) => (onMat(h) ? { x: spotsOnMat[MAT - h], y: 0 } : spotsOn[h][i]);
 
-    // The body in a stance with the hips at (x, y)
-    function build(st, x, y) {
+    // The body in a stance with the hips at (x, y), and the wheel at `lean` or, if null, as it is by itself
+    // hardest: how hard its worst limb works without leaning, if known
+    function build(st, x, y, lean = null, hardest = null) {
       const at = st.map((h, i) => (h === FREE ? null : pos(i, h)));
       const hand = (i) => (at[i] ? at[i].y : y - 0.03);
       const foot = (i, side) => (at[i] ? at[i].x : x + side * 0.17);
-      const tilt = P.clamp((hand(1) - hand(0)) * 0.14 + ((foot(2, -1) + foot(3, 1)) / 2 - x) * 0.22, -0.26, 0.26);
+      const natural = P.clamp((hand(1) - hand(0)) * 0.14 + ((foot(2, -1) + foot(3, 1)) / 2 - x) * 0.22, -0.26, 0.26);
+      if (lean === null || noHands(st)) return bodyAt(st, at, x, y, natural);
+      return bodyAt(st, at, x, y, P.leanTowards(natural, lean, hardest ?? worstOf(poseOf(st, x, y, bodyAt(st, at, x, y, natural)))));
+    }
+    const worstOf = (pose) => Math.max(...KEYS.map((k) => pose.tensions[k]));
+    const poseOf = (st, x, y, body) => evaluatePose(x, y, body.tilt, body.limbs, !noHands(st));
+    function bodyAt(st, at, x, y, tilt) {
       const { anchors } = P.getBodyAnchors(x, y, tilt);
       const limbs = {};
       KEYS.forEach((k, i) => {
@@ -124,7 +136,7 @@
       return c * HUMAN;
     }
 
-    // Every place the hips can be in a stance, with what it costs per second to be there
+    // Every place the hips can be in a stance, also leaning, with what it costs per second to be there
     const known = new Map();
     function spots(st) {
       const key = pack(st);
@@ -147,18 +159,24 @@
       for (let row = Math.ceil(y0 / GRID); row * GRID <= y1; row++) {
         for (let col = Math.ceil(x0 / GRID); col * GRID <= x1; col++) {
           const [x, y] = [col * GRID, row * GRID];
-          const body = build(st, x, y);
-          if (!fits(st, body, y)) continue;
-          const pose = evaluatePose(x, y, body.tilt, body.limbs, !ground);
-          list.push({ x, y, col, row, anchors: body.anchors, cost: costOf(pose) + sinking(st, body, pose), tire: KEYS.map((k) => pose.tire[k]) });
+          const coarse = opt.leaning && !ground && row % COARSE === 0 && col % COARSE === 0;
+          let hardest = null;
+          for (const lean of coarse ? [null, ...LEANS] : [null]) {
+            const body = build(st, x, y, lean, hardest);
+            if (!fits(st, body, y)) continue;
+            const pose = poseOf(st, x, y, body);
+            if (lean === null) hardest = worstOf(pose);
+            list.push({ x, y, lean, col, row, anchors: body.anchors, cost: costOf(pose) + sinking(st, body, pose), tire: KEYS.map((k) => pose.tire[k]) });
+          }
         }
       }
       if (!opt.natural || ground) return list;
       // A thumb is not exact, so a good spot has good ones around it
-      const raw = new Map(list.map((s) => [`${s.col},${s.row}`, s.cost]));
+      const raw = new Map(list.map((s) => [`${s.col},${s.row},${s.lean}`, s.cost]));
       for (const s of list) {
         const own = s.cost;
-        const around = [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([dx, dy]) => raw.get(`${s.col + dx},${s.row + dy}`) ?? own + 1.5);
+        const step = s.lean === null ? 1 : COARSE;
+        const around = [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([dx, dy]) => raw.get(`${s.col + dx * step},${s.row + dy * step},${s.lean}`) ?? own + 1.5);
         s.cost = 0.4 * own + 0.3 * (around.reduce((a, b) => a + b) / 4) + 0.3 * Math.max(own, ...around) +
           odd(st, s.anchors, s.x, s.y);
       }
@@ -167,24 +185,27 @@
 
     // Just where the hips are, as one of those places. null if the stance cannot be held from there
     const stood = new Map();
-    function standing(st, { x, y }) {
+    function standing(st, { x, y, lean = null }) {
       if (noHands(st)) return null;
-      const key = `${pack(st)}|${x.toFixed(2)}|${y.toFixed(2)}`;
-      if (!stood.has(key)) stood.set(key, standAt(st, x, y));
+      const key = `${pack(st)}|${x.toFixed(2)}|${y.toFixed(2)}|${lean?.toFixed(1)}`;
+      if (!stood.has(key)) stood.set(key, standAt(st, x, y, lean));
       return stood.get(key);
     }
-    function standAt(st, x, y) {
-      const body = build(st, x, y);
+    function standAt(st, x, y, lean) {
+      const body = build(st, x, y, lean);
       if (!fits(st, body, y)) return null;
-      const pose = evaluatePose(x, y, body.tilt, body.limbs, true);
-      return { x, y, anchors: body.anchors, tire: KEYS.map((k) => pose.tire[k]), cost: costOf(pose) + sinking(st, body, pose) + odd(st, body.anchors, x, y) + 0.1 };
+      const pose = poseOf(st, x, y, body);
+      return { x, y, lean, anchors: body.anchors, tire: KEYS.map((k) => pose.tire[k]), cost: costOf(pose) + sinking(st, body, pose) + odd(st, body.anchors, x, y) + 0.1 };
     }
+
+    // Turning the wheel from one lean to another
+    const turning = (from = null, to = null) => (to === from || (to !== null && from !== null && Math.abs(to - from) < 0.15) ? 0 : to === null ? UPRIGHT : LEANING);
 
     // The best of them, not too far from where the hips are
     function best(st, near) {
       let found = null;
       for (const s of spots(st)) {
-        const score = s.cost + (near ? hypot(s.x - near.x, s.y - near.y) * 0.3 : 0);
+        const score = s.cost + (near ? hypot(s.x - near.x, s.y - near.y) * 0.3 : 0) + turning(near?.lean, s.lean);
         if (!found || score < found.score) found = { ...s, score };
       }
       return found;
@@ -198,13 +219,13 @@
 
     // What it costs per second to be at a place on the way, also one that is not on the grid
     const passing = new Map();
-    function costAt(st, x, y) {
-      const key = `${pack(st)}|${Math.round(x * 25)}|${Math.round(y * 25)}`;
+    function costAt(st, x, y, lean) {
+      const key = `${pack(st)}|${Math.round(x * 25)}|${Math.round(y * 25)}|${lean?.toFixed(1)}`;
       let c = passing.get(key);
       if (c === undefined) {
-        const body = build(st, x, y);
+        const body = build(st, x, y, lean);
         const ground = noHands(st);
-        const pose = evaluatePose(x, y, body.tilt, body.limbs, !ground);
+        const pose = poseOf(st, x, y, body);
         c = costOf(pose) + sinking(st, body, pose) + (fits(st, body, y) ? 0 : 1);
         if (!ground) c += odd(st, body.anchors, x, y);
         passing.set(key, c);
@@ -229,7 +250,7 @@
         if (!isArm(i) && to.y > s.y + CONFIG.footMaxAboveHip - 0.02) continue;
         const far = Boolean(from) && hypot(from.x - a.x, from.y - a.y) > fullReach * 1.02;
         const travel = hypot(s.x - here.x, s.y - here.y);
-        let c = s.cost * (STAY + (far ? opt.far ?? 2 : 0)) + travel * 1.2 + (far ? 0.6 : 0);
+        let c = s.cost * (STAY + (far ? opt.far ?? 2 : 0)) + travel * 1.2 + (far ? 0.6 : 0) + turning(here.lean, s.lean);
         c += HUMAN * (Math.abs(s.x - here.x) * 2 * (opt.still || 1) + (travel > 0.04 ? 0.5 : 0)); // swinging about, or shuffling
         // A high step, unless both hands hold you well
         const held = st[0] >= 0 && st[1] >= 0 && s.tire[0] < 0.03 && s.tire[1] < 0.03;
@@ -244,9 +265,9 @@
       let found = null;
       for (const { c, s, far, travel } of top) {
         const time = TRAVEL * (0.35 + 0.8 * travel);
-        const cost = c + time * (costAt(st, (here.x + s.x) / 2, (here.y + s.y) / 2) + costAt(st, s.x, s.y)) / 2 +
-          TRAVEL * 0.3 * costAt(next, s.x, s.y);
-        if (!found || cost < found.cost) found = { i, k, h, x: s.x, y: s.y, far, tire: s.tire, next, cost };
+        const cost = c + time * (costAt(st, (here.x + s.x) / 2, (here.y + s.y) / 2, s.lean) + costAt(st, s.x, s.y, s.lean)) / 2 +
+          TRAVEL * 0.3 * costAt(next, s.x, s.y, s.lean);
+        if (!found || cost < found.cost) found = { i, k, h, x: s.x, y: s.y, lean: s.lean, far, tire: s.tire, next, cost };
       }
       if (!found) return null;
       found.cost += FUSS + (isArm(i) && lifted[2] === FREE && lifted[3] === FREE ? (opt.campus || 8) * (opt.dear || 1) : 0);
@@ -294,7 +315,7 @@
         if (!isArm(i) && st[i] !== FREE && !noHands(st) && dangle) {
           const next = put(st, i, FREE);
           const s = best(next, here);
-          if (s) out.push({ i, k: KEYS[i], h: FREE, x: here.x, y: here.y, next, cost: (opt.natural ? 1.5 * (opt.dear || 1) : 0.5) + s.cost * 0.4, drop: true });
+          if (s) out.push({ i, k: KEYS[i], h: FREE, x: here.x, y: here.y, lean: here.lean, next, cost: (opt.natural ? 1.5 * (opt.dear || 1) : 0.5) + s.cost * 0.4, drop: true });
         }
       }
       if (opt.swap) {
@@ -304,7 +325,7 @@
           const m = move(st, i, h, here);
           if (!m) continue;
           m.next = put(m.next, 1 - i, FREE);
-          m.cost += costAt(m.next, m.x, m.y) * 0.5 + 1;
+          m.cost += costAt(m.next, m.x, m.y, m.lean) * 0.5 + 1;
           out.push(m);
         }
       }
@@ -348,15 +369,15 @@
               });
               if (f < 0 || f === st[j] || f === other) continue;
               if (!shared(holds[f]) && (f === h || (st.includes(f) && !(i >= 0 && f === st[i])))) continue;
-              const c = s.cost * 1.1 + hypot(s.x - here.x, s.y - here.y) * 0.8 + gap * 3 + Math.max(0, Math.max(...s.tire) - 0.04) * 60;
+              const c = s.cost * 1.1 + hypot(s.x - here.x, s.y - here.y) * 0.8 + gap * 3 + Math.max(0, Math.max(...s.tire) - 0.04) * 60 + turning(here.lean, s.lean);
               if (!found || c < found.c) found = { c, s, f };
             }
             if (!found) continue;
             const { s, f } = found;
             const next = st.map((v, n) => (n === j ? f : n === i ? h : v));
             out.push({
-              surge: true, i, h, j, f, k: i >= 0 ? KEYS[i] : foot, x: s.x, y: s.y, next, tire: s.tire,
-              cost: found.c + costAt(next, s.x, s.y) * 0.6 + FUSS * (i >= 0 ? 1.3 : 0.6) + crossed(next),
+              surge: true, i, h, j, f, k: i >= 0 ? KEYS[i] : foot, x: s.x, y: s.y, lean: s.lean, next, tire: s.tire,
+              cost: found.c + costAt(next, s.x, s.y, s.lean) * 0.6 + FUSS * (i >= 0 ? 1.3 : 0.6) + crossed(next),
             });
           }
         }
@@ -403,7 +424,7 @@
             worn = Math.max(0, most - 0.55) * 25;
           }
           const spent = e.spent + m.cost + risk + worn + (avoid.get(`${key}>${to}`) || 0);
-          open.push({ st: m.next, here: { x: m.x, y: m.y }, spent, f: spent + left(m.next), step: { ...m, from: e.st }, before: e, tired: after, worst });
+          open.push({ st: m.next, here: { x: m.x, y: m.y, lean: m.lean }, spent, f: spent + left(m.next), step: { ...m, from: e.st }, before: e, tired: after, worst });
         }
       }
       return null;

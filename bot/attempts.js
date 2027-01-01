@@ -19,10 +19,10 @@
   const ways = (own = {}, first = 0) => [{}, MORE, LONG, HANG].map((o) => ({ ...PERSON, ...own, ...o })).concat(ANY).slice(first);
   const MANNERS = [
     { plans: ways({ still: 2.5 }), weight: 3 },
-    { plans: ways({ nw: 1.1, still: 4 }), weight: 6 },
+    { plans: ways({ nw: 1.1, still: 4 }), weight: 6, leans: true },
     { plans: ways({ nw: 0.5, still: 1.5 }), weight: 12 },
     { plans: ways({ nw: 0.5 }, 1), weight: 3 },
-    { plans: ways({ nw: 0.8, stay: 1.3, still: 5 }), weight: 8, tempo: 1.5, calm: 1.35 },
+    { plans: ways({ nw: 0.8, stay: 1.3, still: 5 }), weight: 8, tempo: 1.5, calm: 1.35, leans: true },
     { plans: ways({ nw: 0.4 }, 3), weight: 6 },
     { plans: ways({}, 4), weight: 3 },
   ];

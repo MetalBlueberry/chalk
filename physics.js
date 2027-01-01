@@ -253,6 +253,10 @@
     };
   }
 
+  // Where the body tends to lean when you ask for `asked`: it gives up part of it as its limbs work harder (RULES.md C11).
+  // worst: the one that works hardest, or is most tired, 0 to 1
+  const leanTowards = (natural, asked, worst) => lerp(natural, asked, 1 - CONFIG.leanGive * Math.min(1, worst) ** 2);
+
   function getBodyAnchors(pelvisX, pelvisY, tilt) {
     const cosT = Math.cos(tilt);
     const sinT = Math.sin(tilt);
@@ -861,6 +865,7 @@
     stressToColor,
     solveTwoBoneIK,
     minLimbDist,
+    leanTowards,
     getBodyAnchors,
     computeSkeleton,
     BENCHMARK_POSES,

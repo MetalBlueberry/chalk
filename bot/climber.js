@@ -22,10 +22,11 @@
 
   // One attempt at the route that ends at `end` (one of ChalkLevel.ends). page: from page.js. manner:
   //   seed, plans (options of plan.js, from how a person climbs to anything goes: the next only when one sees no way), weight (how greedy the plan is), colour (only the holds of the route's colour),
+  //   leans (it looks for a way that leans as soon as the usual one is hard or there is none. Else only before it gives up),
   //   aside (how far from the usual spot it starts, m), tempo and calm (how slowly it thinks and moves)
   // Gives { ok, time, effort, slips, height, why, climb }; the climb of a failed attempt ends where it came off
   function climb(page, end, manner = {}, late = () => false) {
-    const { seed = 1, plans = [{}], weight = 3, colour = true, aside = 0, tempo = 1.3, calm = 1.2 } = manner;
+    const { seed = 1, plans = [{}], weight = 3, colour = true, aside = 0, tempo = 1.3, calm = 1.2, leans = false } = manner;
     const REST_AT = 0.42;
     const CHALK_AT = 0.7;
     const { ChalkGame, ChalkPhysics, ChalkClimbs, ChalkBotPlan } = global;
@@ -69,7 +70,8 @@
     let holds = colour && end.color ? inRoute.filter((h) => h.color === end.color) : inRoute;
     let stage = 0; // which of its plans it is on
     const brains = [];
-    const use = (n) => { brain = brains[n] ||= planner(holds, plans[n]); };
+    // Each plan has a second one that may also lean
+    const use = (n, leaning = false) => { brain = brains[leaning ? n + plans.length : n] ||= planner(holds, leaning ? { ...plans[n], leaning } : plans[n]); };
     let brain = null;
     use(0);
     const topY = end.kind === 'anchor' ? end.y - 0.6 : end.y;
@@ -150,6 +152,36 @@
       stay();
     }
 
+    // Turns the wheel until it asks for `lean` (RULES.md C11), or with a tap lets the body lean by itself again
+    function leanTo(lean = null) {
+      const asked = now().lean;
+      if (lean === asked || (lean !== null && asked !== null && Math.abs(lean - asked) < 0.08)) return;
+      const c = middle();
+      const rim = (page.view.centerRadius + page.view.wheelRadius) / 2;
+      let at = -Math.PI / 2 - now().tilt + off(0.15); // where its dot is, more or less
+      const finger = (angle) => [c[0] + Math.cos(angle) * rim, c[1] + Math.sin(angle) * rim];
+      page.down(...finger(at));
+      if (lean === null) pause(0.08);
+      else {
+        const to = lean + off(0.03);
+        for (let n = 0; n < 90 && (now().lean === null || Math.abs(now().lean - to) > 0.02); n++) {
+          const left = (now().lean ?? now().tilt) - to;
+          at += Math.sign(left) * Math.min(0.09, Math.max(0.015, Math.abs(left) * 0.3)) / calm;
+          page.move(...finger(at));
+          tick();
+        }
+      }
+      page.up(...finger(at));
+      pause(0.3); // the body follows
+      stay();
+    }
+
+    // The hips to one of the planner's places, leaning as it says
+    function settle({ x, y, lean }, options) {
+      leanTo(lean);
+      body(x, y, options);
+    }
+
     // Drags limb i to (x, y), and without lifting the finger on through `then`: [{ to, until, when }]
     function drag(i, x, y, { hold = 0.05, err = 0.02, then = [] } = {}) {
       const { side, isArm, fullReach } = META[KEYS[i]];
@@ -187,7 +219,7 @@
     const stance = () => KEYS.map((_, i) => (limb(i).onFloor ? brain.floor(limb(i).x)
       : limb(i).holdId === null ? FREE : holds.findIndex((h) => h.id === limb(i).holdId)));
     const same = (a, b) => a.join() === b.join();
-    const here = () => ({ x: now().pelvisX, y: now().pelvisY });
+    const here = () => ({ x: now().pelvisX, y: now().pelvisY, lean: now().lean });
     const hips = (k) => now().body.anchors[KEYS[k]];
     const tired = () => Math.max(...KEYS.map((_, i) => limb(i).fatigue));
     const sweat = () => Math.max(limb(0).sweat, limb(1).sweat);
@@ -247,7 +279,7 @@
         const air = airFor(i, here(), [dx, dy], i === m.i ? holds[m.h]?.i : -1);
         if (air) drag(i, air.x, air.y, { hold: 0.02 });
       }
-      body(m.x, m.y, options);
+      settle(m, options);
     }
 
     // Lets a tired arm hang and shakes it out, if the other one and the feet can hold on without it
@@ -261,7 +293,7 @@
         if (!spot) continue;
         const air = airFor(i, spot);
         if (!air) continue;
-        body(spot.x, spot.y, { err: 0.012 });
+        settle(spot, { err: 0.012 });
         drag(i, air.x, air.y, { hold: 0.02 });
         pause(12, () => limb(i).fatigue <= 0.05 || KEYS.some((_, j) => j !== i && limb(j).fatigue > 0.6));
         stay();
@@ -278,11 +310,13 @@
       rested = st.join();
       const worn = KEYS.map((_, i) => i).filter((i) => limb(i).fatigue > at * 0.9);
       const relief = (s) => worn.reduce((sum, i) => sum + s.tire[i], 0);
-      const [spot] = brain.spots(st)
+      // Leaning only when it is that tired, and no other place will do
+      const good = brain.spots(st)
         .filter((s) => worn.every((i) => s.tire[i] < -0.015) && s.tire.every((t) => t < 0.004))
         .sort((a, b) => relief(a) - relief(b));
+      const spot = good.find((s) => s.lean === null) || (at >= REST_AT && good[0]);
       if (!spot) return shakeOut(st, at);
-      body(spot.x, spot.y, { err: 0.012 });
+      settle(spot, { err: 0.012 });
       // Until it is fresh, or the place turns out to wear something down
       const begun = KEYS.map((_, i) => limb(i).fatigue);
       pause(30, () => tired() <= 0.05 || begun.some((was, i) => limb(i).fatigue > Math.max(0.1, was + 0.04)));
@@ -301,7 +335,7 @@
           .sort((a, b) => a.cost - b.cost);
         const strain = spot && Math.max(...spot.tire);
         if (!spot || strain > 0.05 || strain * 2.6 + limb(1 - i).fatigue > 0.85) continue;
-        body(spot.x, spot.y);
+        settle(spot);
         chalkUp(i);
         drag(i, back.x, back.y);
         return true;
@@ -347,19 +381,20 @@
           if (strain > (b.anchor ? 0.12 : place.strain)) continue;
           const cost = s.cost + (crouched + leaning) * 8 + Math.max(0, strain) * 40 + Math.max(0, d - 0.85) * 8 +
             (from ? hypot(s.x - from.x, s.y - from.y) * 1.5 : 0.3) + (st[2] === FREE || st[3] === FREE ? 8 : 0);
-          if (!found || cost < found.cost) found = { cost, i, x: s.x, y: s.y, strain, tire: s.tire };
+          if (!found || cost < found.cost) found = { cost, i, x: s.x, y: s.y, lean: s.lean, strain, tire: s.tire };
         }
       }
       return found;
     }
 
-    function clip(b, { i, x, y }) {
+    function clip(b, spot) {
+      const { i } = spot;
       const k = KEYS[i];
       const id = b.anchor ? 1000 + anchor : b.i;
       const clipped = () => now().clipped.includes(id);
       const toRope = { to: () => practice.harness(), until: () => now().rope.carry === k };
       const toClip = { when: () => now().rope.carry === k, to: () => clipAt(b), until: clipped };
-      body(x, y, { err: 0.012 });
+      settle(spot, { err: 0.012 });
       think(0.1, 0.3);
       if (!b.anchor) {
         for (let n = 0; n < 3 && !now().draws[k]; n++) {
@@ -422,7 +457,7 @@
         const sum = (s) => s.tire.reduce((a, c) => a + c);
         const [spot] = brain.spots(st).filter((s) => s.tire.every((t) => t < 0.002)).sort((a, c) => sum(a) - sum(c));
         if (spot) {
-          body(spot.x, spot.y, { err: 0.012 });
+          settle(spot, { err: 0.012 });
           pause(3);
           stay();
           return true;
@@ -545,7 +580,7 @@
         }
         if (i === feet[0]) {
           if (stance()[i] !== h) throw new Off('could not reach the start');
-          body(start.spot.x, start.spot.y);
+          settle(start.spot);
         }
       }
       if (!now().launch) throw new Off('could not pull on');
@@ -578,16 +613,17 @@
 
     // Does one step of the plan. It may not work out: the caller looks at where that leaves us
     function doStep(m) {
+      if (!now().isOnFloor) leanTo(m.lean);
       if (m.surge) {
         if (m.i >= 0) { // pose the hand so that the body brings it to its hold
           if (mayChalk(m.i)) chalkUp(m.i);
           const to = brain.pos(m.i, m.h);
-          const then = brain.build(lift(lift(m.from, m.i), m.j), m.x, m.y).anchors[m.k];
+          const then = brain.build(lift(lift(m.from, m.i), m.j), m.x, m.y, m.lean).anchors[m.k];
           const a = hips(m.i);
           drag(m.i, a.x + to.x - then.x, a.y + to.y - then.y);
           pause(0.08 + random() * 0.15);
         }
-        return body(m.x, m.y, { peel: m.j });
+        return settle(m, { peel: m.j });
       }
       const a = hips(m.i);
       if (m.drop) {
@@ -606,7 +642,7 @@
         return grab(m.i, m.h);
       }
       if (brain.natural && !now().isOnFloor) { // pose it in the air, then bring it to the hold with the body
-        const then = brain.build(lift(m.from, m.i), m.x, m.y).anchors[m.k];
+        const then = brain.build(lift(m.from, m.i), m.x, m.y, m.lean).anchors[m.k];
         const x = a.x + to.x - then.x;
         const y = Math.max(0.05, a.y + to.y - then.y);
         const reachable = hypot(to.x - a.x, to.y - a.y) <= fullReach * 0.95 && (isArm || to.y < a.y - 0.25);
@@ -644,27 +680,41 @@
 
     // The way to the top, or on rope to where the next quickdraw can be clipped. As a person would go, if it can: then it
     // looks for an awkward place to clip from, then whether it may go past that one, and only then for harder moves
+    // How tired the most tired limb gets on the way: to rest before it, and to look for one that leans
+    const HARD = 0.5;
+    const WEARING = 0.8;
+    const SLOW = 300; // planning with leans is slow, so it does not look as far
     function wayOn() {
-      const plan = () => brain.plan(stance(), here(), {
-        goal: arrived, topY, weight, avoid, toward: rope ? upNext() : boulder ? end : null, fall: rope ? fallFrom : null,
+      const plan = (max) => brain.plan(stance(), here(), {
+        max, goal: arrived, topY, weight, avoid, toward: rope ? upNext() : boulder ? end : null, fall: rope ? fallFrom : null,
         tired: KEYS.map((_, i) => limb(i).fatigue),
       });
-      for (; stage < plans.length; stage++) {
-        use(stage);
-        const next = rope ? upNext() : LAST;
-        const most = next.anchor ? 0 : stage ? 2 : 1;
-        for (let place = 0; place <= most; place++) {
-          next.place = place;
-          const way = plan();
-          if (way) return way;
-        }
-        if (rope && maySkip(next)) {
-          next.skip = true;
-          const way = plan();
-          if (way) return way;
-          next.skip = false;
+      const begun = stage;
+      for (const leaning of [false, true]) { // the second time round, before it gives up
+        for (stage = begun; stage < plans.length; stage++) {
+          use(stage, leaning);
+          const next = rope ? upNext() : LAST;
+          const most = next.anchor ? 0 : stage ? 2 : 1;
+          for (let place = 0; place <= most; place++) {
+            next.place = place;
+            const way = plan(leaning ? SLOW : undefined);
+            if (way && (!leans || leaning || way.worst <= WEARING)) return way;
+            if (!leans || leaning) continue;
+            use(stage, true);
+            const leant = plan(SLOW);
+            if (leant && (!way || leant.worst < way.worst * 0.8)) return leant;
+            use(stage);
+            if (way) return way;
+          }
+          if (rope && maySkip(next)) {
+            next.skip = true;
+            const way = plan(leaning ? SLOW : undefined);
+            if (way) return way;
+            next.skip = false;
+          }
         }
       }
+      stage = plans.length;
       throw new Off(rope && !upNext().anchor ? 'saw no safe way to the next quickdraw' : 'saw no way on');
     }
 
@@ -683,7 +733,7 @@
           const both = st.map((v, i) => (i < 2 ? top : v));
           const spot = brain.best(both, here());
           if (!spot) throw new Off('could not match the top');
-          body(spot.x, spot.y);
+          settle(spot);
           const to = brain.pos(1 - holding, top);
           drag(1 - holding, to.x, to.y);
           continue;
@@ -700,7 +750,7 @@
           }
           const way = wayOn();
           steps = way.steps;
-          if (way.worst > 0.5 && rest(stance(), 0.12)) { // what comes is hard: it gets its breath back first
+          if (way.worst > HARD && rest(stance(), 0.12)) { // what comes is hard: it gets its breath back first
             steps = [];
             continue;
           }

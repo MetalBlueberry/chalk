@@ -265,6 +265,7 @@
       <li>${T('<b>Feet first.</b> Legs are stronger than arms.')}</li>
       <li>${T('<b>Arms long, legs straight.</b> Bent ones tire.')}</li>
       <li>${T('<b>Hips over your feet.</b>')}</li>
+      <li>${T('<b>Lean to reach.</b> Turn the wheel round the body button. A tap puts it back.')}</li>
       <li>${T('<b>Rest an arm.</b> Tap its card: it lets go and hangs.')}</li>
       <li>${T('<b>Spread the load.</b> One limb working hard costs more than four working a little.')}</li>
     </ul>`);

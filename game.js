@@ -24,6 +24,7 @@
     stressToColor,
     solveTwoBoneIK,
     minLimbDist,
+    leanTowards,
     getBodyAnchors,
   } = window.ChalkPhysics;
   const { evaluatePose, advise, anglesOf, colour, TIRE_MOST } = window.ChalkStrain;
@@ -2755,7 +2756,7 @@
     if (state.lean === null) return natural;
     const on = LIMB_KEYS.filter((k) => state.limbs[k].holdId !== null || (state.limbs[k].onFloor && !state.isOnFloor));
     const worst = sandbox() ? 0 : Math.max(0, ...on.map((k) => Math.max(state.limbs[k].tension, state.limbs[k].fatigue)));
-    const want = lerp(natural, state.lean, 1 - CONFIG.leanGive * Math.min(1, worst) ** 2);
+    const want = leanTowards(natural, state.lean, worst);
     // How far the worst limb is from a length that suits it (m)
     const misfit = (tilt) => {
       const { anchors } = getBodyAnchors(state.pelvisX, state.pelvisY, tilt);
@@ -2778,7 +2779,7 @@
   // In a lesson your partner climbs next to you to show a step (tutorial.js): from pose to pose, round and round, always
   // moving like a climber: one hand or foot at a time, and the hips only as far as the limbs that hold on reach.
   // A pose is { hips: [x, y], LH, RH, LF, RF, hold, once }: each limb is on { x, y } of a hold, with the `turn` of the lip to
-  // use if it has two, or hangs free; `hold` is how long to stay (s), and a `once` pose is not shown again
+  // use if it has two, or hangs free; `lean` is the tilt, if not the one the body has by itself; `hold` is how long to stay (s), and a `once` pose is not shown again
   function demoTick(dt) {
     const { demo, figure } = state.belayer;
     const pose = demo.poses[demo.at];
@@ -2811,7 +2812,7 @@
       figure.pelvisX = x;
       figure.pelvisY = y;
     }
-    figure.tilt = lerp(figure.tilt, tiltOf(figure), Math.min(1, dt * 4));
+    figure.tilt = lerp(figure.tilt, pose.lean ?? tiltOf(figure), Math.min(1, dt * 4));
 
     const { anchors } = getBodyAnchors(figure.pelvisX, figure.pelvisY, figure.tilt);
     for (const k of LIMB_KEYS) {
