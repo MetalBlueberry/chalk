@@ -1956,6 +1956,14 @@
   // stand anywhere with room between you and the edge of the screen, on your right unless the wall ends
   // there. They stay put while you climb nearby, take a moment to notice that you have moved on, and now
   // and then shift for no reason. Too far to see, they turn up just off screen and walk in.
+  const OUT_OF_VIEW = 0.65; // how far past the edge of the view somebody is all out of it, with the rope and their hands (m)
+  // The edges of what shows, now and where the camera is going
+  function viewEdges() {
+    const to = cameraTargetX();
+    return [Math.min(state.camX, to), Math.max(state.camX, to) + view.width / view.scale];
+  }
+  const inView = (x) => x > viewEdges()[0] - OUT_OF_VIEW + 0.01 && x < viewEdges()[1] + OUT_OF_VIEW - 0.01;
+
   function walkBelayer(dt) {
     const bel = state.belayer;
     const visibleW = view.width / view.scale;
@@ -1977,9 +1985,12 @@
     };
     if (!bel.here) bel.arriving = true; // they had left: they come back in from off screen
     bel.here = true;
-    if (bel.arriving || Math.abs(bel.x - anchorX) > visibleW) {
+    // Just off screen. Never where you could see it happen: then they walk
+    const off = (side) => anchorX + side * (visibleW * 0.5 + OUT_OF_VIEW);
+    if (bel.arriving || (Math.abs(bel.x - anchorX) > visibleW + OUT_OF_VIEW && ![bel.x, off(1), off(-1)].some(inView))) {
       bel.spot = pick();
-      bel.x = anchorX + bel.side * (visibleW * 0.5 + 0.3); // in a small room that is round the corner
+      const [left, right] = viewEdges();
+      bel.x = bel.side > 0 ? Math.max(off(1), right + OUT_OF_VIEW) : Math.min(off(-1), left - OUT_OF_VIEW); // in a small room that is round the corner
       bel.speed = 0;
       bel.arriving = false;
     }
@@ -2063,11 +2074,10 @@
   function walkAway(dt) {
     const bel = state.belayer;
     if (!bel.here) return;
-    const far = (view.width / view.scale) * 0.5 + 0.4;
+    const far = (view.width / view.scale) * 0.5 + OUT_OF_VIEW;
     const out = wayOut(bel.x >= state.pelvisX ? 1 : -1, state.pelvisX - far, state.pelvisX + far);
     bel.x += clamp(out - bel.x, -CONFIG.belayerSpeed * dt, CONFIG.belayerSpeed * dt);
-    const sx = worldToScreenX(bel.x);
-    if (Math.abs(out - bel.x) < 0.01 || sx < -0.3 * view.scale || sx > view.width + 0.3 * view.scale) bel.here = false;
+    if (!inView(bel.x)) bel.here = false;
   }
 
   function ropeStep(dt) {
@@ -4059,7 +4069,7 @@
     drawBelays();
     if (roped) {
       drawFixtures();
-      drawRope();
+      if (state.belayer.here) drawRope();
     }
     if (!editing) state.brushes.forEach(drawBrushPlace);
     if (!editing) state.brushes.forEach(drawBrush);
@@ -4078,7 +4088,7 @@
       drawGroup();
     }
     // Whoever stands further back from the wall is in front. In a playback your partner climbs and you watch
-    const figure = !editing && (level.rope || state.belayer.here) ? state.belayer.figure : null;
+    const figure = !editing && state.belayer.here ? state.belayer.figure : null;
     const behind = figure && figure.back < (state.back || 0);
     if (!editing) { // whoever comes round the corner is hidden until they are in
       ctx.beginPath();
@@ -5534,7 +5544,7 @@
       window.ChalkClimbs.end(null); // nothing from before the lesson goes on after it
       test = null;
       endOverlayEl.classList.add('hidden');
-      const far = view.width / view.scale / 2 + 0.4;
+      const far = view.width / view.scale / 2 + OUT_OF_VIEW;
       if (!state.belayer.here) state.belayer = { x: wayOut(1, state.pelvisX - far, state.pelvisX + far), here: true };
       setOff(x, { name, rope, partner });
       coach = teacher;
@@ -5691,7 +5701,7 @@
       const width = view.width / view.scale;
       // You watch from the side you are on, and they come from the other
       const side = (rope ? first[11] < x : you.pelvisX < x - 0.05) ? -1 : 1;
-      const outside = wayOut(-side, Math.min(you.camX, x - width / 2) - 0.4, Math.max(you.camX, x - width / 2) + width + 0.4);
+      const outside = wayOut(-side, Math.min(you.camX, x - width / 2) - OUT_OF_VIEW, Math.max(you.camX, x - width / 2) + width + OUT_OF_VIEW);
       resetGame(you.belayer.here ? you.belayer.x : outside);
       if (you.belayer.here && you.belayer.figure) Object.assign(state, copyFigure(you.belayer.figure));
       dryHand(state.limbs.LH); // not as the last playback left them
@@ -5719,7 +5729,7 @@
         placed: [], clipped: [], draws: { LH: false, RH: false },
       });
       const stays = (yours.rope || coach) && you.belayer.here; // in a lesson they wait by you
-      const far = view.width / view.scale / 2 + 0.4;
+      const far = view.width / view.scale / 2 + OUT_OF_VIEW;
       const outside = wayOut(state.pelvisX >= you.pelvisX ? 1 : -1, you.pelvisX - far, you.pelvisX + far);
       const gone = stroll(stays ? you.belayer.x : outside, dt, 1);
       state.belayer.home = true;
