@@ -57,6 +57,7 @@
   const MARKS_KEPT = 'chalk.marks';
   const MOST_KEPT = 6000; // marks in all, about 120 kB. Past that, the holds not used for longest lose theirs
   const marksOn = new Map();
+  let lessonWalk = null; // where you and your partner are walking to, for a lesson in the gym: { x, partner }
   let lessonMarks = null; // a lesson's wall has its own, clean at the start and never saved
   let marksNew = false;   // some are not saved yet
   let marksSaved = 0;     // how long ago they were (s)
@@ -2931,6 +2932,14 @@
     return Math.abs(x - state.pelvisX) < 0.001 && state.back === back;
   }
 
+  // You and your partner go along the mat to where a lesson starts
+  function walkToLesson(dt) {
+    const you = stroll(lessonWalk.x, dt, 0);
+    const partner = walkYou(lessonWalk.partner, dt);
+    showTick(dt);
+    if (you && partner) lessonWalk = null;
+  }
+
   // What every moment of a playback ends with
   function showTick(dt) {
     state.time += dt;
@@ -3256,7 +3265,7 @@
   }
 
   function onPointerDown(e) {
-    if (editing || show) return; // the editor has its own gestures, and a playback none
+    if (editing || show || lessonWalk) return; // the editor has its own gestures, and a playback none
     if (state.mode !== 'playing') return;
     if (state.input.pointerId !== null) return; // single active touch drag for v1
     if (state.knot) return knotDown(e, getCanvasPoint(e));
@@ -5253,7 +5262,8 @@
 
     if (show) window.ChalkClimbs.play(guideIsOpen() ? 0 : dt);
     else if (!editing && !guideIsOpen()) {
-      updatePhysicsAndEnergy(dt);
+      if (lessonWalk) walkToLesson(dt);
+      else updatePhysicsAndEnergy(dt);
       if (coach) coach.tick(dt);
       else window.ChalkClimbs.record(dt);
     }
@@ -5332,6 +5342,33 @@
       coach = null;
       lessonMarks = null;
     },
+    // A lesson on the wall of the gym itself. You start with nothing on you, and both walk to your places
+    join(teacher, x, partner) {
+      window.ChalkClimbs.stop();
+      window.ChalkClimbs.end(null); // nothing from before the lesson goes on after it
+      test = null;
+      const { pelvisX, camX, camBottom, belayer } = state;
+      level = { ...level, rope: false };
+      resetGame(pelvisX);
+      const far = view.width / view.scale / 2 + 0.4;
+      Object.assign(state, {
+        camX, camBottom, back: 0,
+        belayer: belayer.here ? belayer : { x: wayOut(1, pelvisX - far, pelvisX + far), here: true },
+      });
+      lessonWalk = { x, partner };
+      coach = teacher;
+    },
+    get walking() { return lessonWalk !== null; },
+    // You stay where you are, and the game goes on as always
+    leave(text) {
+      coach = null;
+      lessonWalk = null;
+      state.say = text ? { text, life: 4, urgent: false } : null;
+      if (state.isOnFloor) startGo(); // the score of the lesson is not one to save
+      showBanner('');
+      endOverlayEl.classList.add('hidden');
+    },
+    belayAt: (x, y) => level.belays.findIndex((b) => dist(b.x, b.y, x, y) < 0.01),
     // Your partner shows these poses, from the one they are in. What is left of a climb up is finished first
     demo(poses) {
       const bel = state.belayer;

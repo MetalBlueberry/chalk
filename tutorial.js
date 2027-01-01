@@ -1,5 +1,5 @@
-/* Chalk — interactive lessons. Your partner stands by a practice wall and asks for one thing at a time,
- * and lights up what to use. The game itself is the same as anywhere: you tire, slip and fall. The lesson only watches
+/* Chalk — interactive lessons. Your partner asks for one thing at a time and lights up what to use: on a map of the gym,
+ * where you both walk to, or on a practice wall. The game itself is the same as anywhere: you tire, slip and fall. The lesson only watches
  * for the moment each step waits for. Nothing done here is saved or recorded.
  */
 (function (global) {
@@ -21,39 +21,8 @@
   };
 
   // ---------------------------------------------------------------------------
-  // Lesson 1: the basics, on an auto belay
+  // Lesson 1: the basics, on the auto belay of First Steps
   // ---------------------------------------------------------------------------
-  const HOLD = {
-    LH: { x: -0.3, y: 1.45 },
-    RH: { x: 0.3, y: 1.55 },
-    LF: { x: -0.2, y: 0.32 },
-    RF: { x: 0.22, y: 0.42 },
-    LH2: { x: -0.2, y: 1.9 },
-    RH2: { x: 0.28, y: 1.95 },
-    LF2: { x: -0.32, y: 0.75 },
-    RF2: { x: 0.32, y: 0.8 },
-    top: { x: 0.1, y: 2.7 },
-  };
-  const WALL = {
-    version: 1,
-    spawn: { x: 0 },
-    holds: [
-      { ...HOLD.LH, color: 'yellow', shape: 0 },
-      { ...HOLD.RH, color: 'yellow', shape: 1 },
-      { ...HOLD.LF, color: 'yellow', shape: 2 },
-      { ...HOLD.RF, color: 'yellow', shape: 0 },
-      ...[HOLD.LH2, HOLD.RH2, HOLD.LF2, HOLD.RF2].map((at, i) => ({ ...at, color: 'yellow', shape: i % 3 })),
-      // The last stretch is yours: two more footholds and a hand hold on the way to the finish
-      { x: -0.3, y: 1.15, color: 'yellow', shape: 1 },
-      { x: 0.3, y: 1.2, color: 'yellow', shape: 2 },
-      { x: -0.2, y: 2.3, color: 'yellow', shape: 0 },
-      { ...HOLD.top, color: 'red', shape: 1, type: 'finish' },
-    ],
-    belays: [{ x: 0.45, y: 3.2 }],
-
-    labels: [],
-  };
-
   const NAME = { LH: 'LEFT HAND', RH: 'RIGHT HAND', LF: 'LEFT FOOT', RF: 'RIGHT FOOT' };
   const take = (limb) => `Drag ${NAME[limb]} to the middle button`;
   const on = (s, limb, at) => s.limbs[limb].holdId !== null && s.limbs[limb].holdId === practice.holdAt(at.x, at.y);
@@ -67,74 +36,89 @@
     done: (s) => on(s, limb, at),
   });
 
-  const BASICS = [
-    {
-      use: 'RH',
-      say: (s) => {
-        if (s.hooked !== null) return 'Clipped in! Lift your finger.';
-        if (s.cord) return 'Got it. Now bring it to your waist.';
-        return reaching(s, 'RH') ? 'Slide your finger until your hand is on the yellow clip.'
-          : `Hi! I'm your partner. Safety first: we clip you to the belay. ${take('RH')}.`;
+  // The holds of First Steps it uses. `shift` is how far along the wall the map is
+  const basics = (shift) => {
+    const at = (x, y) => ({ x: x + shift, y });
+    const HOLD = {
+      LH: at(1.1, 1.58), RH: at(1.78, 1.62), LF: at(1.16, 0.3), RF: at(1.76, 0.38),
+      LH2: at(1.46, 1.78), RH2: at(1.98, 1.98), LF2: at(1.46, 0.66), RF2: at(1.88, 0.94),
+      top: at(1.5, 3.6),
+    };
+    const cord = practice.belayAt(1.75 + shift, 4.15);
+    const clipped = (s) => s.hooked === cord;
+    // `safe`: you have to be clipped in. `wall`: it goes on from the step before, so on the mat you start the climb again
+    const climb = (step) => ({ ...step, safe: clipped, wall: true });
+    return [
+      {
+        use: 'RH',
+        say: (s) => {
+          if (clipped(s)) return 'Clipped in! Lift your finger.';
+          if (s.cord) return 'Got it. Now bring it to your waist.';
+          return reaching(s, 'RH') ? 'Slide your finger until your hand is on the yellow clip.'
+            : `Safety first: we clip you to the belay. ${take('RH')}.`;
+        },
+        goal: (s) => (s.cord ? practice.harness() : practice.cordEnd(cord)),
+        done: clipped,
       },
-      goal: (s) => (s.cord ? practice.harness() : practice.cordEnd(0)),
-      done: (s) => s.hooked !== null,
-    },
-    place('LH', HOLD.LH, 'Now climb.', 'Slide to the ringed hold and lift your finger to grab it.'),
-    place('RH', HOLD.RH, 'Other hand.', 'Onto the ringed hold, then lift.'),
-    place('LF', HOLD.LF, 'Feet matter most.', 'Step on the ringed hold.'),
-    place('RF', HOLD.RF, 'And the other foot.', 'Step on the ringed hold.'),
-    {
-      use: 'body',
-      say: (s) => (s.input.mode === 'body' ? 'Push up… higher… then lift your finger.'
-        : 'Your legs do the work. Drag the middle button up to stand up.'),
-      goal: () => null,
-      lift: 1.05, // where the hips should end up
-      done: (s) => s.pelvisY >= 0.92,
-    },
-    place('LH', HOLD.LH2, 'Keep going up: a hand first.', 'Onto the ringed hold.'),
-    place('RH', HOLD.RH2, 'Then the other.', 'Onto the ringed hold.'),
-    place('LF', HOLD.LF2, 'Now bring your feet up.', 'Step on the ringed hold.'),
-    place('RF', HOLD.RF2, 'Both of them.', 'Step on the ringed hold.'),
-    {
-      use: 'body',
-      say: (s) => (s.input.mode === 'body' ? 'Higher… then lift your finger.' : 'And stand up again: drag the middle button up.'),
-      goal: () => null,
-      lift: 1.4,
-      done: (s) => s.pelvisY >= 1.3,
-    },
-    {
-      use: 'RH',
-      enter: (s) => { Object.assign(s.limbs.RH, { chalk: 0, sweat: 0.6 }); },
-      say: (s) => (reaching(s, 'RH') ? 'Slide down to the white bag and keep your finger still.'
-        : `Sweaty hand! Chalk up before it slips. ${take('RH')}.`),
-      goal: () => practice.chalkBag(),
-      done: (s) => s.limbs.RH.sweat === 0,
-    },
-    {
-      use: '*',
-      say: (s) => (s.done ? 'You got it!' : 'Your turn: climb to the red hold your own way. Feet first, then stand up, then reach.'),
-      goal: () => HOLD.top,
-      done: (s) => Boolean(s.done),
-    },
-    {
-      use: 'JUMP!',
-      say: (s) => (s.mode === 'lowering' ? 'The belay lets you down gently.'
-        : 'You topped it! On a belay you just jump: tap the yellow JUMP! button.'),
-      done: (s) => s.mode === 'playing' && s.limbs.LF.onFloor && s.limbs.RF.onFloor,
-    },
-    {
-      use: 'RH',
-      say: (s) => {
-        if (s.cord) return 'Unclipped. Take the clip back to the yellow ring and lift.';
-        if (s.hooked === null) return 'Put away. Lift your finger.';
-        return reaching(s, 'RH') ? 'Hold your hand at your waist for a second.'
-          : `Last bit: unclip. ${take('RH')}.`;
+      { ...climb(place('LH', HOLD.LH, 'Now climb.', 'Slide to the ringed hold and lift your finger to grab it.')), wall: false },
+      climb(place('RH', HOLD.RH, 'Other hand.', 'Onto the ringed hold, then lift.')),
+      climb(place('LF', HOLD.LF, 'Feet matter most.', 'Step on the ringed hold.')),
+      climb(place('RF', HOLD.RF, 'And the other foot.', 'Step on the ringed hold.')),
+      climb({
+        use: 'body',
+        say: (s) => (s.input.mode === 'body' ? 'Push up… higher… then lift your finger.'
+          : 'Your legs do the work. Drag the middle button up to stand up.'),
+        goal: () => null,
+        lift: 1.02, // where the hips should end up
+        done: (s) => s.pelvisY >= 0.92,
+      }),
+      climb(place('LH', HOLD.LH2, 'Keep going up: a hand first.', 'Onto the ringed hold.')),
+      climb(place('LF', HOLD.LF2, 'Now bring your feet up.', 'Step on the ringed hold.')),
+      climb(place('RF', HOLD.RF2, 'Both of them.', 'Step on the ringed hold.')),
+      climb({
+        use: 'body',
+        say: (s) => (s.input.mode === 'body' ? 'Higher… then lift your finger.' : 'And stand up again: drag the middle button up.'),
+        goal: () => null,
+        lift: 1.25,
+        done: (s) => s.pelvisY >= 1.12,
+      }),
+      climb(place('RH', HOLD.RH2, 'Now you reach further.', 'Onto the ringed hold.')),
+      climb({
+        use: 'RH',
+        enter: (s) => { Object.assign(s.limbs.RH, { chalk: 0, sweat: 0.6 }); },
+        say: (s) => (reaching(s, 'RH') ? 'Slide down to the white bag and keep your finger still.'
+          : `Sweaty hand! Chalk up before it slips. ${take('RH')}.`),
+        goal: () => practice.chalkBag(),
+        done: (s) => s.limbs.RH.sweat === 0,
+      }),
+      {
+        use: '*',
+        safe: clipped,
+        top: true,
+        say: (s) => (s.done ? 'You got it!' : 'Your turn: climb to the hold marked FINISH your own way. Feet first, then stand up, then reach.'),
+        goal: () => HOLD.top,
+        done: (s) => Boolean(s.done),
       },
-      goal: (s) => (s.cord ? practice.cordEnd(0) : practice.harness()),
-      done: (s) => s.hooked === null && !s.cord,
-    },
-    { say: () => 'That is the basics. Well done! More help is under the ? button.', last: true },
-  ];
+      {
+        use: 'JUMP!',
+        say: (s) => (s.mode === 'lowering' ? 'The belay lets you down gently.'
+          : 'You topped it! On a belay you just jump: tap the yellow JUMP! button.'),
+        done: (s) => s.mode === 'playing' && s.limbs.LF.onFloor && s.limbs.RF.onFloor,
+      },
+      {
+        use: 'RH',
+        say: (s) => {
+          if (s.cord) return 'Unclipped. Take the clip back to the yellow ring and lift.';
+          if (s.hooked === null) return 'Put away. Lift your finger.';
+          return reaching(s, 'RH') ? 'Hold your hand at your waist for a second.'
+            : `Last bit: unclip. ${take('RH')}.`;
+        },
+        goal: (s) => (s.cord ? practice.cordEnd(cord) : practice.harness()),
+        done: (s) => s.hooked === null && !s.cord,
+      },
+      { say: () => 'That is the basics. Well done! More help is under the ? button.', last: true },
+    ];
+  };
 
   // ---------------------------------------------------------------------------
   // Lesson 4: on the rope. The right hand does the gear, the left one holds on.
@@ -488,7 +472,7 @@
   ];
 
   const LESSONS = {
-    basics: { steps: BASICS, wall: WALL, partner: 1.0, button: 'lessonBasicsBtn', title: '1 · Basics on a belay' },
+    basics: { steps: basics, map: 'first-steps', partner: 1.0, button: 'lessonBasicsBtn', title: '1 · Basics on a belay' },
     balance: { steps: BALANCE, wall: GYM_WALL, partner: NEXT_TO_YOU, button: 'lessonBalanceBtn', title: '2 · Balance and holds' },
     moves: { steps: MOVES, wall: MOVE_WALL, partner: -0.9, follow: true, button: 'lessonMovesBtn', title: '3 · Advanced moves' },
     rope: { steps: ROPE, wall: ROPE_WALL, partner: 1.0, button: 'lessonRopeBtn', title: '4 · Rope climbing' },
@@ -500,7 +484,7 @@
   // ---------------------------------------------------------------------------
   // Running a lesson
   // ---------------------------------------------------------------------------
-  let run = null; // { steps, index, checkpoint, wrong, sorry, fell, from }
+  let run = null; // { steps, index, checkpoint, wrong, sorry, fell, from, at }. at: where its map is, if it is one of the gym
 
   function speak(text) {
     const s = practice.state;
@@ -516,7 +500,7 @@
     s.wasLowered = false;
     step.enter?.(s);
     if (step.demo) practice.demo(step.demo);
-    $('coachRetryBtn').classList.toggle('hidden', Boolean(step.manual || step.last));
+    $('coachRetryBtn').classList.toggle('hidden', Boolean(run.at || step.manual || step.last));
     run.checkpoint = practice.snapshot();
     $('coachExitBtn').textContent = step.last ? 'Finish ✓' : `Exit lesson · ${index + 1}/${run.steps.length - 1}`;
     $('coachExitBtn').classList.toggle('done', Boolean(step.last));
@@ -534,9 +518,30 @@
     run.fell = false;
   }
 
+  // In the gym nobody puts you back where a step began: you climb up again. Says whether another step has its turn
+  const AWAY = 1; // m past the ends of the map: you have left
+  function gymTick(s, step, free) {
+    if (s.mode !== 'playing') return false;
+    if (s.isOnFloor && (s.pelvisX < run.at.left - AWAY || s.pelvisX > run.at.right + AWAY)) {
+      end('OK, let’s leave it here. The lessons are under the ? button.');
+      return true;
+    }
+    if (!free || s.hurt > 0) return false;
+    const top = run.steps.findIndex((t) => t.top);
+    let to = -1;
+    if (s.done && run.index < top) to = top; // up there before you were told
+    else if (s.isOnFloor && !s.done && step.safe && !step.safe(s)) to = 0;
+    else if (s.isOnFloor && step.wall) to = run.steps.findLastIndex((t, i) => i < run.index && !t.wall);
+    if (to < 0) return false;
+    enter(to);
+    if (to > 0 && to !== top) Object.assign(run, { wrong: 2.5, sorry: 'Back on the mat? No problem. Up you go again.' });
+    return true;
+  }
+
   const coach = {
     tick(dt) {
       let s = practice.state;
+      if (practice.walking) return speak('Hi! I’m your partner. Come with me!');
       // Lowered after topping: you are on the mat and can carry on
       if (s.mode === 'down') s.mode = 'playing';
       if (run.id === 'balance') practice.lookBetween();
@@ -548,9 +553,10 @@
       const step = run.steps[run.index];
       const free = s.input.mode === 'idle';
       const playing = s.mode === 'playing'; // not on the way down
+      if (run.at && gymTick(s, step, free)) return;
       // Came off in the middle of a step that needs you where you were. Where you climb your own way, you start again
       // from the mat
-      if (step.use !== '*' && !step.last && (s.mode === 'fallen' || (s.mode === 'lowering' && !s.done))) run.fell = true;
+      if (!run.at && step.use !== '*' && !step.last && (s.mode === 'fallen' || (s.mode === 'lowering' && !s.done))) run.fell = true;
       if (run.fell) {
         if (free && playing && s.hurt <= 0) { // once you have landed and stood up
           again();
@@ -574,6 +580,7 @@
 
     // Over the wall: a ring on the place to go to
     drawWall(ctx) {
+      if (practice.walking) return;
       const s = practice.state;
       if (run.id === 'rope') drawInReach(ctx, s);
       const r = practice.view.scale * 0.13 * (1 + 0.12 * Math.sin(s.time * 6));
@@ -597,6 +604,7 @@
 
     // Over the control pad: light what to use, and show the finger moving
     drawPad(ctx) {
+      if (practice.walking) return;
       const s = practice.state;
       const step = run.steps[run.index];
       const { view } = practice;
@@ -732,28 +740,32 @@
   function begin(id) {
     if (run || global.ChalkMaps.editing !== null) return; // the editor would save the lesson's wall over your map
     const lesson = LESSONS[id];
+    const at = lesson.map ? global.ChalkMaps.place(lesson.map) : null;
+    if (lesson.map && !at) return;
     write({ ...read(), offered: true }); // closing the page halfway is an answer too
-    run = { id, steps: lesson.steps, follow: lesson.follow, index: 0, from: game.x };
+    run = { id, steps: at ? lesson.steps(at.shift) : lesson.steps, follow: lesson.follow, index: 0, from: game.x, at };
     document.body.classList.add('tutorial');
     $('lessonOffer').classList.add('hidden');
     $('guideOverlay').classList.add('hidden');
     $('coachExitBtn').classList.remove('hidden');
-    practice.begin(global.ChalkLevel.parse(JSON.stringify(lesson.wall)), coach, lesson.partner);
+    if (at) practice.join(coach, at.start, at.start + lesson.partner);
+    else practice.begin(global.ChalkLevel.parse(JSON.stringify(lesson.wall)), coach, lesson.partner);
     enter(0);
   }
 
   // Lesson 1 skipped, or left halfway, counts as done: it is not offered again
   const skipBasics = () => write({ ...read(), basics: true });
 
-  // Back to your wall, where you were
-  function end() {
-    const { id, from } = run;
+  // You stay where you are, or after a practice wall go back to where you were. text: what your partner says to that
+  function end(text = '') {
+    const { id, from, at } = run;
     if (id === 'basics') skipBasics();
     run = null;
     document.body.classList.remove('tutorial');
     $('coachExitBtn').classList.add('hidden');
     $('coachRetryBtn').classList.add('hidden');
     $('coachNextBtn').classList.add('hidden');
+    if (at) return practice.leave(text);
     practice.end();
     global.ChalkMaps.back(from);
   }
@@ -768,7 +780,7 @@
     }
   }
 
-  $('coachExitBtn').addEventListener('click', end);
+  $('coachExitBtn').addEventListener('click', () => end());
   $('coachNextBtn').addEventListener('click', () => enter(run.index + 1));
   $('coachRetryBtn').addEventListener('click', again);
   for (const [id, lesson] of Object.entries(LESSONS)) $(lesson.button).addEventListener('click', () => begin(id));

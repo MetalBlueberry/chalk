@@ -374,6 +374,17 @@
       overlay.classList.add('hidden');
       show(index);
     }
+    // A lesson needs this built-in map: it is put back on the wall if it was hidden. Says where it is, or null
+    place = (id) => {
+      const index = list.findIndex((e) => e.kind === 'builtin' && e.builtin === id);
+      if (index < 0) return null;
+      if (list[index].hidden) {
+        delete list[index].hidden;
+        persist();
+        show(index);
+      }
+      return spans[index];
+    };
     const goToBuiltin = (id) => goTo(list.findIndex((e) => e.kind === 'builtin' && e.builtin === id));
 
     // What to tell someone loading a map that nobody is known to have climbed
@@ -817,6 +828,7 @@
 
   let ready = null;
   let back = null;
+  let place = null;
 
   global.ChalkMaps = {
     wall,
@@ -828,6 +840,7 @@
     shareLights: (name, code) => shareLights(name, code),
     get ready() { return ready; },
     back: (x) => back(x),
+    place: (id) => place(id),
     get editing() { return editing; },
     // The name of the map in the editor. It is not part of what a recording is checked against
     get name() { return editing === null ? '' : nameOf(list[editing]); },
