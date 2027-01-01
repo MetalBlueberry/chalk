@@ -5,7 +5,7 @@
   'use strict';
 
   const BATCH = 6;       // attempts each time you ask
-  const PATIENCE = 120;  // seconds a batch may take, on a slow phone
+  const PATIENCE = 240;  // seconds a batch may take, on a slow phone
   const OFF_THE_MAT = 0.5; // an attempt that got no higher (m) is not worth watching
   const version = new URL(document.currentScript.src).search;
 
@@ -51,7 +51,7 @@
 
   function rowOf(a, number) {
     const title = a.ok ? `Effort ${Math.round(a.effort)} · ${a.time.toFixed(1)}s` : `${a.height.toFixed(1)} m up`;
-    const note = a.ok ? (a.slips ? `${a.slips} slip${a.slips > 1 ? 's' : ''}` : 'no slips') : capital(a.why);
+    const note = a.ok ? (a.slips ? `${a.slips} slip${a.slips > 1 ? 's' : ''}` : 'no slips') + ` · looks ${a.real}% real` : capital(a.why);
     const name = button('map-name', () => watch(a), `▶ ${title}`, make('small', '', `Attempt ${number} · ${note}`));
     const row = make('div', a.ok ? 'map-row topped' : 'map-row', name);
     if (a.ok) {

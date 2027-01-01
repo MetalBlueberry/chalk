@@ -25,8 +25,9 @@
   const proves = (climb, map) => climb.map === mapHash(map);
   // Least effort first, then quickest. Older climbs did not note their effort, so they come last
   const effortOf = (c) => (Number.isFinite(c.effort) ? c.effort : Infinity);
-  // And people before the bot
-  const better = (a, b) => (a.bot ? 1 : 0) - (b.bot ? 1 : 0) || effortOf(a) - effortOf(b) || a.time - b.time;
+  // And people before the bot, whose own go by how much they look like a person's
+  const realOf = (c) => (c.bot && Number.isFinite(c.real) ? c.real : 0);
+  const better = (a, b) => (a.bot ? 1 : 0) - (b.bot ? 1 : 0) || realOf(b) - realOf(a) || effortOf(a) - effortOf(b) || a.time - b.time;
   const proofOf = (map, finish, climbs) => climbs
     .filter((c) => fits(c.finish, finish) && proves(c, map))
     .sort(better)[0];

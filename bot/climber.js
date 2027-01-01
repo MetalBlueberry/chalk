@@ -5,7 +5,7 @@
   'use strict';
 
   const hypot = Math.hypot;
-  const TOO_LONG = 240; // seconds of climbing after which it is not getting anywhere
+  const TOO_LONG = 480; // seconds of climbing after which it is not getting anywhere
 
   // The same seed makes the same attempt
   function dice(seed) {
@@ -21,12 +21,12 @@
   class Off extends Error {} // the attempt is over
 
   // One attempt at the route that ends at `end` (one of ChalkLevel.ends). page: from page.js. manner:
-  //   seed, plan (the options of plan.js), weight (how greedy the plan is), colour (only the holds of the route's colour),
+  //   seed, plans (options of plan.js, from how a person climbs to anything goes: the next only when one sees no way), weight (how greedy the plan is), colour (only the holds of the route's colour),
   //   aside (how far from the usual spot it starts, m), tempo and calm (how slowly it thinks and moves)
   // Gives { ok, time, effort, slips, height, why, climb }; the climb of a failed attempt ends where it came off
   function climb(page, end, manner = {}, late = () => false) {
-    const { seed = 1, weight = 3, colour = true, aside = 0, tempo = 1.3, calm = 1.2 } = manner;
-    const REST_AT = 0.6;
+    const { seed = 1, plans = [{}], weight = 3, colour = true, aside = 0, tempo = 1.3, calm = 1.2 } = manner;
+    const REST_AT = 0.42;
     const CHALK_AT = 0.7;
     const { ChalkGame, ChalkPhysics, ChalkClimbs, ChalkBotPlan } = global;
     const { LIMB_KEYS: KEYS, LIMB_META: META, CONFIG } = ChalkPhysics;
@@ -46,16 +46,32 @@
     const belay = level.belays.findIndex((b) => beside(end, b));
     const rope = level.rope && anchor >= 0;
     const boulder = !rope && belay < 0;
-    // The quickdraws of this route, from the bottom up: the ones with no other finish closer
-    const ends = global.ChalkLevel.ends(level);
-    const bolts = rope ? level.bolts.map((b, i) => ({ ...b, i }))
-      .filter((b) => b.y < level.anchors[anchor].y && ends.every((e) => Math.abs(e.x - b.x) >= Math.abs(end.x - b.x)))
-      .sort((a, b) => a.y - b.y) : [];
+    const bolts = rope ? lineOf(level.anchors[anchor]) : [];
+    const from = bolts.length ? bolts[0].x : end.x; // where the route starts, if no tape says so: under its first quickdraw
+
+    // The quickdraws of this route, in the order they come. However it winds, each is the nearest to the one after it, so
+    // they are followed down from the anchor, until the only ones left are those of the routes beside it
+    function lineOf(last) {
+      const left = level.bolts.map((b, i) => ({ ...b, i }));
+      const line = [];
+      for (let at = last; left.length;) {
+        const far = (b) => hypot(b.x - at.x, b.y - at.y) + Math.max(0, b.y - at.y);
+        left.sort((a, b) => far(a) - far(b));
+        if (far(left[0]) > 2.6 || (at.y < 2.7 && left[0].y > at.y - 0.3)) break;
+        at = left.shift();
+        line.unshift(at);
+      }
+      return line;
+    }
 
     const everyHold = level.holds.map((h, i) => ({ ...h, i, id: `b${i}`, spots: { hand: spotsOf(h, 'hand'), foot: spotsOf(h, 'foot') } }));
     const inRoute = everyHold.filter((h) => h.light !== 'off'); // on the light board, only what is lit
     let holds = colour && end.color ? inRoute.filter((h) => h.color === end.color) : inRoute;
-    let brain = planner(holds, manner.plan);
+    let stage = 0; // which of its plans it is on
+    const brains = [];
+    const use = (n) => { brain = brains[n] ||= planner(holds, plans[n]); };
+    let brain = null;
+    use(0);
     const topY = end.kind === 'anchor' ? end.y - 0.6 : end.y;
     const top = holds.findIndex((h) => h.x === end.x && h.y === end.y);
 
@@ -69,6 +85,7 @@
     };
     const stay = () => {
       if (now().mode !== 'playing') throw new Off('fell');
+      if (rope && now().rope.length !== null && !now().done) throw new Off('fell onto the rope');
       if (clock > TOO_LONG || late()) throw new Off('too long');
     };
     function pause(seconds, until = () => false) {
@@ -98,6 +115,7 @@
       let dy = y - now().pelvisY;
       const far = hypot(dx, dy);
       if (far < 0.03) return;
+      const aim = [dx, dy];
       const c = middle();
       const finger = () => {
         const p = practice.bodyPixels(dx, dy);
@@ -108,6 +126,13 @@
       slide(c, at, (0.2 + 0.42 * far) * calm);
       pause(0.06);
       for (let n = 0; n < 3 && now().mode === 'playing'; n++) { // not there yet: a little more
+        if (peel !== null && limb(peel).holdId === null) { // the foot held it back until it came off: no pulling past the place
+          [dx, dy] = aim;
+          const back = finger();
+          slide(at, back, 0.1);
+          at = back;
+          break;
+        }
         const ex = x - now().pelvisX;
         const ey = y - now().pelvisY;
         const straining = !now().isOnFloor && KEYS.some((k, i) => i !== peel && limb(i).pullStrain > 0.25);
@@ -119,7 +144,7 @@
         at = next;
         pause(0.08);
       }
-      if (peel !== null) pause(0.45);
+      if (peel !== null) pause(0.3);
       page.up(...at);
       tick();
       stay();
@@ -168,11 +193,22 @@
     const lift = (st, i) => st.map((v, j) => (j === i ? FREE : v));
     let height = 0;
 
+    // A hand that took the rope by accident on its way past the waist puts it back there, or it could grab nothing
+    function putBack() {
+      for (const i of arms) {
+        for (let n = 0; n < 3 && rope && now().rope.carry === KEYS[i]; n++) {
+          const waist = practice.harness();
+          drag(i, waist.x, waist.y, { hold: 0.05 + n * 0.25, err: 0.01 });
+        }
+      }
+    }
+
     // Brings limb i to hold h, with a few tries
     function grab(i, h, tries = 3) {
       const to = brain.pos(i, h);
       const reach = META[KEYS[i]].fullReach * 0.99;
-      for (let n = 0; n < tries && stance()[i] !== h; n++) {
+      const last = () => i < 2 && !now().isOnFloor && limb(i).holdId !== null && limb(1 - i).holdId === null; // the only hand on
+      for (let n = 0; n < tries && stance()[i] !== h && !last(); n++) {
         const a = hips(i);
         const d = hypot(to.x - a.x, to.y - a.y);
         if (n && d > reach) { // a touch closer first
@@ -189,19 +225,66 @@
       drag(i, bag.x, bag.y, { hold: 0.95, err: 0.01 });
       pause(0.1);
     }
-    const mayChalk = (i) => limb(i).chalk < CHALK_AT && KEYS.every((_, j) => j === i || limb(j).fatigue < 0.3);
+    const mayChalk = (i) => limb(i).chalk < CHALK_AT && (now().isOnFloor || limb(1 - i).holdId !== null) && KEYS.every((_, j) => j === i || limb(j).fatigue < 0.3);
+
+    // Where limb i can hang beside the body, with the hips at p, and take no hold by accident
+    const LOOSE = { arm: [[0.16, -0.42], [0.24, -0.36], [0.1, -0.5], [0.3, -0.2], [0.02, -0.4], [0.34, 0.05]], leg: [[0.06, -0.68], [0.16, -0.62], [-0.06, -0.66], [0.26, -0.55], [0.06, -0.5], [-0.16, -0.55]] };
+    function airFor(i, p, [dx, dy] = [0, 0], target = -1) { // and then goes along by (dx, dy)
+      const a = hips(i);
+      const { side, isArm } = META[KEYS[i]];
+      const [x, y] = [a.x + p.x - now().pelvisX, a.y + p.y - now().pelvisY];
+      return LOOSE[isArm ? 'arm' : 'leg'].map(([ox, oy]) => ({ x: x + side * ox, y: y + oy }))
+        .find((q) => q.y > 0.25 && clearOf(i, q.x, q.y, -1, 0.21) && clearOf(i, q.x + dx, q.y + dy, target, 0.21) && (!isArm || hypot(q.x - p.x, q.y - p.y) > 0.25));
+    }
+
+    // Moves the hips, and first takes a hand that hangs in the air out of the way of holds it is not meant to take
+    function carry(m, options) {
+      const [dx, dy] = [m.x - now().pelvisX, m.y - now().pelvisY];
+      for (const i of arms) {
+        if (limb(i).holdId !== null || limb(i).onFloor || (i === m.i && m.posed)) continue;
+        if ([0.5, 1].every((u) => clearOf(i, limb(i).x + dx * u, limb(i).y + dy * u, i === m.i ? holds[m.h]?.i : -1, 0.3))) continue;
+        const air = airFor(i, here(), [dx, dy], i === m.i ? holds[m.h]?.i : -1);
+        if (air) drag(i, air.x, air.y, { hold: 0.02 });
+      }
+      body(m.x, m.y, options);
+    }
+
+    // Lets a tired arm hang and shakes it out, if the other one and the feet can hold on without it
+    function shakeOut(st, at) {
+      for (const i of [...arms].sort((a, b) => limb(b).fatigue - limb(a).fatigue)) {
+        if (limb(i).fatigue < at || st[1 - i] < 0 || limb(1 - i).fatigue > 0.5) continue;
+        const back = brain.pos(i, st[i]);
+        const [spot] = brain.spots(lift(st, i))
+          .filter((s) => s.tire.every((t) => t < 0.004) && hypot(back.x - s.anchors[KEYS[i]].x, back.y - s.anchors[KEYS[i]].y) < META[KEYS[i]].fullReach * 0.96)
+          .sort((a, b) => hypot(a.x - now().pelvisX, a.y - now().pelvisY) - hypot(b.x - now().pelvisX, b.y - now().pelvisY));
+        if (!spot) continue;
+        const air = airFor(i, spot);
+        if (!air) continue;
+        body(spot.x, spot.y, { err: 0.012 });
+        drag(i, air.x, air.y, { hold: 0.02 });
+        pause(12, () => limb(i).fatigue <= 0.05 || KEYS.some((_, j) => j !== i && limb(j).fatigue > 0.6));
+        stay();
+        grab(i, st[i]);
+        return true;
+      }
+      return false;
+    }
 
     // Tired: stay where everything recovers, if this stance has such a place
-    function rest(st) {
-      if (tired() < REST_AT || st[0] === FREE || st[1] === FREE) return false;
-      const worn = KEYS.map((_, i) => i).filter((i) => limb(i).fatigue > 0.4);
+    let rested = ''; // where it has done so last, for once in a stance is enough
+    function rest(st, at = REST_AT) {
+      if (tired() < at || st[0] === FREE || st[1] === FREE || st.some((h) => h <= MAT) || rested === st.join()) return false;
+      rested = st.join();
+      const worn = KEYS.map((_, i) => i).filter((i) => limb(i).fatigue > at * 0.9);
       const relief = (s) => worn.reduce((sum, i) => sum + s.tire[i], 0);
       const [spot] = brain.spots(st)
         .filter((s) => worn.every((i) => s.tire[i] < -0.015) && s.tire.every((t) => t < 0.004))
         .sort((a, b) => relief(a) - relief(b));
-      if (!spot) return false;
+      if (!spot) return shakeOut(st, at);
       body(spot.x, spot.y, { err: 0.012 });
-      pause(14, () => tired() <= 0.4);
+      // Until it is fresh, or the place turns out to wear something down
+      const begun = KEYS.map((_, i) => limb(i).fatigue);
+      pause(30, () => tired() <= 0.05 || begun.some((was, i) => limb(i).fatigue > Math.max(0.1, was + 0.04)));
       stay();
       return true;
     }
@@ -228,7 +311,7 @@
     // -------------------------------------------------------------------------
     // Rope work
     // -------------------------------------------------------------------------
-    const LAST = { anchor: true, y: end.y };
+    const LAST = { anchor: true, x: rope ? level.anchors[anchor].x : end.x, y: rope ? level.anchors[anchor].y : end.y };
     const clipAt = (b) => (b.anchor ? practice.anchorSpot(anchor) : { x: b.x, y: b.y - CONFIG.drawLength });
 
     // How hard a place to clip a quickdraw from may be. It looks for a comfortable one first: both feet on, hips over them
@@ -250,6 +333,7 @@
         const k = KEYS[i];
         const { fullReach } = META[k];
         for (const s of brain.spots(lift(st, i))) {
+          if (!b.anchor && !place.oneFoot && Math.abs(on.x - s.x) > 0.75) continue; // leaning out to it
           if (hypot(on.x - s.x, on.y - s.y) > 1.22 || on.y - s.y < 0.5) continue;
           const crouched = Math.max(0, high - s.y + 0.4);
           const leaning = Math.max(0, left - s.x, s.x - right);
@@ -262,7 +346,7 @@
           if (strain > (b.anchor ? 0.12 : place.strain)) continue;
           const cost = s.cost + (crouched + leaning) * 8 + Math.max(0, strain) * 40 + Math.max(0, d - 0.85) * 8 +
             (from ? hypot(s.x - from.x, s.y - from.y) * 1.5 : 0.3) + (st[2] === FREE || st[3] === FREE ? 8 : 0);
-          if (!found || cost < found.cost) found = { cost, i, x: s.x, y: s.y, strain };
+          if (!found || cost < found.cost) found = { cost, i, x: s.x, y: s.y, strain, tire: s.tire };
         }
       }
       return found;
@@ -296,11 +380,31 @@
         drag(i, p.x, p.y, { hold: carrying ? 0.4 : 0.25, err: 0.01, then: carrying ? [] : [toClip] });
       }
       if (!clipped()) throw new Off('could not clip');
+      putBack();
     }
 
     const waits = new Map(); // how often it has rested to clip each one
-    // What the rope goes through next. None is left out: the way up leads past each of them, and the anchor comes last
-    const upNext = () => bolts.find((b) => !now().clipped.includes(b.i)) || LAST;
+    // What the rope goes through next, the anchor at the end
+    const upNext = () => bolts.find((b) => !b.skip && !now().clipped.includes(b.i)) || LAST;
+
+    // How far down the rope would catch you, coming off with the hips at (x, y) (RULES.md RP9). With nothing clipped, to the mat
+    function fallFrom(x, y) {
+      const last = now().clipped.slice(-1)[0];
+      if (last === undefined) return y - 0.72;
+      if (last >= 1000) return 0;
+      const clip = clipAt(level.bolts[last]);
+      const waist = y + CONFIG.harnessRise;
+      const low = clip.y - hypot(x - clip.x, waist - clip.y) - CONFIG.catchSlack;
+      return Math.min(y - 0.72, waist - low) + (low - CONFIG.harnessRise < 0.8 ? 1 : 0); // it would not hold you in time
+    }
+    const LONG_FALL = 3.2; // m
+    // May it go past b without clipping it? Only if it would not fall far before the one after that
+    function maySkip(b) {
+      if (b.anchor || !now().clipped.length) return false;
+      const after = bolts.slice(bolts.indexOf(b) + 1).find((c) => !now().clipped.includes(c.i)) || LAST;
+      const { x, y } = clipAt(after);
+      return fallFrom(x, y - 0.6) < LONG_FALL;
+    }
     const placeFor = (b) => PLACES[b.place || 0];
     const canClip = (st) => clipFrom(st, upNext(), null, placeFor(upNext())) !== null;
 
@@ -310,8 +414,10 @@
       const at = clipFrom(st, what, here(), placeFor(what));
       if (!at) return false;
       const waited = waits.get(what) || 0;
-      if (Math.max(0, at.strain) * 4.5 * (1 + sweat()) + tired() > 0.9 && waited < 3) {
+      if (KEYS.some((_, j) => j !== at.i && Math.max(0, at.tire[j]) * 5.5 * (1 + sweat()) + limb(j).fatigue > 0.65) && waited < 3) {
         waits.set(what, waited + 1);
+        rested = '';
+        if (rest(st, 0.15)) return true;
         const sum = (s) => s.tire.reduce((a, c) => a + c);
         const [spot] = brain.spots(st).filter((s) => s.tire.every((t) => t < 0.002)).sort((a, c) => sum(a) - sum(c));
         if (spot) {
@@ -382,7 +488,7 @@
 
     const tape = startOf(holds, end);
     const mean = (list) => list.reduce((sum, h) => sum + h.x, 0) / list.length;
-    const lowest = () => [...holds].sort((a, b) => (a.y + Math.abs(a.x - end.x) * 0.7) - (b.y + Math.abs(b.x - end.x) * 0.7)).slice(0, 3);
+    const lowest = () => [...holds].sort((a, b) => (a.y + Math.abs(a.x - from) * 0.7) - (b.y + Math.abs(b.x - from) * 0.7)).slice(0, 3);
 
     // A map can have many boulders: the marks nearest to this finish, its own colour before others
     function startOf(all, finish) {
@@ -412,13 +518,14 @@
         think(0.2, 0.5);
       }
       const low = [...holds.keys()].filter((h) => holds[h].y < Math.min(...tape.map((q) => q.y)) - 0.2 && !hands.includes(h));
+      const careful = planner(holds, { ...plans[0], nw: 1 }); // whatever comes later, it starts like anybody
       let start = null;
       for (const l of [...low, FREE]) {
         for (const r of [...low, FREE]) {
           if ((l === FREE && r === FREE) || (l === r && !shared(holds[l]))) continue;
           const st = [...hands, l, r];
-          const spot = brain.best(st);
-          const cost = spot && spot.score + (l === FREE || r === FREE ? 0.5 : 0);
+          const spot = careful.best(st);
+          const cost = spot && spot.score + (l === FREE || r === FREE ? 3 : 0);
           if (spot && (!start || cost < start.cost)) start = { st, spot, cost };
         }
       }
@@ -435,7 +542,10 @@
             if (stance()[i] !== h) body(now().pelvisX + (to.x - a.x) * 0.3, now().pelvisY + (n % 2 ? 0.06 : -0.04));
           }
         }
-        if (i === feet[0]) body(start.spot.x, start.spot.y);
+        if (i === feet[0]) {
+          if (stance()[i] !== h) throw new Off('could not reach the start');
+          body(start.spot.x, start.spot.y);
+        }
       }
       if (!now().launch) throw new Off('could not pull on');
       think(0.4, 0.9);
@@ -479,12 +589,22 @@
         return body(m.x, m.y, { peel: m.j });
       }
       const a = hips(m.i);
-      if (m.drop) return drag(m.i, a.x + META[m.k].side * 0.06, a.y - 0.45);
+      if (m.drop) {
+        const air = !limb(m.i).onFloor && airFor(m.i, here());
+        return air ? drag(m.i, air.x, air.y, { hold: 0.02 }) : drag(m.i, a.x + META[m.k].side * 0.06, a.y - 0.45);
+      }
       const isArm = m.i < 2;
       const { fullReach } = META[m.k];
       const to = brain.pos(m.i, m.h);
       let posed = false;
-      if (manner.plan?.natural && !now().isOnFloor) { // pose it in the air, then bring it to the hold with the body
+      // A foot that has to come along stays on until the body takes it off, and then goes to its hold
+      if (!isArm && m.far && !now().isOnFloor && limb(m.i).holdId !== null) {
+        carry(m, { peel: m.i });
+        if (stance()[m.i] === m.h) return undefined;
+        pause(0.03 + random() * 0.1);
+        return grab(m.i, m.h);
+      }
+      if (brain.natural && !now().isOnFloor) { // pose it in the air, then bring it to the hold with the body
         const then = brain.build(lift(m.from, m.i), m.x, m.y).anchors[m.k];
         const x = a.x + to.x - then.x;
         const y = Math.max(0.05, a.y + to.y - then.y);
@@ -502,7 +622,7 @@
         const air = halfway(m.i, to);
         if (air) drag(m.i, air.x, air.y, { hold: 0.02 });
       }
-      body(m.x, m.y);
+      carry({ ...m, posed });
       if (isArm && !now().isOnFloor && limb(m.i).holdId !== null && stance()[m.i] !== m.h && mayChalk(m.i) && m.tire.every((t) => t < 0.04)) {
         think(0.1, 0.3);
         chalkUp(m.i);
@@ -521,22 +641,36 @@
 
     const arrived = rope ? canClip : (st) => st[0] === top || st[1] === top;
 
-    // The way to the top, or on rope to where the next quickdraw can be clipped
-    function wayOn(st) {
-      const next = rope ? upNext() : LAST;
-      const plan = () => brain.plan(st, here(), { goal: arrived, topY: next.anchor ? topY : Math.min(topY, next.y - 0.1), toward: end.light ? end : null, weight, avoid });
-      let way = plan();
-      while (!way && !next.anchor && (next.place || 0) < PLACES.length - 1) {
-        next.place = (next.place || 0) + 1;
-        way = plan();
+    // The way to the top, or on rope to where the next quickdraw can be clipped. As a person would go, if it can: then it
+    // looks for an awkward place to clip from, then whether it may go past that one, and only then for harder moves
+    function wayOn() {
+      const plan = () => brain.plan(stance(), here(), {
+        goal: arrived, topY, weight, avoid, toward: rope ? upNext() : boulder ? end : null, fall: rope ? fallFrom : null,
+        tired: KEYS.map((_, i) => limb(i).fatigue),
+      });
+      for (; stage < plans.length; stage++) {
+        use(stage);
+        const next = rope ? upNext() : LAST;
+        const most = next.anchor ? 0 : stage ? 2 : 1;
+        for (let place = 0; place <= most; place++) {
+          next.place = place;
+          const way = plan();
+          if (way) return way;
+        }
+        if (rope && maySkip(next)) {
+          next.skip = true;
+          const way = plan();
+          if (way) return way;
+          next.skip = false;
+        }
       }
-      if (!way) throw new Off(next.anchor ? 'saw no way on' : 'saw no way to clip a quickdraw');
-      return way.steps;
+      throw new Off(rope && !upNext().anchor ? 'saw no safe way to the next quickdraw' : 'saw no way on');
     }
 
     function up() {
       let steps = [];
       let matches = 0;
+      let wrong = 0; // moves that did not work out at this level
       while (!now().done) {
         stay();
         const st = stance();
@@ -559,14 +693,26 @@
           continue;
         }
         if (!steps.length || !same(steps[0].from, st)) {
-          steps = wayOn(st);
+          if (wrong > 4 && stage < plans.length - 1) {
+            stage++;
+            wrong = 0;
+          }
+          const way = wayOn();
+          steps = way.steps;
+          if (way.worst > 0.5 && rest(stance(), 0.12)) { // what comes is hard: it gets its breath back first
+            steps = [];
+            continue;
+          }
         }
-        if (rope && !now().isOnFloor && clipping(st)) {
+        if (rope && !now().isOnFloor && clipping(stance())) {
           steps = [];
+          [stage, wrong] = [0, 0]; // from here on like a person again
+          use(0);
           continue;
         }
         const m = steps[0];
         if (!m) throw new Off('saw no way on');
+        putBack();
         const easy = now().isOnFloor || (st.every((h) => h !== FREE) && KEYS.every((_, i) => limb(i).tension < 0.5));
         think(...(easy ? [0.25, 0.8] : [0.05, 0.2]));
         if (!same(stance(), m.from)) {
@@ -577,6 +723,7 @@
         if (same(stance(), m.next)) steps = steps.slice(1);
         else {
           steps = [];
+          wrong++;
           blame(m, m.surge ? 3 : 4);
         }
       }
@@ -585,7 +732,7 @@
     // Down a boulder, with any hold there is, until it is low enough to jump
     function downBoulder() {
       holds = everyHold.filter((h) => h.light !== 'off'); // the light board has hundreds more, too many to think through
-      brain = planner(holds, { ...manner.plan, down: true, swap: true });
+      brain = planner(holds, { ...plans[0], down: true, swap: true });
       avoid.clear();
       const low = CONFIG.jumpHeight;
       for (let n = 0; n < 40 && !now().isOnFloor; n++) {
@@ -606,7 +753,7 @@
 
     function comeDown() {
       if (rope) {
-        press('shoutBtn'); // TAKE!
+        if (page.get('shoutBtn').textContent === 'TAKE!') press('shoutBtn'); // unless the rope holds it already
         for (let i = 0; i < 48; i++) page.tick();
         press(page.shows('lowerBtn') ? 'lowerBtn' : 'shoutBtn'); // LOWER ME!
       } else if (boulder) downBoulder();

@@ -6,15 +6,25 @@
 
   // The game's files it needs, in order, and the bot's own
   const GAME = ['physics.js', 'strain.js', 'holds.js', 'boards.js', 'level.js', 'lightboard.js', 'climbs.js', 'maps.js', 'guide.js', 'knot.js', 'game.js'];
-  const BOT = ['bot/plan.js', 'bot/climber.js'];
+  const BOT = ['bot/plan.js', 'bot/real.js', 'bot/climber.js'];
 
   const PERSON = { natural: true, nw: 0.7, reach: 0.98, slack: 0.98, eff: 0.6, stay: 0.9, travel: 1.2, far: 0.5, fuss: 0.8 };
+  // What it may do when it sees no way on like that: move a hand with a foot off or swap hands, then reach as far as its limbs
+  // stretch, then hang from its hands,
+  // then anything
+  const MORE = { dear: 6, loose: 1.5, swap: true };
+  const LONG = { ...MORE, reach: 1.03, slack: 1.03 };
+  const HANG = { ...MORE, nofeet: true, campus: 9 };
+  const ANY = { reach: 1, swap: true };
+  const ways = (own = {}, first = 0) => [{}, MORE, LONG, HANG].map((o) => ({ ...PERSON, ...own, ...o })).concat(ANY).slice(first);
   const MANNERS = [
-    { plan: { ...PERSON }, weight: 3 },
-    { plan: { ...PERSON, loose: 1.5, swap: true, nofeet: true, campus: 9 }, weight: 3 },
-    { plan: { reach: 1 }, weight: 3 },
-    { plan: { ...PERSON, loose: 1.5, swap: true, nofeet: true, campus: 9, nw: 0.4 }, weight: 6 },
-    { plan: { reach: 1, swap: true }, weight: 6 },
+    { plans: ways({ still: 2.5 }), weight: 3 },
+    { plans: ways({ nw: 1.1, still: 4 }), weight: 6 },
+    { plans: ways({ nw: 0.5, still: 1.5 }), weight: 12 },
+    { plans: ways({ nw: 0.5 }, 1), weight: 3 },
+    { plans: ways({ nw: 0.8, stay: 1.3, still: 5 }), weight: 8, tempo: 1.5, calm: 1.35 },
+    { plans: ways({ nw: 0.4 }, 3), weight: 6 },
+    { plans: ways({}, 4), weight: 3 },
   ];
   const ASIDE = [0, 0.12, -0.12, 0.25, -0.25];
 
@@ -25,12 +35,12 @@
     'chalk.rope': JSON.stringify(rope),
   });
 
-  // Fewer slips first, then less effort. Of those that failed, the highest
+  // The one that looks most like a person. Of those that failed, the highest
   function better(a, b) {
     if (!b) return true;
     if (a.ok !== b.ok) return a.ok;
     if (!a.ok) return a.height > b.height + 0.01;
-    return a.slips !== b.slips ? a.slips < b.slips : a.effort < b.effort;
+    return a.real !== b.real ? a.real > b.real : a.effort < b.effort;
   }
 
   // Attempt number n at the finish `index` of the map. Each has its own manner; numbers come round to the same with other luck
@@ -40,7 +50,10 @@
     const manner = MANNERS[n % MANNERS.length];
     const round = Math.floor(n / MANNERS.length);
     // Its own colour first. If the route is not of one colour, any hold
-    return global.ChalkBotClimber.climb(page, end, { ...manner, seed: n + 1, colour: round % 2 === 0, aside: ASIDE[round % ASIDE.length] }, late);
+    const go = global.ChalkBotClimber.climb(page, end, { ...manner, seed: n + 1, colour: round % 2 === 0, aside: ASIDE[round % ASIDE.length] }, late);
+    const [climb] = go.ok ? global.ChalkClimbs.clean([go.climb]) : [];
+    const real = climb ? global.ChalkBotReal.real(climb, global.ChalkMaps.mapAt(ChalkGame.x).holds, go.slips).score : 0;
+    return { ...go, real, climb: go.ok ? { ...go.climb, real } : go.climb };
   }
 
   global.ChalkBotAttempts = { GAME, BOT, storeFor, better, attempt };

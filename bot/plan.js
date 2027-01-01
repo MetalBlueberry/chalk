@@ -11,7 +11,9 @@
   // holds: those the bot may use. opt, all of it optional:
   //   grid      how finely hips are tried (m)            reach, slack  part of the full reach it moves and stands with
   //   natural   climbs like a person: feet on, no folded or overstretched limbs; and nw, how much it cares about that
+  //   still     how much it minds swinging its hips to the side
   //   loose     what it costs to break those habits, when they get it nowhere; nofeet allows hanging from the hands
+  //   dear      how many times more those habits cost, so that it breaks them no more than it must
   //   swap      one hand may take the hold the other is on                 down   it is climbing down
   function planner(holds, opt = {}) {
     const P = global.ChalkPhysics;
@@ -85,6 +87,16 @@
     });
 
     // What a pose costs per second
+    // An arm asked for more than all it has gives way, unless it is long already (RULES.md E19)
+    const sinking = (st, body, pose) => {
+      const arms = [0, 1].filter((i) => st[i] >= 0);
+      if (!arms.length || st.some(onMat)) return 0;
+      const over = Math.max(...arms.map((i) => pose.strain[KEYS[i]])) - 1;
+      if (over <= 0) return 0;
+      const room = Math.min(...arms.map((i) => META[KEYS[i]].fullReach * 0.98 -
+        hypot(body.limbs[KEYS[i]].x - body.anchors[KEYS[i]].x, body.limbs[KEYS[i]].y - body.anchors[KEYS[i]].y)));
+      return room > 0.05 ? 2 + over * 12 : 0;
+    };
     const costOf = (pose) => KEYS.reduce((c, k) => c + (pose.tire[k] > 0 ? pose.tire[k] * 9 + pose.tire[k] ** 2 * 50 : 0),
       0.3 + pose.coreDrain * (opt.eff ?? 0.3));
 
@@ -102,7 +114,7 @@
         if (isArm(i)) c += Math.max(0, 0.5 - d) * 5 + Math.max(0, a.y - 0.08 - p.y) * 5;
         else {
           feet.push(p.x);
-          if (p.y > 0) c += Math.max(0, p.y - (y - 0.38)) * 7 + Math.max(0, 0.55 - d) * 4;
+          if (p.y > 0) c += Math.max(0, p.y - (y - 0.38)) * (st[0] >= 0 && st[1] >= 0 ? 3 : 6) + Math.max(0, 0.55 - d) * 4;
         }
       });
       if (feet.length) {
@@ -138,7 +150,7 @@
           const body = build(st, x, y);
           if (!fits(st, body, y)) continue;
           const pose = evaluatePose(x, y, body.tilt, body.limbs, !ground);
-          list.push({ x, y, col, row, anchors: body.anchors, cost: costOf(pose), tire: KEYS.map((k) => pose.tire[k]) });
+          list.push({ x, y, col, row, anchors: body.anchors, cost: costOf(pose) + sinking(st, body, pose), tire: KEYS.map((k) => pose.tire[k]) });
         }
       }
       if (!opt.natural || ground) return list;
@@ -151,6 +163,21 @@
           odd(st, s.anchors, s.x, s.y);
       }
       return list;
+    }
+
+    // Just where the hips are, as one of those places. null if the stance cannot be held from there
+    const stood = new Map();
+    function standing(st, { x, y }) {
+      if (noHands(st)) return null;
+      const key = `${pack(st)}|${x.toFixed(2)}|${y.toFixed(2)}`;
+      if (!stood.has(key)) stood.set(key, standAt(st, x, y));
+      return stood.get(key);
+    }
+    function standAt(st, x, y) {
+      const body = build(st, x, y);
+      if (!fits(st, body, y)) return null;
+      const pose = evaluatePose(x, y, body.tilt, body.limbs, true);
+      return { x, y, anchors: body.anchors, tire: KEYS.map((k) => pose.tire[k]), cost: costOf(pose) + sinking(st, body, pose) + odd(st, body.anchors, x, y) + 0.1 };
     }
 
     // The best of them, not too far from where the hips are
@@ -177,7 +204,8 @@
       if (c === undefined) {
         const body = build(st, x, y);
         const ground = noHands(st);
-        c = costOf(evaluatePose(x, y, body.tilt, body.limbs, !ground)) + (fits(st, body, y) ? 0 : 1);
+        const pose = evaluatePose(x, y, body.tilt, body.limbs, !ground);
+        c = costOf(pose) + sinking(st, body, pose) + (fits(st, body, y) ? 0 : 1);
         if (!ground) c += odd(st, body.anchors, x, y);
         passing.set(key, c);
       }
@@ -193,7 +221,8 @@
       const to = pos(i, h);
       const from = st[i] === FREE ? null : pos(i, st[i]);
       const top = [];
-      for (const s of spots(lifted)) {
+      const stay = HUMAN ? standing(lifted, here) : null; // a person reaches from where they are, if they can
+      for (const s of stay ? [stay, ...spots(lifted)] : spots(lifted)) {
         const a = s.anchors[k];
         const d = hypot(to.x - a.x, to.y - a.y);
         if (d > fullReach * REACH || d < shortest[isArm(i)]) continue;
@@ -201,7 +230,10 @@
         const far = Boolean(from) && hypot(from.x - a.x, from.y - a.y) > fullReach * 1.02;
         const travel = hypot(s.x - here.x, s.y - here.y);
         let c = s.cost * (STAY + (far ? opt.far ?? 2 : 0)) + travel * 1.2 + (far ? 0.6 : 0);
-        if (!isArm(i)) c += HUMAN * Math.max(0, to.y - (s.y - 0.36)) * 24; // a high step
+        c += HUMAN * (Math.abs(s.x - here.x) * 2 * (opt.still || 1) + (travel > 0.04 ? 0.5 : 0)); // swinging about, or shuffling
+        // A high step, unless both hands hold you well
+        const held = st[0] >= 0 && st[1] >= 0 && s.tire[0] < 0.03 && s.tire[1] < 0.03;
+        if (!isArm(i)) c += HUMAN * Math.max(0, to.y - (s.y - (held ? 0.12 : 0.36))) * (held ? 12 : 24);
         else if (!noHands(st)) c += HUMAN * Math.max(0, s.y + 0.62 - to.y) * 8; // a low hand
         if (top.length < 5 || c < top[top.length - 1].c) {
           top.push({ c, s, far, travel });
@@ -217,7 +249,7 @@
         if (!found || cost < found.cost) found = { i, k, h, x: s.x, y: s.y, far, tire: s.tire, next, cost };
       }
       if (!found) return null;
-      found.cost += FUSS + (isArm(i) && lifted[2] === FREE && lifted[3] === FREE ? opt.campus || 8 : 0);
+      found.cost += FUSS + (isArm(i) && lifted[2] === FREE && lifted[3] === FREE ? (opt.campus || 8) * (opt.dear || 1) : 0);
       return found;
     }
 
@@ -251,7 +283,7 @@
             }
             if (holds[h].y < from && !opt.down) m.cost += 3;
             m.cost += Math.max(0, holds[h].y - from - 0.75) * 6;
-            if (isArm(i) && (st[2] === FREE || st[3] === FREE)) m.cost += LOOSE;
+            if (isArm(i) && (st[2] === FREE || st[3] === FREE)) m.cost += LOOSE * (opt.dear || 1);
             if (isArm(i) && noHands(st)) m.cost += Math.max(0, m.y + 0.62 - holds[h].y) * 8;
           }
           m.cost += crossed(m.next);
@@ -262,7 +294,7 @@
         if (!isArm(i) && st[i] !== FREE && !noHands(st) && dangle) {
           const next = put(st, i, FREE);
           const s = best(next, here);
-          if (s) out.push({ i, k: KEYS[i], h: FREE, x: here.x, y: here.y, next, cost: (opt.natural ? 1.5 : 0.5) + s.cost * 0.4, drop: true });
+          if (s) out.push({ i, k: KEYS[i], h: FREE, x: here.x, y: here.y, next, cost: (opt.natural ? 1.5 * (opt.dear || 1) : 0.5) + s.cost * 0.4, drop: true });
         }
       }
       if (opt.swap) {
@@ -334,38 +366,50 @@
 
     // The cheapest moves from a stance to one that is a goal: { steps }, or null if there are none.
     // With so many holds that it runs out of patience, the steps go as far as it got.
+    // fall(x, y) is how far you would drop from there (m): on rope, what is hard gets dearer the further that is
+    // tired: how tired each limb is now. It then works out how tired they get, and keeps clear of what would wear one out
     // topY is where the hands are heading, up or down, or `toward` a place to any side; avoid makes moves that went wrong dearer
-    function plan(st0, here, { goal, topY, toward = null, max = 1000, avoid = new Map(), weight = 3, down = false }) {
+    function plan(st0, here, { goal, topY, toward = null, max = 700, avoid = new Map(), weight = 3, down = false, fall = null, tired = null }) {
       const height = (h) => (h >= 0 ? holds[h].y : 0.9);
       const away = (h) => (h >= 0 ? hypot(holds[h].x - toward.x, holds[h].y - toward.y) : hypot(here.x - toward.x, 0.9 - toward.y));
       const left = (st) => weight * Math.max(0, toward ? away(st[0]) + away(st[1]) - 0.5 : (down ? -1 : 1) * (topY * 2 - height(st[0]) - height(st[1])) - 0.5);
       const open = heap();
-      open.push({ st: st0, here, spent: 0, f: left(st0), step: null });
+      open.push({ st: st0, here, spent: 0, f: left(st0), step: null, tired, worst: 0 });
       const seen = new Set();
       const stepsTo = (e) => (e.step ? [...stepsTo(e.before), e.step] : []);
       let closest = null;
       for (let e = open.pop(); e; e = open.pop()) {
         if (seen.size >= max) {
           const gain = left(st0) - closest.left;
-          return gain > weight * 0.2 ? { steps: stepsTo(closest.e) } : null;
+          return gain > weight * 0.2 ? { steps: stepsTo(closest.e), worst: closest.e.worst } : null;
         }
         const key = pack(e.st);
         if (seen.has(key)) continue;
         seen.add(key);
-        if (goal(e.st)) return { steps: stepsTo(e) };
+        if (goal(e.st)) return { steps: stepsTo(e), worst: e.worst };
         const settled = e.st.every((h) => h !== FREE);
         if (!closest || (settled && left(e.st) < closest.left)) closest = { e, left: left(e.st) };
         for (const m of moves(e.st, e.here)) {
           const to = pack(m.next);
           if (seen.has(to)) continue;
-          const spent = e.spent + m.cost + (avoid.get(`${key}>${to}`) || 0);
-          open.push({ st: m.next, here: { x: m.x, y: m.y }, spent, f: spent + left(m.next), step: { ...m, from: e.st }, before: e });
+          const drop = fall ? Math.max(0, fall(m.x, m.y) - 1.2) : 0;
+          const risk = drop * (0.25 + Math.max(0, ...(m.tire || [])) * 14);
+          let [after, worn, worst] = [null, 0, e.worst];
+          if (e.tired) {
+            const time = 1.5 + 0.8 * hypot(m.x - e.here.x, m.y - e.here.y);
+            after = e.tired.map((t, i) => Math.min(1.2, Math.max(0, t + (m.tire ? m.tire[i] : 0) * time)));
+            const most = Math.max(...after);
+            worst = Math.max(worst, most);
+            worn = Math.max(0, most - 0.55) * 25;
+          }
+          const spent = e.spent + m.cost + risk + worn + (avoid.get(`${key}>${to}`) || 0);
+          open.push({ st: m.next, here: { x: m.x, y: m.y }, spent, f: spent + left(m.next), step: { ...m, from: e.st }, before: e, tired: after, worst });
         }
       }
       return null;
     }
 
-    return { plan, move, spots, best, build, pos, floor };
+    return { natural: Boolean(opt.natural), plan, move, spots, best, build, pos, floor };
   }
 
   // Takes out the entry with the smallest f first

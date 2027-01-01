@@ -31,5 +31,5 @@ for (; Date.now() < until; n++) {
   if (better(go, best)) best = { ...go, n };
 }
 console.log((map.name || name.split('/').pop()).padEnd(24), `${topped}/${n} topped`, best.ok
-  ? `best: go ${best.n}, ${best.time.toFixed(0)}s, effort ${best.effort.toFixed(0)}, ${best.slips} slips`
+  ? `best: go ${best.n}, ${best.time.toFixed(0)}s, effort ${best.effort.toFixed(0)}, ${best.slips} slips, looks ${best.real}% real`
   : `highest ${best.height.toFixed(2)} m`, `film ${best.climb ? 'yes' : 'NO'}`, JSON.stringify(why));
