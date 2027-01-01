@@ -33,7 +33,8 @@
   // The wall layout (see level.js). The editor changes `level` and calls applyLevel().
   let level = window.ChalkMaps.wall(); // every loaded map, side by side
   let HOLDS = [];
-  let boardsAt = null; // where the bare wall with the hangboards starts, if this wall has them
+  let boardsAt = null; // where the piece of wall with the hangboards starts, if this wall has them...
+  let ropeAt = null;   // ...and the one with the climbing rope
   let bounds = null;  // edges of the board, from what is on it
   let editing = false;
   let selected = -1;  // block picked in the editor
@@ -96,11 +97,10 @@
   function applyLevel() {
     HOLDS = level.holds.map((h, i) => ({ ...h, id: `b${i}`, r: radiusOf(h), marks: marksOf(h), spots: { hand: spotsOf(h, 'hand'), foot: spotsOf(h, 'foot') } }));
     bounds = window.ChalkLevel.bounds(level);
-    boardsAt = level.boards ? bounds.left : null;
-    if (boardsAt === null) return;
-    HOLDS.push(...window.ChalkBoards.gripsAt(boardsAt).map((h) => ({ ...h, marks: marksOf(h) })));
-    HOLDS.push(...window.ChalkBoards.ropeGrips());
-    bounds.left -= window.ChalkBoards.ROOM;
+    boardsAt = level.gear?.boards ?? null;
+    ropeAt = level.gear?.rope ?? null;
+    if (boardsAt !== null) HOLDS.push(...window.ChalkBoards.gripsAt(boardsAt).map((h) => ({ ...h, marks: marksOf(h) })));
+    if (ropeAt !== null) HOLDS.push(...window.ChalkBoards.ropeGrips());
   }
   applyLevel();
 
@@ -240,7 +240,7 @@
       hooked: null,       // which belay is clipped to the waist
       reels: reeledIn(),  // cords that are not where they wait, by belay: { x, y, up }
       swing: { lean: 0, spin: 0, tail: 0, tailSpin: 0, bend: Infinity }, // the climbing rope (swingStep)
-      brushes: freshBrushes(), // for the holds; none if this wall has no boulder
+      brushes: freshBrushes(), // for the holds; none if they are hidden
       litter: [],         // quickdraws dropped, on their way to the mat or lying on it
       deadly: false,      // the fall under way is from too high
       pain: 0,            // 0..1: how much it will hurt your legs
@@ -773,7 +773,7 @@
 
   // The climbing rope in the gym (RULES.md MK9). With you on it, you and the rope turn round its top as one, so nothing in
   // between is pulled about. Below your lowest hand or foot its `tail` trails behind
-  const swingTop = () => ({ x: window.ChalkBoards.ropeX(boardsAt), y: window.ChalkBoards.ROPE.up });
+  const swingTop = () => ({ x: window.ChalkBoards.ropeX(ropeAt), y: window.ChalkBoards.ROPE.up });
   function swingAt(down) {
     const { lean, tail, bend } = state.swing;
     const top = swingTop();
@@ -783,7 +783,7 @@
   }
   // Its grips go where it is now, and whoever is on them
   function placeSwing() {
-    if (boardsAt === null) return;
+    if (ropeAt === null) return;
     for (const hold of HOLDS) {
       if (!hold.swings) continue;
       const at = swingAt(hold.down);
@@ -793,7 +793,7 @@
     }
   }
   function swingStep(dt) {
-    if (boardsAt === null || !dt) return;
+    if (ropeAt === null || !dt) return;
     const swing = state.swing;
     const top = swingTop();
     const limbs = LIMB_KEYS.map((k) => state.limbs[k]);
@@ -3844,7 +3844,7 @@
       hand: Boolean(state.input.dial), time: state.time,
     });
     drawHolds();
-    if (boardsAt !== null) window.ChalkBoards.drawRope(ctx, boardsAt, swingAt, worldToScreenX, worldToScreenY, view.scale);
+    if (ropeAt !== null) window.ChalkBoards.drawRope(ctx, ropeAt, swingAt, worldToScreenX, worldToScreenY, view.scale);
     // Bolts and belays are always on the wall. The ones in use go in front
     const roped = !editing && level.rope;
     if (!roped) drawFixtures();

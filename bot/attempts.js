@@ -20,7 +20,8 @@
 
   // What localStorage has to hold for the wall to be just this map
   const storeFor = (map, rope) => ({
-    'chalk.maps': JSON.stringify([{ kind: 'own', name: 'bot', data: map }]),
+    'chalk.maps': JSON.stringify([{ kind: 'own', name: 'bot', data: map },
+      ...['rope', 'boards', 'brushes'].map((gear) => ({ kind: 'gear', gear, hidden: true }))]),
     'chalk.rope': JSON.stringify(rope),
   });
 

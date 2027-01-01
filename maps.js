@@ -27,6 +27,15 @@
     { id: 'upside-down', name: 'Upside Down' },
     { id: Board.ID, name: 'Light Board' },
   ];
+  // Which of them are boulders. The maps themselves may not be here yet when this is needed
+  const BOULDERS = ['the-cave', 'high-rock', 'pebbles', 'pendulum', 'leap', 'upside-down', Board.ID];
+  // Other things of the gym have a place in the list too: to hang on, or to clean with. `wide` is how much wall they need (m)
+  const GEAR = [
+    { id: 'rope', name: 'Climbing Rope', what: 'to swing on', wide: global.ChalkBoards.WIDE.rope },
+    { id: 'boards', name: 'Hangboards', what: 'to hang on', wide: global.ChalkBoards.WIDE.boards },
+    { id: 'brushes', name: 'Brushes', what: 'to clean the holds', wide: 0.8 },
+  ];
+  const gearOf = (e) => (e?.kind === 'gear' ? GEAR.find((g) => g.id === e.gear) : undefined);
   // Built-in maps once held several routes each. Old walls and links still name them
   const SPLIT = {
     grade5: ['first-steps', 'blue-sky'],
@@ -36,6 +45,7 @@
     boulders: ['the-cave', 'high-rock', 'pebbles'],
   };
   const GAP = 1;       // bare wall between two maps (m): little enough to see the first holds of the next one
+  const CLOSE = 0.5;   // the same beside the brushes, which hang next to something
   const EMPTY = 4;     // width of a map with nothing on it yet (m)
   const C = global.ChalkClimbs;
   const LISTS = ['holds', 'labels', 'belays', 'bolts', 'anchors', 'images'];
@@ -79,6 +89,7 @@
   for (const b of BUILTIN) {
     if (!list.some((e) => e.kind === 'builtin' && e.builtin === b.id)) list.push({ ...builtinEntry(b.id), hidden: true });
   }
+  list = list.filter((e) => e.kind !== 'gear' || gearOf(e)); // from a newer game
   let warned = false; // said once, until saving works again
   function persist() {
     const saved = write('chalk.maps', list);
@@ -92,9 +103,23 @@
   let staked = [];    // your climbs that this edit can end
   let spans = [];     // where each map landed on the wall: { left, right, start }, or null while hidden
 
-  const nameOf = (e) => (e.kind === 'builtin' ? BUILTIN.find((b) => b.id === e.builtin)?.name || e.builtin : e.name);
+  const nameOf = (e) => (gearOf(e) ? gearOf(e).name : e.kind === 'builtin' ? BUILTIN.find((b) => b.id === e.builtin)?.name || e.builtin : e.name);
   const dataOf = (e) => (e.kind === 'builtin' ? cache[e.builtin] : e.data);
 
+  // A wall from before these had a place in the list gets them where they hung: at the left end, and the brushes by the
+  // first built-in boulder
+  {
+    const spot = read('chalk.spot'); // where you stood counts the maps
+    const put = (gear, at) => {
+      if (list.some((e) => e.gear === gear)) return;
+      list.splice(at, 0, { kind: 'gear', gear });
+      if (spot && spot.map >= at) write('chalk.spot', Object.assign(spot, { map: spot.map + 1 }));
+    };
+    put('boards', 0);
+    put('rope', 0);
+    const boulder = list.findIndex((e) => !e.hidden && BOULDERS.includes(e.builtin));
+    put('brushes', boulder >= 0 ? boulder : list.length);
+  }
   const isBoard = (e) => e.kind === 'builtin' && e.builtin === Board.ID;
 
   function mapOf(entry) {
@@ -115,32 +140,37 @@
   }, [0, 0]);
 
   function compose() {
-    const wall = { version: 1, spawn: { x: 2 }, rope, holds: [], labels: [], belays: [], bolts: [], anchors: [], images: [] };
+    const wall = { version: 1, spawn: { x: 2 }, rope, holds: [], labels: [], belays: [], bolts: [], anchors: [], images: [], gear: {} };
     let cursor = 0;
+    let brushed = false; // the last thing was the brushes
     let before = null; // how far the labels of the map on the left stick out
     spans = list.map((entry) => {
       if (entry.hidden) return null;
       const map = mapOf(entry);
       const xs = LISTS.flatMap((k) => (map[k] || []).map((i) => i.x));
+      const gear = gearOf(entry);
       const board = isBoard(entry) && xs.length > 0; // it also needs wall for its controls
-      const min = board ? -Board.ROOM.left : xs.length ? Math.min(...xs) : 0;
-      const width = board ? Board.ROOM.left + Board.ROOM.right : xs.length ? Math.max(...xs) - min : EMPTY;
+      const min = gear ? 0 : board ? -Board.ROOM.left : xs.length ? Math.min(...xs) : 0;
+      const width = gear ? gear.wide : board ? Board.ROOM.left + Board.ROOM.right : xs.length ? Math.max(...xs) - min : EMPTY;
       const [out, after] = overhang(map, min, min + width);
-      if (before !== null) cursor += Math.max(GAP, before + out); // labels never run into each other
+      if (before !== null) cursor += Math.max(gear?.id === 'brushes' || brushed ? CLOSE : GAP, before + out); // labels never run into each other
       before = after;
+      brushed = gear?.id === 'brushes';
       const shift = (x) => Math.round((x + cursor - min) * 100) / 100;
       for (const k of LISTS) wall[k].push(...(map[k] || []).map((i) => ({ ...i, x: shift(i.x) })));
       if (board) wall.lightboard = { x: shift(0) };
-      const span = { left: cursor, right: cursor + width, start: shift(map.spawn.x), shift: Math.round((cursor - min) * 100) / 100, bolts: Boolean(map.bolts.length || map.anchors.length) };
+      if (gear?.id === 'brushes') wall.brushes = { x: cursor + 0.9 };
+      else if (gear) wall.gear[gear.id] = cursor;
+      const span = { left: cursor, right: cursor + width, start: gear ? cursor + width / 2 : shift(map.spawn.x), shift: Math.round((cursor - min) * 100) / 100, bolts: Boolean(map.bolts.length || map.anchors.length) };
       cursor += width;
       return span;
     });
-    const first = spans.find(Boolean);
-    if (first) wall.spawn.x = first.start;
-    // The brushes for the holds hang on the bare wall just before the first boulder (RULES.md MK4)
-    const boulder = spans.find((s, i) => s && !L.styles(mapOf(list[i])).boulder);
-    if (boulder) wall.brushes = { x: boulder.left };
-    wall.boards = Boolean(first); // the hangboards, on the bare wall before the first map (boards.js)
+    const there = spans.filter(Boolean);
+    const first = spans.find((s, i) => s && !gearOf(list[i])) || there[0]; // you start at a map
+    if (first) {
+      wall.spawn.x = first.start;
+      wall.ends = [there[0].left, there[there.length - 1].right];
+    }
     return wall;
   }
 
@@ -416,7 +446,7 @@
     function render() {
       $('mapsList').replaceChildren(...list.map((entry, i) => {
         const row = document.createElement('div');
-        const builtin = entry.kind === 'builtin';
+        const builtin = entry.kind === 'builtin' || Boolean(gearOf(entry)); // comes with the game
         row.className = `map-row${builtin ? ' builtin' : ''}${entry.hidden ? ' off' : ''}`;
         const grip = iconButton('grip', `Drag to move ${nameOf(entry)}, or use the up and down keys`);
         grip.className = 'grip';
@@ -439,8 +469,10 @@
         const { total, done } = C.progress(map);
         const [state, text] = !total ? ['open', 'no finish'] : done === total ? ['done', '✓ climbed']
           : done ? ['part', `${done}/${total} climbed`] : ['todo', 'not climbed yet'];
+        const gear = gearOf(entry);
         const source = builtin ? 'built-in' : entry.kind === 'url' ? 'from a link' : entry.shared ? 'shared with you' : 'yours';
-        tag.append(
+        if (gear) tag.textContent = `${gear.what}${entry.hidden ? ' · hidden' : ''}`;
+        else tag.append(
           styleIcons(stylesOf(map)),
           Object.assign(document.createElement('b'), { className: state, textContent: text }),
           ` · ${source}${entry.hidden ? ' · hidden' : ''}`,
@@ -450,7 +482,7 @@
           grip,
           name,
           ...(builtin ? [] : [iconButton('edit', 'Edit', () => { overlay.classList.add('hidden'); edit(i); })]),
-          ...(isBoard(entry) ? [] : [iconButton('share', 'Share a link', () => share(entry)),
+          ...(isBoard(entry) || gear ? [] : [iconButton('share', 'Share a link', () => share(entry)),
           iconButton('copy', 'Make your own copy', () => {
             const called = ownName(`${nameOf(entry)} copy`);
             if (called) add({ kind: 'own', name: called, from: entry.builtin || entry.from, data: plain(mapOf(entry)) });
@@ -607,7 +639,7 @@
           entry = { kind: 'url', url, name: data.name || 'Shared map', data };
         }
         const what = (data) => JSON.stringify(plain(clean(data)));
-        const same = list.findIndex((e) => JSON.stringify(plain(mapOf(e))) === what(entry.data));
+        const same = list.findIndex((e) => !gearOf(e) && JSON.stringify(plain(mapOf(e))) === what(entry.data));
         if (same >= 0) {
           C.absorb(entry.data.climbs); // you have the map already: keep the proof that came with it
           return goTo(same);
@@ -743,7 +775,7 @@
     ready = updateBuiltins().then((changed) => {
       $('loading').classList.add('hidden');
       if (changed && editing === null) {
-        show(indexAt(0));
+        show(-1); // the start
         returnToSpot(); // the maps have only just arrived
       }
       importLink(); // after the built-ins, so it is not walked away from
@@ -788,6 +820,7 @@
       const entry = list[index];
       if (!entry) return false;
       if (again !== undefined && (entry.kind === 'builtin' || nameOf(entry) !== again)) return false;
+      if (gearOf(entry)) return false;
       if (isBoard(entry)) {
         global.alert('The light board has no editor. Stand on its mat and tap the holds to light them.');
         return null;

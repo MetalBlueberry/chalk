@@ -1,4 +1,5 @@
-/* Chalk — the hangboards on the bare wall at the left end of the gym: nothing to win, just something to hang on.
+/* Chalk — the hangboards and the climbing rope: nothing to win, just something to hang on. Each has its own place on the
+ * wall, in the list of maps (maps.js).
  * Their grips are holds like any other (holds.js), so they hold, tire and take chalk the same. Only their looks are here.
  */
 (function (global) {
@@ -109,9 +110,9 @@
     bars('Thin bars', 0, 0.032, { kind: 'edge', sloper: true }),
   ];
 
-  const ROOM = 6.5; // the bare wall they need, with the climbing rope (m)
-  // Where each hangs, on a wall whose first route leaves off at x. `at` is seen from the last one
-  const placed = (x) => BOARDS.map((board) => ({ ...board, x: x - 0.35 + board.at }));
+  const WIDE = { boards: 3.2, rope: 1.24 }; // how much wall each needs (m). The rope swings out over more, past the gap to the next
+  // Where each hangs, when their piece of wall starts at x. `at` is seen from the last one
+  const placed = (x) => BOARDS.map((board) => ({ ...board, x: x + 2.93 + board.at }));
 
   // Their grips as holds of the game. The rock of the hold is moved so that the fingers end up right on the wood
   const gripsAt = (x) => placed(x).flatMap((board, b) => board.grips.map(({ u, v, ...kind }, i) => {
@@ -125,10 +126,10 @@
     for (const board of placed(x)) board.draw(pen(ctx, toX(board.x), toY(board.up), scale));
   }
 
-  // The climbing rope, last before the end of the wall: thick, with wooden knobs, on an arm of wood. How it moves is in
+  // The climbing rope: thick, with wooden knobs, on an arm of wood. How it moves is in
   // game.js. A hand or foot can take it almost anywhere: its grips are this close together, each `down` from where it hangs
   const ROPE = { up: 3.65, length: 3.2, every: 0.1, first: 0.3, knobs: 0.4 };
-  const ropeX = (x) => x - 4.7; // room to swing on both sides
+  const ropeX = (x) => x + WIDE.rope / 2;
   const ropeGrips = () => Array.from({ length: Math.round((ROPE.length - ROPE.first) / ROPE.every) + 1 }, (_, i) => ({
     id: `r${i}`, color: 'yellow', shape: 0, board: true, swings: true, r: 0.05, down: ROPE.first + i * ROPE.every,
     x: 0, y: 0, spots: { hand: [{ x: 0, y: 0, turn: 0 }], foot: [{ x: 0, y: 0, turn: 0 }] },
@@ -168,5 +169,5 @@
     knob(ROPE.length, 0.085);
   }
 
-  global.ChalkBoards = { BOARDS, ROOM, ROPE, placed, gripsAt, draw, ropeX, ropeGrips, drawRope };
+  global.ChalkBoards = { BOARDS, WIDE, ROPE, placed, gripsAt, draw, ropeX, ropeGrips, drawRope };
 })(typeof window === 'undefined' ? globalThis : window);

@@ -80,7 +80,7 @@
   // The board is just what is on it, with a margin round the edges. It ends there for all to see (RULES.md R1a)
   function bounds(level) {
     const items = [...level.holds, ...level.labels, ...level.belays, ...level.bolts, ...level.anchors, ...(level.images || [])];
-    const xs = [level.spawn.x, ...items.map((i) => i.x)];
+    const xs = [level.spawn.x, ...items.map((i) => i.x), ...(level.ends || [])]; // where the first and last thing of the gym end
     const wide = level.labels.map(({ x, text }) => [x, text.length * 0.05 + 0.22]); // and no label behind it
     return {
       left: Math.min(Math.min(...xs) - 1.18, ...wide.map(([x, half]) => x - half)),
