@@ -368,25 +368,33 @@
       render();
     }
 
-    // Goes to a map, bringing it back to the wall if it was hidden
-    function goTo(index) {
+    // Puts a map on the wall if it is not there yet. You stay where you are, on the map you are on
+    function bring(index) {
+      if (spans[index] && !list[index].hidden) return;
+      const here = list[indexAt(game.x)];
+      const left = spans[indexAt(game.x)]?.left;
+      const along = game.x - left;
       delete list[index].hidden;
       persist();
+      game.setLevel(wall());
+      const now = spans[list.indexOf(here)]?.left;
+      if (now !== undefined && now !== left) game.travel(now + along); // the wall moved under you
+    }
+    // Goes to a map, bringing it back to the wall if it was hidden
+    function goTo(index) {
+      bring(index);
+      persist();
       overlay.classList.add('hidden');
-      show(index);
+      walkTo(index);
+    }
+    function walkTo(index) {
+      if (spans[index]) game.walkTo(spans[index].start, nameOf(list[index]));
     }
     // A lesson needs this built-in map: it is put back on the wall if it was hidden. Says where it is, or null
     place = (id) => {
       const index = list.findIndex((e) => e.kind === 'builtin' && e.builtin === id);
       if (index < 0) return null;
-      if (list[index].hidden) {
-        const here = indexAt(game.x);
-        const along = game.x - (spans[here]?.left ?? 0);
-        delete list[index].hidden;
-        persist();
-        game.setLevel(wall());
-        if (spans[here]) game.travel(spans[here].left + along); // you have not moved
-      }
+      bring(index);
       return { ...spans[index], name: nameOf(list[index]) };
     };
     const goToBuiltin = (id) => goTo(list.findIndex((e) => e.kind === 'builtin' && e.builtin === id));
@@ -410,9 +418,7 @@
     function add(entry) {
       unpack(entry);
       list.push(entry);
-      persist();
-      overlay.classList.add('hidden');
-      show(list.length - 1);
+      goTo(list.length - 1);
     }
 
     const ownName = (fallback) => (global.prompt('Name of the map', fallback) || '').trim().slice(0, 40);
@@ -780,13 +786,12 @@
 
     // Travel
     const step = (by) => () => {
-      const index = nextTo(indexAt(game.x), by);
-      if (spans[index]) game.travel(spans[index].start);
-      showPlace();
+      const index = nextTo(indexAt(game.bound), by); // a tap on the way goes one further
+      if (index >= 0) walkTo(index);
     };
     // The name of the map you are on, and an arrow for each side that has another
     function showPlace() {
-      const index = indexAt(game.x);
+      const index = indexAt(game.bound);
       const title = list[index] ? nameOf(list[index]) : 'Maps';
       if ($('mapNameText').textContent !== title) $('mapNameText').textContent = title;
       $('mapNameBtn').classList.toggle('builtin', list[index]?.kind === 'builtin');

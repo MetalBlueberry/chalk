@@ -57,7 +57,7 @@
   const MARKS_KEPT = 'chalk.marks';
   const MOST_KEPT = 6000; // marks in all, about 120 kB. Past that, the holds not used for longest lose theirs
   const marksOn = new Map();
-  let lessonWalk = null; // where you and your partner are walking to, for a lesson in the gym (walkToLesson)
+  let trip = null;       // where you are on your way to (setOff)
   let marksNew = false;   // some are not saved yet
   let marksSaved = 0;     // how long ago they were (s)
   try {
@@ -2025,7 +2025,7 @@
   }
 
   // On the mat with nothing tied, held or clipped, so your partner can come or go
-  const canAskRope = () => !show && !editing && !test && !coach && state.mode === 'playing' && state.isOnFloor &&
+  const canAskRope = () => !show && !trip && !editing && !test && !coach && state.mode === 'playing' && state.isOnFloor &&
     !state.knot && !state.rope.tied && !state.rope.carry && state.hooked === null && !state.cord;
 
   // The rope is out only if you asked for it, and the map you stand on has bolts and an anchor: on a boulder your partner leaves
@@ -2928,42 +2928,60 @@
     return Math.abs(x - state.pelvisX) < 0.001 && state.back === back;
   }
 
-  // You and your partner go along the mat to where a lesson starts. When it is far the way is cut, as in a film: you
-  // walk off, the view goes dark with the name of the place on it, and you walk the last steps (RULES.md T2)
-  const LESSON_FAR = 6;  // from here on it is cut (m)
+  // Going to another place of the gym, alone or with your partner: along the mat at a normal pace. A long way is cut, as in a
+  // film: you walk off, the view goes dark with the name of the place on it, and you walk the last steps. From up on the
+  // wall it goes dark at once (RULES.md M13)
+  const TRIP_FAR = 6;    // from here on it is cut (m)
   const LAST_STEPS = 2;  // what you still walk after it (m)
   const CUT = { out: 1, dark: 1.35, light: 1.95, end: 2.3 }; // starts to go dark, is dark, starts to clear, is clear (s)
-  function planLessonWalk(x, partner, name) {
-    const way = Math.abs(x - state.pelvisX);
-    const far = way > LESSON_FAR;
+  // partner: where they go, or null if they stay out of it. hasty: you have hardly set off when it goes dark
+  function setOff(x, { name, rope, partner = null, hasty = false }) {
+    const dark = tripDark(); // already on the way somewhere else
+    const { pelvisX, camX, camBottom, belayer } = state;
+    const aloft = !state.isOnFloor || state.mode !== 'playing';
+    const way = Math.abs(x - pelvisX);
     const pace = CONFIG.belayerSpeed;
-    // Your partner may have to catch up with you
-    const hurry = Math.abs(partner - state.belayer.x) / Math.max(2.5, way / pace);
-    return { x, partner, name, far, time: 0, pace, hurry: far ? pace : Math.max(pace, hurry) };
-  }
-  function walkToLesson(dt) {
-    const walk = lessonWalk;
-    const was = walk.time;
-    walk.time += dt;
-    if (walk.far && was < CUT.dark && walk.time >= CUT.dark) {
-      const back = LAST_STEPS * Math.sign(walk.x - state.pelvisX);
-      const { camBottom } = state;
-      resetGame(walk.x - back);
-      Object.assign(state, { camBottom, back: 0, belayer: { x: walk.partner - back, here: true } });
-      state.camX = cameraTargetX();
+    if (!aloft && !dark) {
+      level = { ...level, rope };
+      resetGame(pelvisX); // with nothing on you
+      Object.assign(state, { camX, camBottom, back: 0 });
+      if (belayer.here) state.belayer = belayer;
     }
-    const waiting = walk.far && walk.time >= CUT.dark && walk.time < CUT.light; // nobody sees you walk
-    const you = stroll(waiting ? state.pelvisX : walk.x, dt, 0, walk.pace);
-    const partner = walkYou(waiting ? state.belayer.x : walk.partner, dt, walk.hurry);
+    const cut = aloft || dark > 0 || way > TRIP_FAR;
+    // Your partner may have to catch up with you
+    const hurry = partner === null || cut ? pace : Math.max(pace, Math.abs(partner - belayer.x) / Math.max(2.5, way / pace));
+    const time = dark ? CUT.out + dark * (CUT.dark - CUT.out) - 0.001 : aloft ? CUT.out : hasty ? CUT.out - 0.4 : 0;
+    trip = { x, name, rope, partner, cut, time, pace, hurry };
+  }
+  function tripStep(dt) {
+    const was = trip.time;
+    trip.time += dt;
+    if (trip.cut && was < CUT.dark && trip.time >= CUT.dark) {
+      const way = trip.x - state.pelvisX;
+      const back = Math.sign(way) * Math.min(LAST_STEPS, Math.abs(way));
+      const { camBottom, isOnFloor } = state;
+      level = { ...level, rope: trip.rope };
+      resetGame(trip.x - back);
+      Object.assign(state, { back: 0, camX: cameraTargetX() });
+      if (isOnFloor) state.camBottom = camBottom;
+      if (trip.partner !== null) state.belayer = { x: trip.partner - back, here: true };
+    }
+    const hidden = trip.cut && trip.time >= CUT.dark && trip.time < CUT.light; // nobody sees you walk
+    const up = !state.isOnFloor || state.mode !== 'playing'; // still on the wall while it goes dark
+    const there = !hidden && !up && stroll(trip.x, dt, 0, trip.pace);
+    const both = trip.partner === null || (!hidden && !up && walkYou(trip.partner, dt, trip.hurry));
     showTick(dt);
-    if (you && partner && !waiting && (!walk.far || walk.time >= CUT.end)) lessonWalk = null;
+    if (there && both && (!trip.cut || trip.time >= CUT.end)) trip = null;
   }
 
-  // The dark of the cut, over the wall
+  // How dark the view is, 0..1
+  function tripDark() {
+    if (!trip?.cut) return 0;
+    const { time } = trip;
+    return Math.min(clamp((time - CUT.out) / (CUT.dark - CUT.out), 0, 1), clamp((CUT.end - time) / (CUT.end - CUT.light), 0, 1));
+  }
   function drawCut() {
-    if (!lessonWalk?.far) return;
-    const { time, name } = lessonWalk;
-    const dark = Math.min(clamp((time - CUT.out) / (CUT.dark - CUT.out), 0, 1), clamp((CUT.end - time) / (CUT.end - CUT.light), 0, 1));
+    const dark = tripDark();
     if (!dark) return;
     ctx.save();
     ctx.globalAlpha = dark;
@@ -2973,7 +2991,7 @@
     ctx.font = `900 24px ${ROUNDED}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(name, view.width / 2, view.wallHeightPx / 2, view.width - 32);
+    ctx.fillText(trip.name, view.width / 2, view.wallHeightPx / 2, view.width - 32);
     ctx.restore();
   }
 
@@ -3301,7 +3319,7 @@
   }
 
   function onPointerDown(e) {
-    if (editing || show || lessonWalk) return; // the editor has its own gestures, and a playback none
+    if (editing || show || trip) return; // the editor has its own gestures, and a playback none
     if (state.mode !== 'playing') return;
     if (state.input.pointerId !== null) return; // single active touch drag for v1
     if (state.knot) return knotDown(e, getCanvasPoint(e));
@@ -3864,7 +3882,7 @@
   canvas.addEventListener('pointerdown', onPointerDown);
   canvas.addEventListener('wheel', (e) => {
     const pt = getCanvasPoint(e);
-    if (editing || show || lessonWalk || state.knot || state.mode !== 'playing' || state.input.pointerId !== null || hitTestPad(pt.x, pt.y).type !== 'wall') return;
+    if (editing || show || trip || state.knot || state.mode !== 'playing' || state.input.pointerId !== null || hitTestPad(pt.x, pt.y).type !== 'wall') return;
     e.preventDefault();
     look ||= { fingers: new Map() };
     look.active = true;
@@ -5043,7 +5061,7 @@
     // The arrows to the next maps go as soon as you touch the wall, or while the knot needs the screen
     mapNavEl.classList.toggle('climbing', !state.isOnFloor || Boolean(state.knot));
     // Your partner can only show you while you stand on the mat
-    howBtn.classList.toggle('hidden', Boolean(show || editing || test || coach || state.knot) || state.mode !== 'playing' || !state.isOnFloor);
+    howBtn.classList.toggle('hidden', Boolean(show || trip || editing || test || coach || state.knot) || state.mode !== 'playing' || !state.isOnFloor);
     howBtn.classList.toggle('up', Boolean(call)); // above the shout, when there is one
     boardBtn.classList.toggle('hidden', !canSet() || Math.abs(state.pelvisX - level.lightboard.x) > Board.ROOM.left);
     askRopeBtn.classList.toggle('hidden', !canAskRope() || !window.ChalkMaps.canRope(state.pelvisX));
@@ -5298,7 +5316,7 @@
 
     if (show) window.ChalkClimbs.play(guideIsOpen() ? 0 : dt);
     else if (!editing && !guideIsOpen()) {
-      if (lessonWalk) walkToLesson(dt);
+      if (trip) tripStep(dt);
       else updatePhysicsAndEnergy(dt);
       if (coach) coach.tick(dt);
       else window.ChalkClimbs.record(dt);
@@ -5370,23 +5388,18 @@
       window.ChalkClimbs.stop();
       window.ChalkClimbs.end(null); // nothing from before the lesson goes on after it
       test = null;
-      const { pelvisX, camX, camBottom, belayer } = state;
-      level = { ...level, rope };
-      resetGame(pelvisX);
+      endOverlayEl.classList.add('hidden');
       const far = view.width / view.scale / 2 + 0.4;
-      Object.assign(state, {
-        camX, camBottom, back: 0,
-        belayer: belayer.here ? belayer : { x: wayOut(1, pelvisX - far, pelvisX + far), here: true },
-      });
-      lessonWalk = planLessonWalk(x, partner, name);
+      if (!state.belayer.here) state.belayer = { x: wayOut(1, state.pelvisX - far, state.pelvisX + far), here: true };
+      setOff(x, { name, rope, partner });
       coach = teacher;
     },
-    get walking() { return lessonWalk !== null; },
+    get walking() { return trip !== null; },
     get watching() { return show !== null; },
     // You stay where you are, and the game goes on as always
     leave(text) {
       coach = null;
-      lessonWalk = null;
+      if (state.isOnFloor) trip = null; // else it still has to bring you down
       state.say = text ? { text, life: 4, urgent: false } : null;
       state.lookX = null;
       if (state.belayer.demo) state.belayer.demo = { fall: 0 }; // they were showing something up there
@@ -5443,9 +5456,24 @@
     },
     select(index) { selected = index; },
     get x() { return state.pelvisX; },
-    // Quick travel: stand on the mat at x
+    // Where you are going, or are
+    get bound() { return trip ? trip.x : state.pelvisX; },
+    // Quick travel: you walk to x, and your partner with you if they hold your rope
+    walkTo(x, name) {
+      window.ChalkClimbs.stop();
+      window.ChalkClimbs.end(null);
+      test = null;
+      endOverlayEl.classList.add('hidden');
+      showBanner('');
+      const rope = ropeWanted(x);
+      const { belayer, pelvisX } = state;
+      const side = belayer.x < pelvisX ? -1 : 1;
+      setOff(x, { name, rope, partner: rope && belayer.here ? clamp(x + side, bounds.left + 0.4, bounds.right - 0.53) : null, hasty: true });
+    },
+    // Stand on the mat at x, there and then: when the wall itself changes, and for the bot
     travel(x) {
       window.ChalkClimbs.stop();
+      trip = null;
       test = null;
       endOverlayEl.classList.add('hidden');
       showBanner('');
@@ -5672,6 +5700,7 @@
       selected = -1;
       endOverlayEl.classList.add('hidden');
       stopLooking();
+      trip = null;
       editing = on;
       state.knot = null;
       if (on) showBanner('');
