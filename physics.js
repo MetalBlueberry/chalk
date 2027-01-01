@@ -56,7 +56,7 @@
     dragBoost: 3,             // ...counts this many times over for the rest of the way
     sweatRate: 0.07,          // chalk, then sweat, on a hand in the red: from chalked to soaked in about 14 s; slower the less it works
     sweatPenalty: 1,          // extra fatigue at full sweat: 1 = tires twice as fast
-    chalkTime: 0.9,           // seconds a hand stays in the bag to get dry
+    chalkTime: 0.9,           // seconds in the bag from soaked to fully chalked; less the less the hand needs
     chalkSnapRadius: 0.16,    // how close a dragged hand has to get to the bag (m)
     jumpHeight: 4,            // JUMP! shows up to here (m, your highest hand or foot). A jump never kills
     deadlySlip: 2.4,          // a fall you did not choose kills from higher than this: you are not ready to land

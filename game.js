@@ -181,7 +181,7 @@
     hoveredBolt: -1,
     clipT: 0,          // 0..1 progress of clipping the rope into a quickdraw
     cleanT: 0,         // 0..1 progress of taking a quickdraw off its bolt
-    chalkT: 0,         // 0..1 progress of chalking up
+    chalkT: 0,         // 0..1 how long the hand has been in the chalk bag: at 1, lifting it there grabs nothing
   });
 
   function resetGame(spawnX = level.spawn.x) {
@@ -217,7 +217,6 @@
       effortRate: 0,
       effortLevel: { LH: 0, RH: 0, LF: 0, RF: 0 }, // last effort level sounded, per limb
       effortSince: 99,    // seconds since the last effort sound
-      atBag: {},          // playback: which hands are in the chalk bag
       say: null,          // what your partner is saying: { text, life, urgent }
       nagIn: 0,           // seconds until they warn you again about your knot
       isOnFloor: true,
@@ -2915,7 +2914,7 @@
     return best;
   }
 
-  // A hand kept in the bag for a moment comes out dry
+  // A hand gets chalk for as long as it is in the bag (RULES.md H3)
   function chalkUp(dt) {
     const inp = state.input;
     if (inp.mode !== 'aiming' || inp.atWaist !== 'chalk' || state.cord?.key === inp.limbKey) return;
@@ -2923,15 +2922,33 @@
     inp.aimTargetX = bag.x; // the bag moves with the hips
     inp.aimTargetY = bag.y;
     const limb = state.limbs[inp.limbKey];
-    if (inp.chalkT >= 1 || dist(limb.x, limb.y, bag.x, bag.y) > 0.1) return;
+    if (dist(limb.x, limb.y, bag.x, bag.y) > BAG_REACH) return;
     inp.chalkT = Math.min(1, inp.chalkT + dt / CONFIG.chalkTime);
-    if (inp.chalkT >= 1) {
-      dryHand(limb);
-      inp.waistUsed = true;
-      spawnChalk(bag.x, bag.y, 26);
-      spawnFloater(bag.x, bag.y + 0.16, 'CHALK!', '#f8fafc');
-      triggerHaptic(20);
-    }
+    if (inp.chalkT >= 1) inp.waistUsed = true;
+    if (!chalkHand(limb, dt)) return;
+    chalkPuff(bag);
+    triggerHaptic(20);
+  }
+
+  const BAG_REACH = 0.1; // a hand this close to the bag is in it (m)
+
+  // Chalking up is wearing off backwards: first the sweat dries, then the chalk covers the hand.
+  // From soaked to fully chalked takes chalkTime. True at the moment it is full
+  function chalkHand(limb, seconds) {
+    if (limb.chalk >= 1) return false;
+    const gain = 2 * seconds / CONFIG.chalkTime;
+    const dried = Math.min(limb.sweat, gain);
+    limb.sweat -= dried;
+    limb.chalk = Math.min(1, limb.chalk + gain - dried);
+    return limb.chalk >= 1;
+  }
+
+  // 0 soaked, 0.5 dry without chalk, 1 fully chalked
+  const chalked = (limb) => (1 - limb.sweat + limb.chalk) / 2;
+
+  function chalkPuff(bag) {
+    spawnChalk(bag.x, bag.y, 26);
+    spawnFloater(bag.x, bag.y + 0.16, 'CHALK!', '#f8fafc');
   }
 
   function dryHand(limb) {
@@ -3990,7 +4007,7 @@
       const colors = { clip: '#facc15', rope: '#38bdf8', tie: '#38bdf8', untie: '#38bdf8', draw: '#c4b5fd', chalk: '#f8fafc' };
       for (const t of waistTargets(inp.limbKey)) {
         const on = inp.atWaist === t.kind;
-        const progress = t.kind === 'chalk' ? inp.chalkT : t.kind === 'draw' || t.kind === 'untie' ? inp.drawT
+        const progress = t.kind === 'chalk' ? chalked(state.limbs[inp.limbKey]) : t.kind === 'draw' || t.kind === 'untie' ? inp.drawT
           : t.kind === 'clip' && state.hooked !== null ? inp.unhookT : 1;
         ring(t, t.kind === 'draw' ? 0.08 : 0.09, colors[t.kind], on, progress);
       }
@@ -4214,7 +4231,7 @@
           : inp.hoveredBolt >= 0 ? 'HANG IT!'
           : state.draws[q.key] ? 'HAS DRAW'
           : inp.atWaist === 'clip' ? (inp.clipLock ? 'HOOKED' : inp.unhookT > 0 ? 'UNCLIPPING…' : 'UNCLIP')
-          : inp.atWaist ? (inp.chalkT >= 1 ? 'DRY!' : 'CHALKING…') : inp.hoveredHold ? 'RELEASE!' : 'AIMING';
+          : inp.atWaist ? (inp.atWaist === 'chalk' && limb.chalk >= 1 ? 'DRY!' : 'CHALKING…') : inp.hoveredHold ? 'RELEASE!' : 'AIMING';
       } else if (advice) status = advice.why;
       else if (limb.pullStrain > 0.25) status = 'STRAIN!';
       else if (limb.sweat > 0.45) status = 'SWEATY';
@@ -4422,23 +4439,14 @@
 
   // Sweat and chalk are not recorded: they follow from where the hands were and how hard they worked
   function showSweat(seconds, audible) {
-    if (seconds < 0) state.atBag = {}; // back to the start
     const bag = chalkBag();
     for (const k of ['LH', 'RH']) {
       const limb = state.limbs[k];
       const holding = spotAt(k, limb.x, limb.y) !== undefined;
-      if (seconds < 0) dryHand(limb);
+      if (seconds < 0) dryHand(limb); // back to the start
       else if (holding) wearHand(limb, seconds);
-      const atBag = !holding && state.cord?.key !== k && state.rope.carry !== k &&
-        dist(limb.x, limb.y, bag.x, bag.y) < 0.1;
-      if (atBag && !state.atBag[k]) {
-        dryHand(limb);
-        if (audible) {
-          spawnChalk(bag.x, bag.y, 26);
-          spawnFloater(bag.x, bag.y + 0.16, 'CHALK!', '#f8fafc');
-        }
-      }
-      state.atBag[k] = atBag;
+      else if (state.cord?.key !== k && state.rope.carry !== k && dist(limb.x, limb.y, bag.x, bag.y) <= BAG_REACH &&
+        chalkHand(limb, seconds) && audible) chalkPuff(bag);
     }
   }
 
