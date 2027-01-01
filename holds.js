@@ -527,5 +527,5 @@
     ctx.stroke();
   }
 
-  global.ChalkHolds = { SEAT, designsOf, paletteFor, radiusOf, randomShape, spotsOf, gripAt, handles, MARKS, addMark, packMarks, unpackMarks, drawHold, stamp, stampHold, drawTip, drawDialArc, drawDialLine };
+  global.ChalkHolds = { SEAT, designsOf, paletteFor, radiusOf, randomShape, spotsOf, gripAt, handles, MARKS, addMark, packMarks, unpackMarks, drawHold, drawMarks, stamp, stampHold, drawTip, drawDialArc, drawDialLine };
 })(typeof window === 'undefined' ? globalThis : window);

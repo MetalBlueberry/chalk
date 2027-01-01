@@ -5,7 +5,7 @@
   'use strict';
 
   // The game's files it needs, in order, and the bot's own
-  const GAME = ['physics.js', 'strain.js', 'holds.js', 'level.js', 'climbs.js', 'maps.js', 'guide.js', 'knot.js', 'game.js'];
+  const GAME = ['physics.js', 'strain.js', 'holds.js', 'boards.js', 'level.js', 'climbs.js', 'maps.js', 'guide.js', 'knot.js', 'game.js'];
   const BOT = ['bot/plan.js', 'bot/climber.js'];
 
   const PERSON = { natural: true, nw: 0.7, reach: 0.98, slack: 0.98, eff: 0.6, stay: 0.9, travel: 1.2, far: 0.5, fuss: 0.8 };

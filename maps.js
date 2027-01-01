@@ -130,6 +130,7 @@
     // The brushes for the holds hang on the bare wall just before the first boulder (RULES.md MK4)
     const boulder = spans.find((s, i) => s && !L.styles(mapOf(list[i])).boulder);
     if (boulder) wall.brushes = { x: boulder.left };
+    wall.boards = Boolean(first); // the hangboards, on the bare wall before the first map (boards.js)
     return wall;
   }
 

@@ -33,6 +33,7 @@
   // The wall layout (see level.js). The editor changes `level` and calls applyLevel().
   let level = window.ChalkMaps.wall(); // every loaded map, side by side
   let HOLDS = [];
+  let boardsAt = null; // where the bare wall with the hangboards starts, if this wall has them
   let bounds = null;  // edges of the board, from what is on it
   let editing = false;
   let selected = -1;  // block picked in the editor
@@ -94,6 +95,10 @@
   function applyLevel() {
     HOLDS = level.holds.map((h, i) => ({ ...h, id: `b${i}`, r: radiusOf(h), marks: marksOf(h), spots: { hand: spotsOf(h, 'hand'), foot: spotsOf(h, 'foot') } }));
     bounds = window.ChalkLevel.bounds(level);
+    boardsAt = level.boards ? bounds.left : null;
+    if (boardsAt === null) return;
+    HOLDS.push(...window.ChalkBoards.gripsAt(boardsAt).map((h) => ({ ...h, marks: marksOf(h) })));
+    bounds.left -= window.ChalkBoards.ROOM;
   }
   applyLevel();
 
@@ -3645,6 +3650,7 @@
     drawImages();
     drawLabels();
     if (!editing) drawSides();
+    if (boardsAt !== null) window.ChalkBoards.draw(ctx, boardsAt, worldToScreenX, worldToScreenY, view.scale);
     drawHolds();
     // Bolts and belays are always on the wall. The ones in use go in front
     const roped = !editing && level.rope;
@@ -3850,6 +3856,14 @@
       const aside = rPx * 3 + (editing ? 0.5 * view.scale : 0); // room for a hold's handles
       if (sx < -aside || sx > view.width + aside) continue;
 
+      if (h.board) { // its wood is drawn already (boards.js), so only what climbing left on it
+        if (!h.marks?.length) continue;
+        ctx.save();
+        ctx.translate(sx, sy);
+        window.ChalkHolds.drawMarks(ctx, view.scale, h.marks);
+        ctx.restore();
+        continue;
+      }
       const isHeld = LIMB_KEYS.some((k) => state.limbs[k].holdId === h.id);
 
       // TOP tape V marker behind hold
