@@ -1780,38 +1780,42 @@
     triggerHaptic(20);
   }
 
-  // Holding the rope out, your belayer stands right by you. After that they stand anywhere with room between you and
-  // the edge of the screen, on your right unless the wall ends there. They stay put while you climb nearby, take
-  // a moment to notice that you have moved on, and now and then shift for no reason. Too far to see, they turn
-  // up just off screen and walk in.
+  // Holding the rope out, your belayer stands right by you. Once the rope is clipped through a quickdraw they
+  // stay close to the first one instead of following you along the wall: the rope runs from them up through
+  // that draw, so wandering after you looks odd, on a long traverse most of all. Until the first clip they
+  // stand anywhere with room between you and the edge of the screen, on your right unless the wall ends
+  // there. They stay put while you climb nearby, take a moment to notice that you have moved on, and now
+  // and then shift for no reason. Too far to see, they turn up just off screen and walk in.
   function walkBelayer(dt) {
     const bel = state.belayer;
     const visibleW = view.width / view.scale;
     const offering = offeringRope();
+    // The first quickdraw clipped, or you until there is one
+    const anchorX = state.clipped.length ? clipPoint(state.clipped[0]).x : state.pelvisX;
     const near = offering ? 0.84 : 0.75;
     const far = offering ? 1.2 : Math.max(1.1, visibleW / 2 - 0.35);
     const onMat = (x) => clamp(x, bounds.left + 0.3, bounds.right - 0.3);
     const pick = () => {
-      const right = bounds.right - 0.3 - state.pelvisX;
-      const left = state.pelvisX - bounds.left - 0.3;
+      const right = bounds.right - 0.3 - anchorX;
+      const left = anchorX - bounds.left - 0.3;
       // Having crossed over, they only come back once there is plenty of room again
       bel.side = right >= near + (bel.side < 0 ? 0.5 : 0) || right >= left ? 1 : -1;
       const most = Math.max(near, Math.min(far, bel.side > 0 ? right : left));
-      return onMat(state.pelvisX + bel.side * (offering ? Math.min(1.02, most) : lerp(near, most, Math.random())));
+      return onMat(anchorX + bel.side * (offering ? Math.min(1.02, most) : lerp(near, most, Math.random())));
     };
     if (!bel.here) bel.arriving = true; // they had left: they come back in from off screen
     bel.here = true;
-    if (bel.arriving || Math.abs(bel.x - state.pelvisX) > visibleW) {
+    if (bel.arriving || Math.abs(bel.x - anchorX) > visibleW) {
       bel.spot = pick();
-      bel.x = onMat(state.pelvisX + bel.side * (visibleW * 0.5 + 0.3));
+      bel.x = onMat(anchorX + bel.side * (visibleW * 0.5 + 0.3));
       bel.speed = 0;
       bel.arriving = false;
     }
     bel.spot ??= bel.x;
-    const away = (bel.spot - state.pelvisX) * (bel.side || 1);
+    const away = (bel.spot - anchorX) * (bel.side || 1);
     if (away < near - 0.01 || away > far + 0.01) {
       // Nearly under you or out of sight, they notice sooner
-      const now = Math.abs(bel.x - state.pelvisX);
+      const now = Math.abs(bel.x - anchorX);
       const urgent = now < 0.5 || now > visibleW / 2 - 0.1;
       bel.notice = (bel.notice ?? (offering ? 0.25 : 0.4 + Math.random() * 0.8)) - dt * (urgent ? 3 : 1);
       if (bel.notice <= 0) {
@@ -5053,9 +5057,7 @@
         limb.onFloor = !LIMB_META[k].isArm && limb.y <= 0.02;
         limb.step = null; // the walk in is over
       });
-      if (level.rope) { // holding the rope, you stand where you did
-        state.belayer.x = frame[11];
-      } else if (ahead) stepAside(dt, ahead);
+      if (!level.rope && ahead) stepAside(dt, ahead);
       if (gear) {
         // The gear was saved by where it is, so find it again on this wall
         const find = (items, p) => items.findIndex((b) => Math.hypot(b.x - p[0], b.y - p[1]) < 0.05);
@@ -5085,6 +5087,14 @@
             state.reels[i] = { x, y, up: true };
           }
         });
+      }
+      if (level.rope) {
+        // Until the first clip you stand where the recording's belayer did. From then on you walk as in normal
+        // play: in older recordings they followed the climber all along the wall
+        const bel = state.belayer;
+        bel.walks = Boolean(gear && (bel.walks || state.clipped.length));
+        if (bel.walks) walkBelayer(seconds);
+        else Object.assign(bel, { x: frame[11], side: frame[11] < px ? -1 : 1, spot: null, notice: null, speed: 0 });
       }
       state.hushed = !audible;
       state.effortSince += dt;
