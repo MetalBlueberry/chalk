@@ -28,7 +28,7 @@
   } = window.ChalkPhysics;
   const { evaluatePose, advise, anglesOf, colour, TIRE_MOST } = window.ChalkStrain;
 
-  const { paletteFor, radiusOf, spotsOf, shared, gripAt, addMark, packMarks, unpackMarks, drawHold, stamp, stampHold, drawTip, drawDialArc, drawDialLine } = window.ChalkHolds;
+  const { paletteFor, radiusOf, spotsOf, edgeTowards, shared, gripAt, addMark, packMarks, unpackMarks, drawHold, stamp, stampHold, drawTip, drawDialArc, drawDialLine } = window.ChalkHolds;
 
   // The wall layout (see level.js). The editor changes `level` and calls applyLevel().
   let level = window.ChalkMaps.wall(); // every loaded map, side by side
@@ -4102,25 +4102,58 @@
   }
 
 
+  // What marks a hold turns with it
+  const turnOf = (hold) => -(hold.dir || 0) * Math.PI / 180;
+  // A strip of tape from the rock outwards, towards (x, y) on the screen. It begins under the hold, drawn after it, so
+  // they always touch. Returns its far end
+  function tapeStrip(hold, x, y, long) {
+    const edge = edgeTowards(hold, x, -y);
+    const at = (d) => [x, y].map((v) => v / Math.hypot(x, y) * d * view.scale);
+    const end = at(edge + long);
+    ctx.beginPath();
+    ctx.moveTo(...at(edge * 0.6));
+    ctx.lineTo(...end);
+    ctx.stroke();
+    return end;
+  }
+
+  // Two strips and the word over a finish. The word is never upside down
+  function drawFinishTag(sx, sy, hold) {
+    const turn = turnOf(hold);
+    ctx.save();
+    ctx.translate(sx, sy);
+    ctx.rotate(turn);
+    ctx.strokeStyle = '#f43f5e';
+    ctx.lineWidth = 4;
+    const tops = [-1, 1].map((side) => tapeStrip(hold, side * 1.7, -1.5, 0.13)[1]);
+    ctx.translate(0, Math.min(...tops, -edgeTowards(hold, 0, 1) * view.scale) - 8); // over all of it
+    if (Math.cos(turn) < -0.001) ctx.rotate(Math.PI);
+    ctx.fillStyle = '#be123c';
+    ctx.font = '800 10px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.strokeStyle = '#fff3da'; // to read it on any wall
+    ctx.lineWidth = 3;
+    ctx.lineJoin = 'round';
+    ctx.strokeText('FINISH', 0, 0);
+    ctx.fillText('FINISH', 0, 0);
+    ctx.restore();
+  }
+
   // Start tape, as in a gym: one strip for each hand the hold takes, pointing at it. Green once a hand is there
   function drawTape(sx, sy, hold) {
     const held = ['LH', 'RH'].filter((k) => state.limbs[k].holdId === hold.id).length;
-    const near = hold.r * 1.35 * view.scale;
-    const far = near + 0.15 * view.scale;
     ctx.save();
+    ctx.translate(sx, sy);
+    ctx.rotate(turnOf(hold));
     ctx.lineCap = 'butt';
     for (let hand = 0; hand < hold.start; hand++) {
-      const x = (hand ? 1 : -1) * 0.7; // from below, on the left and then on the right
-      const y = 0.7;
       const strip = (color, width, pad) => {
         ctx.strokeStyle = color;
         ctx.lineWidth = width * view.scale;
-        ctx.beginPath();
-        ctx.moveTo(sx + x * (near - pad), sy + y * (near - pad));
-        ctx.lineTo(sx + x * (far + pad), sy + y * (far + pad));
-        ctx.stroke();
+        tapeStrip(hold, hand ? 1 : -1, 1, 0.15 + pad); // from below, on the left and then on the right
       };
-      strip('#0f172a', 0.064, 0.009 * view.scale);
+      strip('#0f172a', 0.064, 0.009);
       strip(hand < held ? '#22c55e' : paletteFor(hold.color).fill, 0.046, 0);
     }
     ctx.restore();
@@ -4197,24 +4230,7 @@
 
       // TOP tape V marker behind hold
       if (!h.light && h.type === 'finish' && (editing || !level.rope || isBoulder(h))) {
-        ctx.save();
-        ctx.strokeStyle = '#f43f5e';
-        ctx.lineWidth = 4;
-        ctx.beginPath();
-        ctx.moveTo(sx - rPx * 1.7, sy - rPx * 1.5);
-        ctx.lineTo(sx - rPx * 0.6, sy - rPx * 0.9);
-        ctx.moveTo(sx + rPx * 1.7, sy - rPx * 1.5);
-        ctx.lineTo(sx + rPx * 0.6, sy - rPx * 0.9);
-        ctx.stroke();
-        ctx.fillStyle = '#be123c';
-        ctx.font = '800 10px system-ui, sans-serif';
-        ctx.textAlign = 'center';
-        ctx.strokeStyle = '#fff3da'; // to read it on any wall
-        ctx.lineWidth = 3;
-        ctx.lineJoin = 'round';
-        ctx.strokeText('FINISH', sx, sy - rPx * 1.55);
-        ctx.fillText('FINISH', sx, sy - rPx * 1.55);
-        ctx.restore();
+        drawFinishTag(sx, sy, h);
       }
 
       if (h.start && !h.light) drawTape(sx, sy, h);

@@ -175,6 +175,17 @@
     designOf(hold)(pen, radiusOf(hold) * (kindOf(hold) === 'edge' ? 1.15 : 1));
     return points;
   }
+  // How far the rock goes from its middle towards (x, y), +y up, before it is turned (m)
+  function edgeTowards(hold, x, y) {
+    const long = Math.hypot(x, y);
+    const points = outlineOf(hold).map(([px, py]) => [(px * x + py * y) / long, (py * x - px * y) / long]); // along it, and aside
+    let far = 0;
+    points.forEach(([a, b], i) => {
+      const [c, d] = points[(i + 1) % points.length];
+      if ((b <= 0) !== (d <= 0)) far = Math.max(far, a + (c - a) * b / (b - d));
+    });
+    return far;
+  }
   const turnedBy = (degrees) => {
     const [cos, sin] = [Math.cos(degrees * Math.PI / 180), Math.sin(degrees * Math.PI / 180)];
     return ([x, y]) => [x * cos - y * sin, x * sin + y * cos];
@@ -529,5 +540,5 @@
     ctx.stroke();
   }
 
-  global.ChalkHolds = { SEAT, shared, designsOf, paletteFor, radiusOf, randomShape, spotsOf, gripAt, handles, MARKS, addMark, packMarks, unpackMarks, drawHold, drawMarks, stamp, stampHold, drawTip, drawDialArc, drawDialLine };
+  global.ChalkHolds = { SEAT, shared, designsOf, paletteFor, radiusOf, randomShape, spotsOf, edgeTowards, gripAt, handles, MARKS, addMark, packMarks, unpackMarks, drawHold, drawMarks, stamp, stampHold, drawTip, drawDialArc, drawDialLine };
 })(typeof window === 'undefined' ? globalThis : window);
