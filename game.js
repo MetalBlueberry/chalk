@@ -2931,34 +2931,36 @@
   // Going to another place of the gym, alone or with your partner: along the mat at a normal pace. A long way is cut, as in a
   // film: you walk off, the view goes dark with the name of the place on it, and you walk the last steps. From up on the
   // wall it goes dark at once (RULES.md M13)
-  const TRIP_FAR = 6;    // from here on it is cut (m)
+  const TRIP_LONG = 3;   // what would take longer is cut (s)
   const LAST_STEPS = 2;  // what you still walk after it (m)
   const CUT = { out: 1, dark: 1.35, light: 1.95, end: 2.3 }; // starts to go dark, is dark, starts to clear, is clear (s)
-  // partner: where they go, or null if they stay out of it. hasty: you have hardly set off when it goes dark
+  // partner: where they go, or null if they stay out of it. hasty: you have hardly set off when it goes dark, and asked
+  // again on the way, you jog. What is too far even for that goes dark at once, and you are there
   function setOff(x, { name, rope, partner = null, hasty = false }) {
     const dark = tripDark(); // already on the way somewhere else
     const { pelvisX, camX, camBottom, belayer } = state;
     const aloft = !state.isOnFloor || state.mode !== 'playing';
     const way = Math.abs(x - pelvisX);
-    const pace = CONFIG.belayerSpeed;
+    const jog = hasty && trip !== null;
+    const pace = CONFIG.belayerSpeed * (jog ? 2 : 1);
     if (!aloft && !dark) {
       level = { ...level, rope };
       resetGame(pelvisX); // with nothing on you
       Object.assign(state, { camX, camBottom, back: 0 });
       if (belayer.here) state.belayer = belayer;
     }
-    const cut = aloft || dark > 0 || way > TRIP_FAR;
+    const cut = aloft || dark > 0 || way / pace > TRIP_LONG;
     // Your partner may have to catch up with you
     const hurry = partner === null || cut ? pace : Math.max(pace, Math.abs(partner - belayer.x) / Math.max(2.5, way / pace));
-    const time = dark ? CUT.out + dark * (CUT.dark - CUT.out) - 0.001 : aloft ? CUT.out : hasty ? CUT.out - 0.4 : 0;
-    trip = { x, name, rope, partner, cut, time, pace, hurry };
+    const time = dark ? CUT.out + dark * (CUT.dark - CUT.out) - 0.001 : aloft || jog ? CUT.out : hasty ? CUT.out - 0.4 : 0;
+    trip = { x, name, rope, partner, jog, cut, time, pace, hurry };
   }
   function tripStep(dt) {
     const was = trip.time;
     trip.time += dt;
     if (trip.cut && was < CUT.dark && trip.time >= CUT.dark) {
       const way = trip.x - state.pelvisX;
-      const back = Math.sign(way) * Math.min(LAST_STEPS, Math.abs(way));
+      const back = trip.jog ? 0 : Math.sign(way) * Math.min(LAST_STEPS, Math.abs(way));
       const { camBottom, isOnFloor } = state;
       level = { ...level, rope: trip.rope };
       resetGame(trip.x - back);
