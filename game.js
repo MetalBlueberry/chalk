@@ -263,6 +263,8 @@
       chase: null,             // after something let go, where the hips are led on their way to the finger: { x, y, speed }
       step: { x: 0, y: 0 },    // how far they moved in the last frame (m)
       tilt: 0,
+      armStrain: 0,            // the share of its strength the worst arm needs; over 1 it gives way...
+      overT: 0,                // ...once it has been bent like that for so long (s)
       effortRate: 0,
       effortLevel: { LH: 0, RH: 0, LF: 0, RF: 0 }, // last effort level sounded, per limb
       effortSince: 99,    // seconds since the last effort sound
@@ -857,6 +859,20 @@
     return { softLimit, strain: clamp((d - softLimit) / (snapLimit - softLimit), 0, 1) };
   }
 
+  // How far (m) you sink in this frame because an arm needs more than all its strength (RULES.md E19). It holds for a moment
+  // first, and gets that moment back while it is long or has less to do
+  function giveWay(dt) {
+    const over = state.armStrain - 1;
+    const hands = ['LH', 'RH'].filter((k) => state.limbs[k].holdId !== null);
+    const heavy = over > 0 && hands.length > 0 && !state.isOnFloor && !ropeLocked() && !sandbox();
+    const { anchors } = getBodyAnchors(state.pelvisX, state.pelvisY, state.tilt);
+    const room = heavy ? Math.min(...hands.map((k) => LIMB_META[k].fullReach * 0.98 -
+      dist(anchors[k].x, anchors[k].y, state.limbs[k].x, state.limbs[k].y))) : 0; // until the first arm is long
+    state.overT = clamp(state.overT + (room > 0.05 ? dt : -dt), 0, 1);
+    const gives = clamp((state.overT - CONFIG.giveDelay) / 0.1, 0, 1); // not with a jerk
+    return gives * Math.min(CONFIG.giveSpeed * over, room * 8) * dt * (room > 0 ? 1 : 0);
+  }
+
   // What the limb cards say, a few times a second
   function syncAdvice(evaluation, loaded, dt) {
     state.adviceT = (state.adviceT || 0) - dt;
@@ -1111,6 +1127,15 @@
     // Without a hold to pull on, the hips can't rise off the mat
     if (state.isOnFloor) targetY = Math.min(targetY, 0.80);
 
+    // Too heavy for your arms: you sink, also with the finger on the body, which goes on from there
+    const sink = giveWay(dt);
+    if (sink && state.input.mode === 'body') {
+      state.desiredPelvisY -= sink;
+      state.input.startPelvisY -= sink;
+      if (state.chase) state.chase.y -= sink;
+      targetY -= sink;
+    } else targetY -= sink / hipEase(dt);
+
     if (ropeLocked()) ({ x: targetX, y: targetY } = ropeHold(dt, targetX, targetY));
 
     const from = { x: state.pelvisX, y: state.pelvisY };
@@ -1199,6 +1224,7 @@
       state.limbs,
       onWall
     );
+    state.armStrain = Math.max(evaluation.strain.LH, evaluation.strain.RH);
     syncDials(state, evaluation, onWall && !ropeTaut(), dt);
     syncAdvice(evaluation, onWall && !ropeTaut(), dt);
 

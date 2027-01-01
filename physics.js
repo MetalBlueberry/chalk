@@ -36,6 +36,9 @@
     gravitySagRate: 0.09,
     driftFresh: 0.1,         // share of the sag and sideways drift while your limbs are fresh and at ease...
     driftSpent: 0.6,         // ...and when one is at its limit
+    // An arm that needs more than all its strength holds for a moment, and then gives way until it is long (RULES.md E19)
+    giveDelay: 0.4,          // how long it holds (s), and as long to get that back
+    giveSpeed: 0.37,         // how fast you sink at twice its strength (m/s); half of that at one and a half times
     minPelvisY: 0.34,
     maxWallMargin: 0.36,     // the hips stay this far from the ends of the wall, room for a hanging arm (m)
 
