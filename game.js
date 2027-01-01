@@ -252,6 +252,8 @@
       desiredPelvisX: spawnX,
       desiredPelvisY: 0.72,
       pelvisVelY: 0,
+      chase: null,             // after something let go, where the hips are led on their way to the finger: { x, y, speed }
+      step: { x: 0, y: 0 },    // how far they moved in the last frame (m)
       tilt: 0,
       effortRate: 0,
       effortLevel: { LH: 0, RH: 0, LF: 0, RF: 0 }, // last effort level sounded, per limb
@@ -733,6 +735,31 @@
   // No hand on, no foot on the mat, and no feet on holds to stand on
   const comingOff = () => !handsOn() && !state.limbs.LF.onFloor && !state.limbs.RF.onFloor && !standing();
 
+  // The share of the way to their target the hips go in a frame
+  const hipEase = (dt) => Math.min(1, dt * 18);
+
+  // Dragging the body, a limb came off: the hips go on from where they are to the finger at the pace they had.
+  // Returns whether the body is being dragged
+  function keepPace(dt) {
+    if (state.input.mode !== 'body') return false;
+    const { x, y } = state.step;
+    state.chase = {
+      x: state.pelvisX + x / hipEase(dt),
+      y: state.pelvisY + y / hipEase(dt),
+      speed: Math.max(CONFIG.catchUpSpeed, state.chase?.speed || 0, Math.hypot(x, y) / dt),
+    };
+    return true;
+  }
+  // Until they are there
+  function leadHips(dt) {
+    const { chase, desiredPelvisX: x, desiredPelvisY: y } = state;
+    if (!chase) return;
+    const gap = dist(chase.x, chase.y, x, y);
+    const go = chase.speed * dt;
+    if (state.input.mode !== 'body' || gap <= go) state.chase = null;
+    else Object.assign(chase, { x: lerp(chase.x, x, go / gap), y: lerp(chase.y, y, go / gap) });
+  }
+
   function updatePhysicsAndEnergy(dt) {
     state.time += dt;
     state.effortSince += dt;
@@ -828,8 +855,8 @@
     walkOnMat(dt);
 
     // Gentle body movement & gravity sag
-    let targetX = state.desiredPelvisX;
-    let targetY = state.desiredPelvisY;
+    leadHips(dt);
+    let { x: targetX, y: targetY } = state.chase || { x: state.desiredPelvisX, y: state.desiredPelvisY };
 
     if (state.input.mode !== 'body' && state.mode === 'playing') {
       // You stay where you put yourself, and drift more the harder or more tired your limbs are
@@ -861,6 +888,7 @@
     ).length;
     // Live count so we NEVER pull-release both hands (one hand stays anchored; both feet may release)
     let handsStillHolding = handsOn();
+    let snapped = false;
 
     for (const k of LIMB_KEYS) {
       const limb = state.limbs[k];
@@ -915,6 +943,7 @@
           if (isArm) handsStillHolding -= 1;
           else feetStillOn -= 1;
           state.snapCount += 1;
+          snapped = true;
           spawnChalk(limb.x, limb.y, 12, 'rgba(255,210,190,0.9)');
           if (!wasFloor) {
             spawnFloater(limb.x, limb.y + 0.12, 'SNAP!', '#f97316');
@@ -924,6 +953,12 @@
       } else {
         limb.pullStrain = Math.max(0, limb.pullStrain - dt * 6);
       }
+    }
+
+    // What held you back is gone: go on from here at the same pace, instead of springing to the finger
+    if (snapped && keepPace(dt)) {
+      ({ x: targetX, y: targetY } = state.chase);
+      pullBackX = pullBackY = 0;
     }
 
     // Apply clamped pelvis update
@@ -945,8 +980,16 @@
 
     if (ropeLocked()) ({ x: targetX, y: targetY } = ropeHold(dt, targetX, targetY));
 
-    state.pelvisX = lerp(state.pelvisX, targetX, Math.min(1, dt * 18));
-    state.pelvisY = lerp(state.pelvisY, targetY, Math.min(1, dt * 18));
+    const from = { x: state.pelvisX, y: state.pelvisY };
+    state.pelvisX = lerp(state.pelvisX, targetX, hipEase(dt));
+    state.pelvisY = lerp(state.pelvisY, targetY, hipEase(dt));
+    // No faster than that pace, whatever pushes: crowded hands shove the chest away too
+    const fast = state.chase ? dist(from.x, from.y, state.pelvisX, state.pelvisY) / (state.chase.speed * dt) : 0;
+    if (fast > 1) {
+      state.pelvisX = from.x + (state.pelvisX - from.x) / fast;
+      state.pelvisY = from.y + (state.pelvisY - from.y) / fast;
+    }
+    state.step = { x: state.pelvisX - from.x, y: state.pelvisY - from.y };
     if (state.input.mode !== 'body') {
       state.desiredPelvisX = state.pelvisX;
       state.desiredPelvisY = state.pelvisY;
@@ -1083,6 +1126,7 @@
         limb.tension = 0.25;
         limb.slipFlash = 1.0;
         state.slipCount += 1;
+        keepPace(dt);
         spawnChalk(limb.x, limb.y, 14, 'rgba(254, 140, 140, 0.95)');
         spawnFloater(limb.x, limb.y + 0.14, 'SLIP!', '#ef4444');
         triggerHaptic(35);
@@ -3060,6 +3104,7 @@
       inp.startPelvisY = state.pelvisY;
       state.desiredPelvisX = state.pelvisX;
       state.desiredPelvisY = state.pelvisY;
+      state.chase = null;
       triggerHaptic(8);
     } else if (hit.type === 'limb') {
       // Drag-to-center gate: stays anchored until pointer enters center circle

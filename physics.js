@@ -29,9 +29,9 @@
     softStretchRatio: 1.01,
     demoSpeed: 0.6,           // m/s: the hips of your partner showing a step in a lesson; their hands and feet go faster
     grabStretch: 1.08,        // how far past its reach a limb still grabs, let go of itself or left in the air when you let go of the body
-    snapStretchRatio: 1.22,
-    lastFootStretchRatio: 1.4, // the last foot on holds out longer, so a pull-up is deliberate, but it comes off before your hands do
-    lastHandStretchRatio: 1.5,  // ...and so does the last hand
+    snapStretchRatio: 1.27,
+    lastFootStretchRatio: 1.45, // the last foot on holds out longer, so a pull-up is deliberate, but it comes off before your hands do
+    lastHandStretchRatio: 1.55,  // ...and so does the last hand
     campusMoveCost: 20,         // core spent moving a hand with no leg helping, however fast you are
     gravitySagRate: 0.09,
     driftFresh: 0.1,         // share of the sag and sideways drift while your limbs are fresh and at ease...
@@ -51,6 +51,7 @@
     freeRecoveryRate: 0.30,  // recovery/sec while dangling free
     wallRecovery: 0.37,      // share of that when hanging on the wall: a bad position has to cost something
     slipFatigueReset: 0.52,
+    catchUpSpeed: 0.6,       // once a hold you pulled on lets go, the hips go on to the finger at the pace they had, or this if slower (m/s)
     bodySensitivity: 0.0046,
     dragFine: 90,             // a body drag longer than this (px)...
     dragBoost: 3,             // ...counts this many times over for the rest of the way
