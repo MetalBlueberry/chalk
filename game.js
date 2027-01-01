@@ -3858,7 +3858,7 @@
     if (!editing) drawSides();
     if (boardsAt !== null) window.ChalkBoards.draw(ctx, boardsAt, worldToScreenX, worldToScreenY, view.scale);
     if (level.lightboard) Board.draw(ctx, {
-      x: level.lightboard.x, holds: ofBoard(HOLDS), toX: worldToScreenX, toY: worldToScreenY, scale: view.scale, base: baseScale, dpr: view.dpr,
+      x: level.lightboard.x, holds: ofBoard(HOLDS), toX: worldToScreenX, toY: worldToScreenY, scale: view.scale, base: baseScale, dpr: view.dpr, width: view.width,
       hand: Boolean(state.input.dial), time: state.time,
     });
     if (level.lightboard && Board.name) { // the route on the board, on the mat below it as for any other

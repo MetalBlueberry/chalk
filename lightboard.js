@@ -191,9 +191,11 @@
     const place = (c, hold, marks) => drawHold(c, (hold.x - x + BOARD.half) * sharp, (BOARD.top - hold.y) * sharp, radiusOf(hold) * sharp, hold, marks);
     const marksOn = ({ marks }) => (marks?.length ? `${marks.length} ${marks[marks.length - 1].seed}` : '');
     if (parts?.size !== size) {
-      const paint = (list) => (c) => { for (const hold of list) place(c, hold); };
-      const dark = (list) => layer(w, h, (c) => {
-        paint(list)(c);
+      // Painting the holds is what takes long, so each is painted once: their shadows are made from that picture
+      const painted = [holds.filter(isSmall), holds.filter((hold) => !isSmall(hold))]
+        .map((list) => layer(w, h, (c) => { for (const hold of list) place(c, hold); }));
+      const dark = (shape) => layer(w, h, (c) => {
+        c.drawImage(shape, 0, 0);
         c.globalCompositeOperation = 'source-in';
         c.fillStyle = '#040812';
         c.fillRect(0, 0, w, h);
@@ -206,9 +208,12 @@
           c.fillStyle = 'rgba(15, 23, 42, 0.55)'; // where its panels meet
           for (const y of [0.52, 2.1, 3.7]) c.fillRect(0, (BOARD.top - y) * sharp, w, Math.max(1, 0.012 * sharp));
         }),
-        holds: layer(w, h, (c) => { for (const hold of holds) place(c, hold, hold.marks); }),
+        holds: layer(w, h, (c) => {
+          for (const shape of painted) c.drawImage(shape, 0, 0);
+          for (const hold of holds) if (hold.marks?.length) place(c, hold, hold.marks);
+        }),
         marks: holds.map(marksOn),
-        dark: [dark(holds.filter(isSmall)), dark(holds.filter((hold) => !isSmall(hold)))],
+        dark: painted.map(dark),
       };
     }
     const spec = `${size} ${tilt}`;
@@ -272,10 +277,11 @@
 
   // `x` is the middle of the board, `base` the usual scale, and `hand` is on the dial. The shadows come before the lights,
   // which shine by themselves: nothing makes them darker
-  function draw(ctx, { x, holds, toX, toY, scale, base, dpr, hand, time }) {
+  function draw(ctx, { x, holds, toX, toY, scale, base, dpr, width, hand, time }) {
     const [left, top] = [toX(x - BOARD.half), toY(BOARD.top)];
     const [w, h] = [2 * BOARD.half * scale, BOARD.top * scale];
     const out = Math.sin(now.tilt * Math.PI / 180);
+    if (left + w + scale < 0 || toX(x - ROOM.left) - scale > width) return; // out of view
     ctx.save();
     if (out) drawAround(ctx, [left - 4, left + w + 4, top, top + h], scale, out);
     ctx.fillStyle = '#0f172a';
