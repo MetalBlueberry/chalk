@@ -256,6 +256,8 @@
   'Hi! I’m your partner. Come with me!': '¡Hola! Hoy escalamos juntos. ¡Ven conmigo!',
   'Come with me! I go first and you watch.': '¡Ven conmigo! Salgo yo primero y tú miras.',
   'Come with me!': '¡Ven conmigo!',
+  'Where are you going? The lesson is back to the left. Keep walking and we leave it here.': '¿Adónde vas? La lección está a la izquierda. Si sigues andando, lo dejamos aquí.',
+  'Where are you going? The lesson is back to the right. Keep walking and we leave it here.': '¿Adónde vas? La lección está a la derecha. Si sigues andando, lo dejamos aquí.',
   'OK, let’s leave it here. The lessons are under the ? button.': 'Vale, lo dejamos aquí. Las lecciones están en el botón ?.',
   'Back on the mat? No problem. Up you go again.': '¿Otra vez en la colchoneta? No pasa nada. Arriba de nuevo.',
   'Not quite. Try again.': 'Casi. Prueba otra vez.',

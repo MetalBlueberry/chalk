@@ -589,13 +589,13 @@
   const again = () => practice.restore(run.checkpoint);
 
   // Nobody puts you back where a step began: you climb up again. Says whether another step has its turn
-  const AWAY = 1; // m past the ends of the map: you have left
+  const AWAY = 1;  // m past the ends of the map: your partner calls you back...
+  const GONE = 5;  // ...and here you have left
+  // How far past the map you have walked (m), to the left (-) or to the right
+  const strayed = (s) => (s.mode !== 'playing' || !s.isOnFloor ? 0
+    : Math.min(0, s.pelvisX - run.at.left) + Math.max(0, s.pelvisX - run.at.right));
   function findStep(s, step, free) {
     if (s.mode !== 'playing') return false;
-    if (s.isOnFloor && (s.pelvisX < run.at.left - AWAY || s.pelvisX > run.at.right + AWAY)) {
-      end('OK, let’s leave it here. The lessons are under the ? button.');
-      return true;
-    }
     if (!free || s.hurt > 0) return false;
     const top = run.steps.findIndex((t) => t.top);
     let to = -1;
@@ -619,6 +619,15 @@
       if (demoed && !run.shown) return showMe();
       // Lowered after topping: you are on the mat and can carry on
       if (s.mode === 'down') s.mode = 'playing';
+      // Walking away: the lesson waits for you, until you are really gone
+      const far = strayed(s);
+      if (Math.abs(far) > GONE) return end('OK, let’s leave it here. The lessons are under the ? button.');
+      if (Math.abs(far) > AWAY) {
+        s.lookX = null;
+        $('coachShowBtn').classList.add('hidden');
+        return speak(far > 0 ? 'Where are you going? The lesson is back to the left. Keep walking and we leave it here.'
+          : 'Where are you going? The lesson is back to the right. Keep walking and we leave it here.');
+      }
       if (run.id === 'balance') practice.lookBetween();
       if (s.rope.lowering) s.wasLowered = true;
       if (run.lesson.follow) s.belayer.x += (s.pelvisX + run.lesson.partner - s.belayer.x) * Math.min(1, dt * 2);

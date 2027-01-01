@@ -158,6 +158,7 @@
       seat: 0,         // which of the spots of its hold it is on...
       turn: null,      // ...and the way that one faces (holds.js)
       onFloor,
+      offMat: false,   // feet only: you took it off the mat with a tap, so it does not go back by itself (letFootHang)
       tension: 0,      // instantaneous 0..1
       drain: 0,        // how fast it tires for another reason: held in the air, or legs with no hand on (per second)
       fatigue: 0,      // accumulated 0..1 (recovers in green!)
@@ -509,6 +510,7 @@
     }
     sit(key, hold, seat);
     limb.onFloor = false;
+    limb.offMat = false;
     limb.pullStrain = 0;
     limb.poise = null;
     if (state.cord?.key === key) state.cord = null;
@@ -1159,6 +1161,7 @@
     ropeAfter();
     if (state.mode !== 'playing') return;
 
+    if (!handsOn()) feetDown(prelimBody.anchors);
     // Lose both hands while off the floor mat -> instant fall
     if (comingOff() && loseGrip()) return;
 
@@ -1180,12 +1183,12 @@
           : hang.x;
         const toY = pose
           ? Math.max(0, anchor.y + pose.y)
-          : hang.y;
+          : limb.offMat ? Math.max(0.06, hang.y) : hang.y; // clear of the mat, also in a recording
         const rate = Math.min(1, dt * (pose ? 24 : 6));
         limb.x = lerp(limb.x, toX, rate);
         limb.y = lerp(limb.y, toY, rate);
         // A foot just pulled off is still at mat height: only plant it if the leg reaches the floor from where you drag
-        if (!meta.isArm && limb.y <= 0.05 && state.pelvisY < 0.88 && floorInReach(k, prelimBody.anchors[k])) {
+        if (!meta.isArm && !limb.offMat && limb.y <= 0.05 && state.pelvisY < 0.88 && floorInReach(k, prelimBody.anchors[k])) {
           limb.y = 0;
           limb.onFloor = true;
           limb.poise = null;
@@ -2184,14 +2187,14 @@
   // Both feet on the mat under the hips
   function plantFeet() {
     for (const k of ['LF', 'RF']) {
-      Object.assign(state.limbs[k], { x: state.pelvisX + LIMB_META[k].side * 0.14, y: 0, onFloor: true });
+      Object.assign(state.limbs[k], { x: state.pelvisX + LIMB_META[k].side * 0.14, y: 0, onFloor: true, offMat: false });
     }
   }
 
   function letGoAll() {
     for (const k of ['LH', 'RH'].filter(hasBrush)) dropBrush(k);
     for (const k of LIMB_KEYS) {
-      Object.assign(state.limbs[k], { holdId: null, onFloor: false, pullStrain: 0, poise: null });
+      Object.assign(state.limbs[k], { holdId: null, onFloor: false, offMat: false, pullStrain: 0, poise: null });
     }
   }
 
@@ -3578,8 +3581,24 @@
     }
     limb.holdId = null;
     limb.onFloor = false;
+    limb.offMat = false;
     limb.pullStrain = 0;
     limb.poise = null;
+  }
+
+  // A tap on a foot that is on the mat: it hangs, to pull up on your hands. It stays off until you drag it or have no hand on
+  function letFootHang(key) {
+    comeOff(key);
+    state.limbs[key].offMat = true;
+  }
+  // With no hand on, those feet look for the mat again
+  function feetDown(anchors) {
+    for (const k of ['LF', 'RF']) {
+      const limb = state.limbs[k];
+      if (!limb.offMat) continue;
+      limb.offMat = false;
+      if (floorInReach(k, anchors[k], 1.08)) Object.assign(limb, { onFloor: true, y: 0 });
+    }
   }
 
   // The first joystick movement is what actually takes the limb off its hold
@@ -3655,7 +3674,7 @@
       if (hold && !grabbed.has(occupantOf(hold.id, k)?.key)) {
         grabHold(k, hold);
         grabbed.add(k);
-      } else if (!isArm && limb.holdId === null && !limb.onFloor && limb.y <= CONFIG.floorSnapHeight &&
+      } else if (!isArm && limb.holdId === null && !limb.onFloor && !limb.offMat && limb.y <= CONFIG.floorSnapHeight &&
         floorInReach(k, state.body.anchors[k])) {
         limb.onFloor = true;
         limb.y = 0;
@@ -3876,6 +3895,9 @@
         triggerHaptic(10);
       } else if (limb.holdId !== null) {
         comeOff(inp.limbKey);
+        triggerHaptic(10);
+      } else if (limb.onFloor && handsOn()) {
+        letFootHang(inp.limbKey);
         triggerHaptic(10);
       }
     }
