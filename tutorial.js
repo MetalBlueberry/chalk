@@ -5,6 +5,7 @@
 (function (global) {
   'use strict';
 
+  const { T } = global.ChalkLang;
   const game = global.ChalkGame;
   const practice = game.practice;
   const $ = (id) => document.getElementById(id);
@@ -24,14 +25,14 @@
   // Lesson 1: the basics, on the auto belay of First Steps
   // ---------------------------------------------------------------------------
   const NAME = { LH: 'LEFT HAND', RH: 'RIGHT HAND', LF: 'LEFT FOOT', RF: 'RIGHT FOOT' };
-  const take = (limb) => `Drag ${NAME[limb]} to the middle button`;
+  const take = (limb) => T`Drag ${T(NAME[limb])} to the middle button`;
   const on = (s, limb, at) => s.limbs[limb].holdId !== null && s.limbs[limb].holdId === practice.holdAt(at.x, at.y);
   const reaching = (s, limb) => s.input.mode === 'aiming' && s.input.limbKey === limb;
 
   // A step that puts one limb on one hold
   const place = (limb, at, first, then) => ({
     use: limb,
-    say: (s) => (reaching(s, limb) ? then : `${first} ${take(limb)}.`),
+    say: (s) => (reaching(s, limb) ? then : `${T(first)} ${take(limb)}.`),
     goal: () => at,
     done: (s) => on(s, limb, at),
   });
@@ -55,7 +56,7 @@
           if (clipped(s)) return 'Clipped in! Lift your finger.';
           if (s.cord) return 'Got it. Now bring it to your waist.';
           return reaching(s, 'RH') ? 'Slide your finger until your hand is on the yellow clip.'
-            : `Safety first: we clip you to the belay. ${take('RH')}.`;
+            : T`Safety first: we clip you to the belay. ${take('RH')}.`;
         },
         goal: (s) => (s.cord ? practice.harness() : practice.cordEnd(cord)),
         done: clipped,
@@ -87,7 +88,7 @@
         use: 'RH',
         enter: (s) => { Object.assign(s.limbs.RH, { chalk: 0, sweat: 0.6 }); },
         say: (s) => (reaching(s, 'RH') ? 'Slide down to the white bag and keep your finger still.'
-          : `Sweaty hand! Chalk up before it slips. ${take('RH')}.`),
+          : T`Sweaty hand! Chalk up before it slips. ${take('RH')}.`),
         goal: () => practice.chalkBag(),
         done: (s) => s.limbs.RH.sweat === 0,
       }),
@@ -111,7 +112,7 @@
           if (s.cord) return 'Unclipped. Take the clip back to the yellow ring and lift.';
           if (s.hooked === null) return 'Put away. Lift your finger.';
           return reaching(s, 'RH') ? 'Hold your hand at your waist for a second.'
-            : `Last bit: unclip. ${take('RH')}.`;
+            : T`Last bit: unclip. ${take('RH')}.`;
         },
         goal: (s) => (s.cord ? practice.cordEnd(cord) : practice.harness()),
         done: (s) => s.hooked === null && !s.cord,
@@ -149,7 +150,7 @@
         if (reaching(s, 'RH')) return 'Keep your finger still on the quickdraw until it comes off.';
         if (i === second && onMat(s)) return 'You went past it. Tap CLEAN IT! and I take the gear down for you.';
         if (i === second && s.pelvisY < LOW) return 'Too low for this one. LOWER ME! down to the mat.';
-        return `${text} ${take('RH')}.`;
+        return `${T(text)} ${take('RH')}.`;
       },
       goal: (s) => (s.draws.RH ? practice.holster('RH') : practice.draw(i)),
       done: (s) => !s.placed.includes(i) && !s.draws.RH,
@@ -161,7 +162,7 @@
         say: (s) => {
           if (s.rope.carry) return 'You have the rope. Bring it to your waist to tie in.';
           return reaching(s, 'RH') ? 'Slide your hand onto the rope end I am holding.'
-            : `On the rope I belay you. First you tie in. ${take('RH')}.`;
+            : T`On the rope I belay you. First you tie in. ${take('RH')}.`;
         },
         goal: (s) => (s.rope.carry ? practice.harness() : practice.ropeEnd()),
         done: (s) => Boolean(s.knot) || s.rope.tied,
@@ -193,7 +194,7 @@
           if (s.placed.includes(first)) return 'Quickdraw on. Now down to your waist and hold, to take the rope.';
           if (s.draws.RH) return 'Slide up to the bolt in the ring.';
           return reaching(s, 'RH') ? 'Down to your side, and hold until you have a quickdraw.'
-            : `Now protect the wall: a quickdraw on the first bolt. ${take('RH')}.`;
+            : T`Now protect the wall: a quickdraw on the first bolt. ${take('RH')}.`;
         },
         goal: (s) => {
           if (s.rope.carry) return practice.clipSpot(first);
@@ -250,7 +251,7 @@
         say: (s) => {
           if (!s.rope.tied) return 'Untied. Lift your finger.';
           return reaching(s, 'RH') ? 'Hold your hand at your waist until the knot is undone.'
-            : `Last thing: untie. ${take('RH')}.`;
+            : T`Last thing: untie. ${take('RH')}.`;
         },
         goal: () => practice.harness(),
         done: (s) => !s.rope.tied,
@@ -295,7 +296,7 @@
     const spot = (s) => ({ x: hold.x - hips.x + s.pelvisX, y: hold.y - hips.y + s.pelvisY });
     return {
       use: limb,
-      say: (s) => (reaching(s, limb) ? 'Leave it in mid air, in the ring, and lift your finger. It stays posed there.' : `${first} ${take(limb)}.`),
+      say: (s) => (reaching(s, limb) ? 'Leave it in mid air, in the ring, and lift your finger. It stays posed there.' : `${T(first)} ${take(limb)}.`),
       goal: spot,
       done: (s) => on(s, limb, hold) || (Boolean(s.limbs[limb].poise) && Math.hypot(s.limbs[limb].x - spot(s).x, s.limbs[limb].y - spot(s).y) < 0.14),
     };
@@ -531,7 +532,8 @@
   // ---------------------------------------------------------------------------
   let run = null; // { id, lesson, steps, index, checkpoint, wrong, sorry, at }. at: where its map is on the wall
 
-  function speak(text) {
+  function speak(words) {
+    const text = T(words);
     const s = practice.state;
     if (s.say?.text !== text) s.say = { text, life: Infinity, urgent: false };
   }
@@ -556,7 +558,7 @@
     step.enter?.(s);
     if (step.demo) practice.demo(step.demo);
     run.checkpoint = practice.snapshot();
-    $('coachExitBtn').textContent = step.last ? 'Finish ✓' : `Exit lesson · ${index + 1}/${run.steps.length - 1}`;
+    $('coachExitBtn').textContent = step.last ? T('Finish ✓') : T`Exit lesson · ${index + 1}/${run.steps.length - 1}`;
     $('coachExitBtn').classList.toggle('done', Boolean(step.last));
     $('coachNextBtn').classList.toggle('hidden', !step.manual);
     if (step.last) {
@@ -775,7 +777,7 @@
     ctx.textAlign = 'center';
     ctx.lineWidth = 3;
     ctx.strokeStyle = '#0f172a';
-    const label = next.i !== top && !s.placed.includes(next.i) ? 'IN REACH: HANG IT' : 'IN REACH: CLIP IT';
+    const label = next.i !== top && !s.placed.includes(next.i) ? T('IN REACH: HANG IT') : T('IN REACH: CLIP IT');
     ctx.strokeText(label, at.x, at.y - r - 8);
     ctx.fillStyle = '#4ade80';
     ctx.fillText(label, at.x, at.y - r - 8);
@@ -792,7 +794,7 @@
     document.body.classList.add('tutorial');
     $('lessonOffer').classList.add('hidden');
     $('guideOverlay').classList.add('hidden');
-    $('coachExitBtn').textContent = 'Exit lesson';
+    $('coachExitBtn').textContent = T('Exit lesson');
     $('coachExitBtn').classList.remove('hidden', 'done');
     const x = lesson.x === undefined ? at.start : lesson.x + at.shift;
     practice.join(coach, x, x + lesson.partner, Boolean(lesson.rope), at.name);
@@ -809,7 +811,7 @@
     $('coachExitBtn').classList.add('hidden');
     $('coachNextBtn').classList.add('hidden');
     $('coachShowBtn').classList.add('hidden');
-    practice.leave(text);
+    practice.leave(T(text));
   }
 
   // The lessons listed in the ? screen
@@ -817,7 +819,7 @@
     const editing = global.ChalkMaps.editing !== null;
     $('lessonsShut').classList.toggle('hidden', !editing);
     for (const [id, lesson] of Object.entries(LESSONS)) {
-      $(lesson.button).textContent = `${read()?.[id] === true ? '✓ ' : ''}${lesson.title}`;
+      $(lesson.button).textContent = `${read()?.[id] === true ? '✓ ' : ''}${T(lesson.title)}`;
       $(lesson.button).disabled = editing;
     }
   }

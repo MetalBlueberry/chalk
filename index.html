@@ -66,6 +66,7 @@
 
       <!-- Settings: what makes noise, whether a fall can kill, and how the wall looks (walls.js adds the choices) -->
       <div class="settings-menu hidden" id="settingsMenu">
+        <div class="languages" role="group" aria-label="Language"></div>
         <label>Voice <input type="checkbox" id="voiceToggle" checked /></label>
         <label>Effects <input type="checkbox" id="effectsToggle" checked /></label>
         <label>Deadly falls <input type="checkbox" id="deadlyToggle" checked /></label>
@@ -295,6 +296,7 @@
       <!-- Lessons (tutorial.js): the offer on your first visit, and the way out -->
       <div class="overlay hidden" id="lessonOffer" role="dialog" aria-modal="true" aria-label="First lesson">
         <div class="overlay-card">
+          <div class="languages" role="group" aria-label="Language"></div>
           <h2>First time here?</h2>
           <p class="overlay-stats">Your climbing partner can show you the basics.</p>
           <button type="button" class="primary-btn" id="lessonStartBtn">Start lesson 1</button>
@@ -324,6 +326,8 @@
     </div>
   </main>
 
+  <script src="es.js"></script>
+  <script src="lang.js"></script>
   <script src="physics.js"></script>
   <script src="strain.js"></script>
   <script src="holds.js"></script>

@@ -3,6 +3,7 @@
  */
 (function (global) {
   'use strict';
+  const { T } = global.ChalkLang;
   const P = global.ChalkPhysics;
 
   function drawPose(canvas, pose, ev) {
@@ -158,7 +159,7 @@
 
   // Board order: positions (P1, P2, ...), kinds of hold (H), then the test-only T poses
   const byId = (a, b) => 'PHT'.indexOf(a.id[0]) - 'PHT'.indexOf(b.id[0]) || a.id.slice(1) - b.id.slice(1);
-  const titleOf = (pose) => `${pose.id} · ${pose.guide ? pose.guide.title : pose.name}`;
+  const titleOf = (pose) => `${pose.id} · ${T(pose.guide ? pose.guide.title : pose.name)}`;
 
   // The colours a limb can have, as the wall shows them
   const SHADES = Object.fromEntries([['green', 0], ['yellow', 0.3], ['orange', 0.5], ['red', 1]]
@@ -177,17 +178,17 @@
   const tipCard = (title, html) => {
     const card = document.createElement('article');
     card.className = 'guide-card tip-card';
-    card.innerHTML = `<h3>${title}</h3>${html}`;
+    card.innerHTML = `<h3>${T(title)}</h3>${html}`;
     return card;
   };
 
   function colourCard() {
     const S = global.ChalkStrain;
-    const says = { green: 'Recovers', yellow: 'Holds steady', orange: 'Tires', red: `Slips in ${Math.round(1 / S.tireRate(1))} s` };
+    const says = { green: 'Recovers', yellow: 'Holds steady', orange: 'Tires', red: T`Slips in ${Math.round(1 / S.tireRate(1))} s` };
     return tipCard('The colour of a limb', `
       <div class="colours">${Object.entries(says).map(([name, what]) =>
-        `<div><i style="background:${SHADES[name]}"></i><b>${name[0].toUpperCase()}${name.slice(1)}</b>${what}</div>`).join('')}</div>
-      <p>Shaking means it is almost spent. A sweaty hand tires faster: chalk up.</p>`);
+        `<div><i style="background:${SHADES[name]}"></i><b>${T(name[0].toUpperCase() + name.slice(1))}</b>${T(what)}</div>`).join('')}</div>
+      <p>${T('Shaking means it is almost spent. A sweaty hand tires faster: chalk up.')}</p>`);
   }
 
   // [name, the hold, for a hand, for a foot], each with the colour it feels like
@@ -207,8 +208,8 @@
     const H = global.ChalkHolds;
     const row = document.createElement('div');
     row.className = 'hold-row';
-    const word = ([colour, text]) => `<span class="dot" style="--c:${SHADES[colour]}">${text}</span>`;
-    row.innerHTML = `<button type="button" aria-label="${name}: show another design"><canvas></canvas><b>${name}</b></button>${word(hand)}${word(foot)}`;
+    const word = ([colour, text]) => `<span class="dot" style="--c:${SHADES[colour]}">${T(text)}</span>`;
+    row.innerHTML = `<button type="button" aria-label="${T`${T(name)}: show another design`}"><canvas></canvas><b>${T(name)}</b></button>${word(hand)}${word(foot)}`;
     const canvas = row.querySelector('canvas');
     let shape = 0;
     const draw = () => H.drawHold(surface(canvas, 78, 44), 39, 22, H.radiusOf(hold) * (hold.kind ? 190 : 140), { ...hold, shape, dir: 0 });
@@ -221,10 +222,10 @@
   }
 
   function holdsCard() {
-    const card = tipCard('Holds', '<div class="hold-row head"><span>Tap to see others</span><span>Hand</span><span>Foot</span></div>');
+    const card = tipCard('Holds', `<div class="hold-row head"><span>${T('Tap to see others')}</span><span>${T('Hand')}</span><span>${T('Foot')}</span></div>`);
     const note = (html) => {
       const p = document.createElement('p');
-      p.innerHTML = html;
+      p.innerHTML = T(html);
       card.append(p);
     };
     card.append(...HOLDS.map(holdRow));
@@ -239,8 +240,8 @@
     const H = global.ChalkHolds;
     const ways = [['Good', 10], ['Poor', 62], ['Backwards', 135]];
     const card = tipCard('The line on an edge', `
-      <div class="three">${ways.map(([words]) => `<div><canvas></canvas><b>${words}</b></div>`).join('')}</div>
-      <p>It is the way you load the hold. <b>Move your hips until it is green.</b> A foot on a sloper has one too: stand right over it.</p>`);
+      <div class="three">${ways.map(([words]) => `<div><canvas></canvas><b>${T(words)}</b></div>`).join('')}</div>
+      <p>${T('It is the way you load the hold. <b>Move your hips until it is green.</b> A foot on a sloper has one too: stand right over it.')}</p>`);
     const scale = 170;
     const hold = { kind: 'edge', shape: 0, dir: 0, color: 'blue', x: 0, y: 0 };
     const [spot] = H.spotsOf(hold, 'hand');
@@ -261,11 +262,11 @@
 
   const tipsCard = () => tipCard('Climb with less effort', `
     <ul class="tips">
-      <li><b>Feet first.</b> Legs are stronger than arms.</li>
-      <li><b>Arms long, legs straight.</b> Bent ones tire.</li>
-      <li><b>Hips over your feet.</b></li>
-      <li><b>Rest an arm.</b> Tap its card: it lets go and hangs.</li>
-      <li><b>Spread the load.</b> One limb working hard costs more than four working a little.</li>
+      <li>${T('<b>Feet first.</b> Legs are stronger than arms.')}</li>
+      <li>${T('<b>Arms long, legs straight.</b> Bent ones tire.')}</li>
+      <li>${T('<b>Hips over your feet.</b>')}</li>
+      <li>${T('<b>Rest an arm.</b> Tap its card: it lets go and hangs.')}</li>
+      <li>${T('<b>Spread the load.</b> One limb working hard costs more than four working a little.')}</li>
     </ul>`);
 
   // Folded away, for who wants them: every number comes from strain.js
@@ -273,21 +274,21 @@
     const S = global.ChalkStrain;
     const percent = (v) => `${Math.round(v * 100)}%`;
     const seconds = (strain) => `${Math.round(1 / S.tireRate(strain))} s`;
-    const table = (head, rows) => `<table class="rules"><tr>${head.map((h) => `<th>${h}</th>`).join('')}</tr>${rows.map((r) => `<tr>${r}</tr>`).join('')}</table>`;
-    const times = (rows) => rows.map(([name, ...all]) => `<td>${name}</td>${all.map((v) =>
+    const table = (head, rows) => `<table class="rules"><tr>${head.map((h) => `<th>${T(h)}</th>`).join('')}</tr>${rows.map((r) => `<tr>${r}</tr>`).join('')}</table>`;
+    const times = (rows) => rows.map(([name, ...all]) => `<td>${T(name)}</td>${all.map((v) =>
       `<td class="strain-${v < 1.05 ? 'green' : v < 1.8 ? 'yellow' : v < 3.5 ? 'orange' : 'red'}">×${Number(v.toFixed(1))}</td>`).join('')}`);
     const card = document.createElement('article');
     card.className = 'guide-card tip-card';
-    card.innerHTML = `<details><summary>The numbers</summary>
+    card.innerHTML = `<details><summary>${T('The numbers')}</summary>
       ${table(['Colour', 'Of its strength', 'A fresh limb'], [
-        `<td class="strain-green">Green</td><td>up to ${percent(S.GREEN)}</td><td>recovers in ${Math.round(1 / S.RECOVER)} s or more</td>`,
-        `<td class="strain-yellow">Yellow</td><td>up to ${percent(S.STEADY)}</td><td>stays as it is</td>`,
-        `<td class="strain-orange">Orange</td><td>up to ${percent(S.FULL)}</td><td>slips after ${seconds(0.4)} at 40%, ${seconds(0.6)} at 60%</td>`,
-        `<td class="strain-red">Red</td><td>above that</td><td>slips after ${seconds(1)}</td>`,
+        `<td class="strain-green">${T('Green')}</td><td>${T`up to ${percent(S.GREEN)}`}</td><td>${T`recovers in ${Math.round(1 / S.RECOVER)} s or more`}</td>`,
+        `<td class="strain-yellow">${T('Yellow')}</td><td>${T`up to ${percent(S.STEADY)}`}</td><td>${T('stays as it is')}</td>`,
+        `<td class="strain-orange">${T('Orange')}</td><td>${T`up to ${percent(S.FULL)}`}</td><td>${T`slips after ${seconds(0.4)} at 40%, ${seconds(0.6)} at 60%`}</td>`,
+        `<td class="strain-red">${T('Red')}</td><td>${T('above that')}</td><td>${T`slips after ${seconds(1)}`}</td>`,
       ])}
-      <p>How many times harder than a jug, for a hand:</p>
+      <p>${T('How many times harder than a jug, for a hand:')}</p>
       ${table(['', 'Its way', 'Sideways', 'Backwards', 'Pulling you in'], times(S.HARDER.hands))}
-      <p>And for a foot, than on a jug or a foot chip:</p>
+      <p>${T('And for a foot, than on a jug or a foot chip:')}</p>
       ${table(['', 'Standing', 'Sideways', 'Backwards'], times(S.HARDER.feet))}</details>`;
     return card;
   }
@@ -304,7 +305,7 @@
     const heading = (text) => {
       const h = document.createElement('h4');
       h.className = 'guide-heading';
-      h.textContent = text;
+      h.textContent = T(text);
       container.appendChild(h);
     };
     container.append(colourCard(), holdsCard(), lineCard(), tipsCard(), numbersCard());
@@ -314,9 +315,9 @@
       card.className = 'guide-card';
       card.innerHTML = `
         <canvas></canvas>
-        <span class="effort effort-${effort.toLowerCase().replace(' ', '-')}">${effort}</span>
+        <span class="effort effort-${effort.toLowerCase().replace(' ', '-')}">${T(effort)}</span>
         <h3>${titleOf(pose)}</h3>
-        <p>${pose.guide.tip}</p>`;
+        <p>${T(pose.guide.tip)}</p>`;
       container.appendChild(card);
       drawPose(card.querySelector('canvas'), pose, ev);
     }

@@ -5,6 +5,7 @@
  */
 (function (global) {
   'use strict';
+  const { T } = global.ChalkLang;
   const L = global.ChalkLevel;
   const Board = global.ChalkLightBoard;
 
@@ -77,7 +78,7 @@
       try {
         const level = clean(old);
         rope = level.rope;
-        list.push({ kind: 'own', name: 'My wall', data: plain(level) });
+        list.push({ kind: 'own', name: T('My wall'), data: plain(level) });
       } catch (_) { /* unreadable: leave it where it is */ }
     }
   }
@@ -95,7 +96,7 @@
   function persist() {
     const saved = write('chalk.maps', list);
     if (!saved && !warned) {
-      global.alert('Your maps could not be saved in this browser: there may be no room left. Copy or share this map before closing the game, or delete some old climbs or maps.');
+      global.alert(T('Your maps could not be saved in this browser: there may be no room left. Copy or share this map before closing the game, or delete some old climbs or maps.'));
     }
     warned = !saved;
   }
@@ -104,7 +105,7 @@
   let staked = [];    // your climbs that this edit can end
   let spans = [];     // where each map landed on the wall: { left, right, start }, or null while hidden
 
-  const nameOf = (e) => (gearOf(e) ? gearOf(e).name : e.kind === 'builtin' ? BUILTIN.find((b) => b.id === e.builtin)?.name || e.builtin : e.name);
+  const nameOf = (e) => (gearOf(e) ? T(gearOf(e).name) : e.kind === 'builtin' ? T(BUILTIN.find((b) => b.id === e.builtin)?.name || e.builtin) : e.name);
   const dataOf = (e) => (e.kind === 'builtin' ? cache[e.builtin] : e.data);
 
   // A wall from before these had a place in the list gets them where they hung: at the left end, and the brushes by the
@@ -201,7 +202,7 @@
     const entry = list[editing];
     if (entry.kind !== 'own') {
       // A downloaded map stays as it was: the change makes it yours (built-in ones are copied before editing)
-      list[editing] = { kind: 'own', name: `${nameOf(entry)} (mine)`, from: entry.builtin };
+      list[editing] = { kind: 'own', name: T`${nameOf(entry)} (mine)`, from: entry.builtin };
     }
     list[editing].data = plain(level);
     persist();
@@ -221,12 +222,12 @@
     const others = [...list.filter((_, i) => i !== index).map(mapOf), ...builtins()];
     return C.yours(mapOf(list[index])).filter((c) => !others.some((map) => C.proves(c, map)));
   }
-  const countOf = (climbs) => (climbs.length === 1 ? '1 recorded climb' : `${climbs.length} recorded climbs`);
+  const countOf = (climbs) => (climbs.length === 1 ? T('1 recorded climb') : T`${climbs.length} recorded climbs`);
   // What to add when climbs that came in no longer count for any map here
   const outdated = (climbs) => {
     const maps = [...list.map(mapOf), ...builtins()];
     const old = climbs.filter((c) => !maps.some((map) => C.proves(c, map)));
-    return old.length ? `${countOf(old)} will not show: made on another version of the map.` : '';
+    return old.length ? T`${countOf(old)} will not show: made on another version of the map.` : '';
   };
 
   // The built-in map your copy started from, if it did
@@ -237,7 +238,7 @@
   // ---------------------------------------------------------------------------
   async function fetchMap(url) {
     const res = await fetch(url, { cache: 'no-cache' });
-    if (!res.ok) throw new Error(`The address answered ${res.status}.`);
+    if (!res.ok) throw new Error(T`The address answered ${res.status}.`);
     const data = JSON.parse(await res.text());
     const level = clean(data);
     return { ...plain(level), name: typeof data.name === 'string' ? data.name.slice(0, 40) : '', climbs: climbsOf(data, level) };
@@ -289,7 +290,7 @@
     // Just climbs of a built-in map: everyone has the map already
     if (BUILTIN.some((b) => b.id === data.map) || SPLIT[data.map]) return { builtin: data.map, climbs: C.clean(data.climbs) };
     const level = clean(data);
-    return { name: typeof data.name === 'string' ? data.name.slice(0, 40) : 'Shared map', data: { ...plain(level), climbs: climbsOf(data, level) } };
+    return { name: typeof data.name === 'string' ? data.name.slice(0, 40) : T('Shared map'), data: { ...plain(level), climbs: climbsOf(data, level) } };
   }
 
   // ---------------------------------------------------------------------------
@@ -329,7 +330,7 @@
   function styleIcons(styles) {
     const icons = document.createElement('i');
     icons.innerHTML = styles
-      .map((s) => `<svg viewBox="0 0 24 24" role="img" aria-label="${STYLES[s][0]}"><title>${STYLES[s][0]}</title>${STYLES[s][1]}</svg>`).join('');
+      .map((s) => `<svg viewBox="0 0 24 24" role="img" aria-label="${T(STYLES[s][0])}"><title>${T(STYLES[s][0])}</title>${STYLES[s][1]}</svg>`).join('');
     return icons;
   }
   function iconButton(icon, label, action) {
@@ -337,8 +338,8 @@
     b.type = 'button';
     b.className = 'round';
     b.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[icon]}</svg>`;
-    b.title = label;
-    b.setAttribute('aria-label', label);
+    b.title = T(label);
+    b.setAttribute('aria-label', b.title);
     if (action) b.addEventListener('click', action);
     return b;
   }
@@ -402,7 +403,7 @@
     // What to tell someone loading a map that nobody is known to have climbed
     const caution = (data) => {
       const warning = C.warning(clean(data), data.climbs);
-      return warning ? `\n\nWARNING: ${warning}` : '';
+      return warning ? `\n\n${T('WARNING:')} ${warning}` : '';
     };
 
     // Climbs that came without a map
@@ -421,7 +422,7 @@
       goTo(list.length - 1);
     }
 
-    const ownName = (fallback) => (global.prompt('Name of the map', fallback) || '').trim().slice(0, 40);
+    const ownName = (fallback) => (global.prompt(T('Name of the map'), fallback) || '').trim().slice(0, 40);
 
     const moveTo = (from, to) => rearrange(() => list.splice(to, 0, ...list.splice(from, 1)));
 
@@ -470,7 +471,7 @@
         const row = document.createElement('div');
         const builtin = entry.kind === 'builtin' || Boolean(gearOf(entry)); // comes with the game
         row.className = `map-row${builtin ? ' builtin' : ''}${entry.hidden ? ' off' : ''}`;
-        const grip = iconButton('grip', `Drag to move ${nameOf(entry)}, or use the up and down keys`);
+        const grip = iconButton('grip', T`Drag to move ${nameOf(entry)}, or use the up and down keys`);
         grip.className = 'grip';
         grip.addEventListener('pointerdown', (e) => { if (e.isPrimary && !e.button) dragRow(e, row, i); });
         grip.addEventListener('keydown', (e) => {
@@ -489,15 +490,16 @@
         // Only what you climbed yourself counts here, not the recordings that came with the map
         const map = mapOf(entry);
         const { total, done } = C.progress(map);
-        const [state, text] = !total ? ['open', 'no finish'] : done === total ? ['done', '✓ climbed']
-          : done ? ['part', `${done}/${total} climbed`] : ['todo', 'not climbed yet'];
+        const [state, text] = !total ? ['open', T('no finish')] : done === total ? ['done', T('✓ climbed')]
+          : done ? ['part', T`${done}/${total} climbed`] : ['todo', T('not climbed yet')];
         const gear = gearOf(entry);
-        const source = builtin ? 'built-in' : entry.kind === 'url' ? 'from a link' : entry.shared ? 'shared with you' : 'yours';
-        if (gear) tag.textContent = `${gear.what}${entry.hidden ? ' · hidden' : ''}`;
+        const source = T(builtin ? 'built-in' : entry.kind === 'url' ? 'from a link' : entry.shared ? 'shared with you' : 'yours');
+        const off = entry.hidden ? ` · ${T('hidden')}` : '';
+        if (gear) tag.textContent = `${T(gear.what)}${off}`;
         else tag.append(
           styleIcons(stylesOf(map)),
           Object.assign(document.createElement('b'), { className: state, textContent: text }),
-          ` · ${source}${entry.hidden ? ' · hidden' : ''}`,
+          ` · ${source}${off}`,
         );
         name.append(title, tag);
         row.append(
@@ -506,7 +508,7 @@
           ...(builtin ? [] : [iconButton('edit', 'Edit', () => { overlay.classList.add('hidden'); edit(i); })]),
           ...(isBoard(entry) || gear ? [] : [iconButton('share', 'Share a link', () => share(entry)),
           iconButton('copy', 'Make your own copy', () => {
-            const called = ownName(`${nameOf(entry)} copy`);
+            const called = ownName(T`${nameOf(entry)} copy`);
             if (called) add({ kind: 'own', name: called, from: entry.builtin || entry.from, data: plain(mapOf(entry)) });
           })]),
         );
@@ -519,7 +521,7 @@
               show(i);
               render();
             } catch (e) {
-              global.alert(`Could not download the map: ${e.message}`);
+              global.alert(T`Could not download the map: ${e.message}`);
             }
           }));
         }
@@ -530,7 +532,7 @@
           })));
         } else {
           row.append(iconButton('remove', 'Remove from the wall', () => {
-            if (entry.kind === 'own' && !global.confirm(`Delete "${entry.name}"? Copy its text first if you want to keep it.`)) return;
+            if (entry.kind === 'own' && !global.confirm(T`Delete "${entry.name}"? Copy its text first if you want to keep it.`)) return;
             rearrange(() => list.splice(i, 1));
           }));
         }
@@ -564,7 +566,7 @@
       b.dataset.style = kind;
       const icon = styleIcons([kind]);
       icon.setAttribute('aria-hidden', 'true');
-      b.append(icon, { rope: 'Rope', belay: 'Belay', boulder: 'Boulder' }[kind]);
+      b.append(icon, global.ChalkLang.label(document.createElement('span'), { rope: 'Rope', belay: 'Belay', boulder: 'Boulder' }[kind]));
       b.addEventListener('click', () => { only = only === kind ? null : kind; sift(); });
       return b;
     }));
@@ -596,13 +598,13 @@
     // Our own screen for a link: the browser's prompt box cuts long ones short
     function showShare(name, link, warning, file) {
       const local = /^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(global.location.hostname);
-      $('shareTitle').textContent = `Share “${name}”`;
+      $('shareTitle').textContent = T`Share “${name}”`;
       $('shareWarning').textContent = warning;
       $('shareWarning').classList.toggle('hidden', !warning);
       $('shareText').value = link;
-      $('shareNote').textContent = `${link.length} characters.${link.length > 4096 ? ' Too long for one Telegram message.' : ''}${local ? ' It only opens on your own network.' : ''}`;
-      $('shareCopyBtn').textContent = 'Copy link';
-      $('shareFileBtn').textContent = 'Share file';
+      $('shareNote').textContent = [T`${link.length} characters.`, link.length > 4096 && T('Too long for one Telegram message.'), local && T('It only opens on your own network.')].filter(Boolean).join(' ');
+      $('shareCopyBtn').textContent = T('Copy link');
+      $('shareFileBtn').textContent = T('Share file');
       $('shareSendBtn').classList.toggle('hidden', !navigator.share);
       $('shareOverlay').classList.remove('hidden');
       $('shareFileBtn').classList.toggle('hidden', !file);
@@ -611,7 +613,7 @@
     // The same screen for the lights of the light board. They fit in a short link, so there is no file
     shareLights = (name, code) => {
       const link = `${global.location.origin}${global.location.pathname}#board=${code}${name ? `.${encodeURIComponent(name)}` : ''}`;
-      showShare(name || 'Light board route', link, '', false);
+      showShare(name || T('Light board route'), link, '', false);
     };
 
     async function share(entry, climbs) {
@@ -626,7 +628,7 @@
           : await shareLink(data);
         showShare(nameOf(entry), link, C.warning(mapOf(entry)), true);
       } catch (_) {
-        global.alert('This browser cannot make share links. Use the map as text instead.');
+        global.alert(T('This browser cannot make share links. Use the map as text instead.'));
       }
     }
 
@@ -639,7 +641,7 @@
         box.setSelectionRange(0, box.value.length);
         if (!document.execCommand('copy')) return;
       }
-      $('shareCopyBtn').textContent = 'Copied ✓';
+      $('shareCopyBtn').textContent = T('Copied ✓');
     }
 
     // A link that brought you here: #map=<the map> or ?map=<address of its JSON>. You are asked first.
@@ -649,10 +651,10 @@
       if (sent) {
         C.stop();
         global.history.replaceState(null, '', global.location.pathname);
-        if (!Board.decode(sent[1])) return global.alert('Could not open the route: the link is not complete.');
+        if (!Board.decode(sent[1])) return global.alert(T('Could not open the route: the link is not complete.'));
         let name = '';
         try { name = decodeURIComponent(sent[2] || ''); } catch (_) { /* cut short */ }
-        name = name.trim().slice(0, 40) || 'Shared route';
+        name = name.trim().slice(0, 40) || T('Shared route');
         if (![...Board.routes(), ...Board.mine].some((r) => r.code === sent[1] && !r.unsaved)) Board.saveRoute(name, sent[1]);
         Board.put({ code: sent[1] }, sent[1]);
         return goToBuiltin(Board.ID);
@@ -681,7 +683,7 @@
           entry = { kind: 'own', shared: true, ...shared };
         } else {
           const data = await fetchMap(url);
-          entry = { kind: 'url', url, name: data.name || 'Shared map', data };
+          entry = { kind: 'url', url, name: data.name || T('Shared map'), data };
         }
         const what = (data) => JSON.stringify(plain(clean(data)));
         const same = list.findIndex((e) => !gearOf(e) && JSON.stringify(plain(mapOf(e))) === what(entry.data));
@@ -689,9 +691,9 @@
           C.absorb(entry.data.climbs); // you have the map already: keep the proof that came with it
           return goTo(same);
         }
-        if (global.confirm(`Add the map "${entry.name}" to your wall?${caution(entry.data)}`)) add(entry);
+        if (global.confirm(T`Add the map "${entry.name}" to your wall?${caution(entry.data)}`)) add(entry);
       } catch (e) {
-        global.alert(`Could not open the shared map: ${e.message}`);
+        global.alert(T`Could not open the shared map: ${e.message}`);
       }
     }
 
@@ -709,7 +711,7 @@
     // Your best climbs of the built-in maps, as one bundle to load on another device or put into the map files
     $('mapClimbsBtn').addEventListener('click', () => {
       const climbs = [...new Set(builtins().flatMap((map) => C.proof(map)))].map(C.slim);
-      if (!climbs.length) return global.alert('No saved climbs on the built-in maps yet.');
+      if (!climbs.length) return global.alert(T('No saved climbs on the built-in maps yet.'));
       sendFile('chalk-climbs', { climbs });
     });
 
@@ -718,12 +720,12 @@
       navigator.share({ url: $('shareText').value }).catch(() => {}); // closing the sheet is fine
     });
     $('shareFileBtn').addEventListener('click', async () => {
-      if (await sendFile(outgoing.name, outgoing.data)) $('shareFileBtn').textContent = 'Saved to Downloads ✓';
+      if (await sendFile(outgoing.name, outgoing.data)) $('shareFileBtn').textContent = T('Saved to Downloads ✓');
     });
     $('shareCloseBtn').addEventListener('click', () => $('shareOverlay').classList.add('hidden'));
     $('mapsCloseBtn').addEventListener('click', () => overlay.classList.add('hidden'));
     $('mapBlankBtn').addEventListener('click', () => {
-      const title = ownName('New map');
+      const title = ownName(T('New map'));
       if (!title) return;
       add({ kind: 'own', name: title, data: plain(mapOf({ kind: 'own' })) });
       edit(list.length - 1);
@@ -735,17 +737,17 @@
         if (data.climbs && !data.holds) {
           const climbs = C.clean(data.climbs);
           takeIn(climbs);
-          global.alert(`${climbs.length} climbs loaded. ${outdated(climbs)}`.trim());
+          global.alert(T`${climbs.length} climbs loaded. ${outdated(climbs)}`.trim());
           return render();
         }
         const level = clean(data);
         const map = { ...plain(level), climbs: climbsOf(data, level) };
         const warning = caution(map);
-        if (warning && !global.confirm(`Load this map?${warning}`)) return;
-        const title = ownName(typeof data.name === 'string' ? data.name : 'Pasted map');
+        if (warning && !global.confirm(T`Load this map?${warning}`)) return;
+        const title = ownName(typeof data.name === 'string' ? data.name : T('Pasted map'));
         if (title) add({ kind: 'own', name: title, data: map });
       } catch (e) {
-        global.alert(`Could not load that map: ${e.message}`);
+        global.alert(T`Could not load that map: ${e.message}`);
       }
     }
     $('mapTextBtn').addEventListener('click', () => loadText($('mapsText').value));
@@ -760,11 +762,11 @@
       try {
         const data = await fetchMap(url);
         const warning = caution(data);
-        if (warning && !global.confirm(`Load this map?${warning}`)) return;
+        if (warning && !global.confirm(T`Load this map?${warning}`)) return;
         add({ kind: 'url', url, name: data.name || url.split('/').pop().slice(0, 40), data });
         $('mapUrl').value = '';
       } catch (e) {
-        global.alert(`Could not download the map: ${e.message}\nThe site has to allow it: GitHub "raw" links do.`);
+        global.alert(T`Could not download the map: ${e.message}\nThe site has to allow it: GitHub "raw" links do.`);
       }
     });
 
@@ -792,13 +794,13 @@
     // The name of the map you are on, and an arrow for each side that has another
     function showPlace() {
       const index = indexAt(game.bound);
-      const title = list[index] ? nameOf(list[index]) : 'Maps';
+      const title = list[index] ? nameOf(list[index]) : T('Maps');
       if ($('mapNameText').textContent !== title) $('mapNameText').textContent = title;
       $('mapNameBtn').classList.toggle('builtin', list[index]?.kind === 'builtin');
       const fixed = Boolean(list[index] && (gearOf(list[index]) || isBoard(list[index])));
       const climbing = $('mapNav').classList.contains('climbing'); // the game says so
       $('editBtn').disabled = fixed || climbing;
-      $('editBtn').title = climbing ? 'Come down to edit the wall' : fixed ? 'There is nothing to edit here' : 'Edit the wall';
+      $('editBtn').title = T(climbing ? 'Come down to edit the wall' : fixed ? 'There is nothing to edit here' : 'Edit the wall');
       $('mapPrevBtn').classList.toggle('hidden', nextTo(index, -1) < 0);
       $('mapNextBtn').classList.toggle('hidden', nextTo(index, 1) < 0);
     }
@@ -866,17 +868,17 @@
       if (again !== undefined && (entry.kind === 'builtin' || nameOf(entry) !== again)) return false;
       if (gearOf(entry)) return false;
       if (isBoard(entry)) {
-        global.alert('The light board has no editor. Stand on its mat and tap the holds to light them.');
+        global.alert(T('The light board has no editor. Stand on its mat and tap the holds to light them.'));
         return null;
       }
       if (entry.kind === 'builtin') {
-        if (!global.confirm(`"${nameOf(entry)}" is built in and cannot be changed. Make your own copy to edit?`)) return null;
+        if (!global.confirm(T`"${nameOf(entry)}" is built in and cannot be changed. Make your own copy to edit?`)) return null;
         index += 1;
-        list.splice(index, 0, { kind: 'own', name: `${nameOf(entry)} (mine)`, from: entry.builtin, data: plain(mapOf(entry)) });
+        list.splice(index, 0, { kind: 'own', name: T`${nameOf(entry)} (mine)`, from: entry.builtin, data: plain(mapOf(entry)) });
         persist();
       }
       staked = atStake(index);
-      if (staked.length && again === undefined && !global.confirm(`Any change to the holds, bolts, anchors or belays will delete the ${countOf(staked)} of this map. Edit anyway?`)) return null;
+      if (staked.length && again === undefined && !global.confirm(T`Any change to the holds, bolts, anchors or belays will delete the ${countOf(staked)} of this map. Edit anyway?`)) return null;
       editing = index;
       return true;
     },
@@ -890,7 +892,7 @@
         staked = [];
         if (gone.length) {
           C.forget(gone);
-          global.alert(`${countOf(gone)} deleted: the map changed.`);
+          global.alert(T`${countOf(gone)} deleted: the map changed.`);
         }
       }
       return index;

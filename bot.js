@@ -9,6 +9,7 @@
   const OFF_THE_MAT = 0.5; // an attempt that got no higher (m) is not worth watching
   const version = new URL(document.currentScript.src).search;
 
+  const { T } = global.ChalkLang;
   const $ = (id) => document.getElementById(id);
   const { ChalkLevel: L, ChalkMaps: M, ChalkClimbs: C, ChalkBotAttempts: A } = global;
 
@@ -51,10 +52,12 @@
   const watchable = (a) => a.climb && (a.ok || a.height >= OFF_THE_MAT);
   const capital = (text) => text[0].toUpperCase() + text.slice(1);
 
+  const slipsOf = (a) => (a.slips > 1 ? T`${a.slips} slips` : T(a.slips ? '1 slip' : 'no slips'));
+
   function rowOf(a, number) {
-    const title = a.ok ? `Effort ${Math.round(a.effort)} · ${a.time.toFixed(1)}s` : `${a.height.toFixed(1)} m up`;
-    const note = a.ok ? (a.slips ? `${a.slips} slip${a.slips > 1 ? 's' : ''}` : 'no slips') + ` · looks ${a.real}% real` : capital(a.why);
-    const name = button('map-name', () => watch(a), `▶ ${title}`, make('small', '', `Attempt ${number} · ${note}`));
+    const title = a.ok ? T`Effort ${Math.round(a.effort)} · ${a.time.toFixed(1)}s` : T`${a.height.toFixed(1)} m up`;
+    const note = a.ok ? T`${slipsOf(a)} · looks ${a.real}% real` : capital(T(a.why));
+    const name = button('map-name', () => watch(a), `▶ ${title}`, make('small', '', T`Attempt ${number} · ${note}`));
     const row = make('div', a.ok ? 'map-row topped' : 'map-row', name);
     if (a.ok) {
       const save = M.iconButton('save', 'Save to the recordings of this map', () => {
@@ -65,7 +68,7 @@
         const kept = C.has(a.climb.id);
         save.disabled = kept;
         save.classList.toggle('kept', kept);
-        save.title = kept ? 'Saved' : 'Save to the recordings of this map';
+        save.title = T(kept ? 'Saved' : 'Save to the recordings of this map');
         save.setAttribute('aria-label', save.title);
       };
       mark();
@@ -91,16 +94,16 @@
       const b = button(on ? 'on' : '', () => {
         wish = kind === 'rope';
         show(map, finish, index);
-      }, M.styleIcons([kind]), kind === 'rope' ? 'On rope' : 'On auto belay');
+      }, M.styleIcons([kind]), T(kind === 'rope' ? 'On rope' : 'On auto belay'));
       b.firstElementChild.setAttribute('aria-hidden', 'true');
       b.setAttribute('aria-pressed', on);
       b.disabled = !can[kind];
       return b;
     }));
     const why = boulder ? 'A boulder: it climbs without rope or belay.'
-      : !can.rope ? `No rope here: there ${over(finish, map.anchors) ? 'are no bolts to clip' : 'is no anchor over this finish'}.`
+      : !can.rope ? over(finish, map.anchors) ? 'No rope here: there are no bolts to clip.' : 'No rope here: there is no anchor over this finish.'
         : !can.belay ? 'Only on rope: there is no auto belay over this finish.' : '';
-    $('botGearWhy').textContent = why;
+    $('botGearWhy').textContent = T(why);
     $('botGearWhy').classList.toggle('hidden', !why);
   }
 
@@ -112,24 +115,24 @@
     $('botToppedTitle').classList.toggle('hidden', !tops);
     $('botFailedTitle').classList.toggle('hidden', attempts.length - tops - flat === 0);
     for (const a of attempts) a.row?.classList.toggle('best', a === best && a.ok);
-    $('botFlat').textContent = flat ? `${flat} attempt${flat > 1 ? 's' : ''} never got off the mat.` : '';
+    $('botFlat').textContent = flat > 1 ? T`${flat} attempts never got off the mat.` : flat ? T('1 attempt never got off the mat.') : '';
     $('botFlat').classList.toggle('hidden', !flat);
 
     const { map, finish } = route;
     const missing = L.isBoulder(map, finish) ? L.boulderNeeds(map, finish)
-      : !route.rope && !over(finish, map.belays) ? 'put bolts to clip on the way up.' : '';
+      : !route.rope && !over(finish, map.belays) ? T('put bolts to clip on the way up.') : '';
     $('botGoBtn').disabled = Boolean(missing);
 
-    let text = 'It plays the real game out of sight. Then you can watch every attempt.';
-    if (missing) text = `This route cannot be climbed yet: ${missing}`;
-    else if (running) text = `Climbing… ${job.tries} of ${BATCH} attempts done`;
-    else if (tops) text = `Topped ${tops} of ${attempts.length}. Tap one to watch it.`;
+    let text = T('It plays the real game out of sight. Then you can watch every attempt.');
+    if (missing) text = T`This route cannot be climbed yet: ${missing}`;
+    else if (running) text = T`Climbing… ${job.tries} of ${BATCH} attempts done`;
+    else if (tops) text = T`Topped ${tops} of ${attempts.length}. Tap one to watch it.`;
     else if (attempts.length) {
-      text = `Not one of ${attempts.length} made it${best.height >= OFF_THE_MAT
-        ? `: ${best.height.toFixed(1)} m up, of ${route.finish.y.toFixed(1)} m` : ''}. That does not mean it is impossible: try it yourself.`;
-    } else if (route.did.broken) text = 'The bot could not finish one attempt here. Try again, or on a faster device.';
+      const far = best.height >= OFF_THE_MAT ? T`: ${best.height.toFixed(1)} m up, of ${route.finish.y.toFixed(1)} m` : '';
+      text = T`Not one of ${attempts.length} made it${far}. That does not mean it is impossible: try it yourself.`;
+    } else if (route.did.broken) text = T('The bot could not finish one attempt here. Try again, or on a faster device.');
     $('botStatus').textContent = text;
-    $('botGoBtn').textContent = running ? 'Stop' : attempts.length ? `Try ${BATCH} more` : 'Let it try';
+    $('botGoBtn').textContent = running ? T('Stop') : attempts.length ? T`Try ${BATCH} more` : T('Let it try');
     $('botGoBtn').classList.toggle('on', !running);
     $('botProgress').classList.toggle('hidden', !running);
     if (running) $('botProgress').firstElementChild.style.width = `${Math.max(4, job.tries / BATCH * 100)}%`;
@@ -159,7 +162,7 @@
     const map = M.mapAt(global.ChalkGame.x);
     const ends = L.ends(map);
     if (!ends.length) {
-      global.alert('Give the map a finish first, so the bot knows where to go.');
+      global.alert(T('Give the map a finish first, so the bot knows where to go.'));
       return;
     }
     const near = ends.reduce((a, b) => (Math.abs(b.x - global.ChalkGame.x) < Math.abs(a.x - global.ChalkGame.x) ? b : a));
@@ -228,7 +231,7 @@
       $('howOverlay').classList.add('hidden');
       wish = yourRope();
       show(map, finish, index);
-    }, M.icon('bot'), attempts.length ? `Bot attempts (${attempts.length})` : 'Ask the bot');
+    }, M.icon('bot'), attempts.length ? T`Bot attempts (${attempts.length})` : T('Ask the bot'));
   }
 
   global.ChalkBot = { open, askButton };

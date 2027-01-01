@@ -3,6 +3,7 @@
  */
 (function (global) {
   'use strict';
+  const { T } = global.ChalkLang;
   const Board = global.ChalkLightBoard;
   const M = global.ChalkMaps;
   const $ = (id) => document.getElementById(id);
@@ -17,7 +18,7 @@
   let holds = [];   // of the board, in the coordinates of its map
 
   const plain = (text) => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-  const wordsOf = (r) => plain(`${r.name} ${r.level || ''} ${Board.decode(r.code).tilt}°`);
+  const wordsOf = (r) => plain(`${r.name} ${r.level ? `${r.level} ${T(r.level)}` : ''} ${Board.decode(r.code).tilt}°`);
   // Every word has to be there. A tilt has to be just that: 5° is not 45°
   function sifted(list) {
     const words = plain($('boardSearch').value).split(/\s+/).filter(Boolean);
@@ -65,14 +66,14 @@
     name.addEventListener('click', () => pick(route));
     const tag = document.createElement('small');
     const done = global.ChalkClimbs.climbed({ holds: Board.dress(holds.map((h) => ({ ...h })), setup), belays: [], bolts: [], anchors: [] });
-    if (done) tag.append(Object.assign(document.createElement('b'), { className: 'done', textContent: '✓ climbed' }), ' · ');
-    tag.append(`${own ? '' : `${route.level} · `}${setup.tilt}°`);
-    name.append(Object.assign(document.createElement('span'), { textContent: route.name }), tag);
+    if (done) tag.append(Object.assign(document.createElement('b'), { className: 'done', textContent: T('✓ climbed') }), ' · ');
+    tag.append(`${own ? '' : `${T(route.level)} · `}${setup.tilt}°`);
+    name.append(Object.assign(document.createElement('span'), { textContent: route.unsaved ? T(route.name) : route.name }), tag);
     el.append(picture(setup.lit), name, M.iconButton('share', 'Share a link', () => M.shareLights(route.unsaved ? '' : route.name, route.code)));
     if (own) {
       el.append(M.iconButton(route.unsaved ? 'save' : 'remove', route.unsaved ? 'Save' : 'Delete', () => {
         if (route.unsaved) return save(route.code);
-        if (!global.confirm(`Delete "${route.name}"?`)) return;
+        if (!global.confirm(T`Delete "${route.name}"?`)) return;
         Board.forget(route.code);
         render();
       }));
@@ -81,22 +82,22 @@
   }
 
   function save(code) {
-    const title = (global.prompt('Name of the route', namedNow(code) || `Route ${Board.mine.length + 1}`) || '').trim().slice(0, 40);
+    const title = (global.prompt(T('Name of the route'), namedNow(code) || T`Route ${Board.mine.length + 1}`) || '').trim().slice(0, 40);
     if (!title) return;
-    if (!Board.saveRoute(title, code)) global.alert('The route could not be saved in this browser: there may be no room left. Share it to keep its link.');
+    if (!Board.saveRoute(title, code)) global.alert(T('The route could not be saved in this browser: there may be no room left. Share it to keep its link.'));
     render();
   }
 
   function render() {
     const { code, mine } = Board;
     const none = code.length < 2;
-    $('boardNow').textContent = none ? 'No lights on. Pick a route, or close this and tap the holds.'
-      : `On the board: ${Board.name}, at ${Board.tilt}°.`;
+    $('boardNow').textContent = none ? T('No lights on. Pick a route, or close this and tap the holds.')
+      : T`On the board: ${T(Board.name)}, at ${Board.tilt}°.`;
     for (const id of ['boardSaveBtn', 'boardShareBtn']) $(id).disabled = none;
     const routes = Board.routes();
     if (only === YOURS && !mine.length) only = null;
     $('boardKinds').replaceChildren(...[...(mine.length ? [YOURS] : []), ...LEVELS].map((kind) => {
-      const b = Object.assign(document.createElement('button'), { type: 'button', textContent: kind });
+      const b = Object.assign(document.createElement('button'), { type: 'button', textContent: T(kind) });
       b.classList.toggle('on', kind === only);
       b.setAttribute('aria-pressed', kind === only);
       b.addEventListener('click', () => { only = only === kind ? null : kind; shown = BATCH; render(); });
@@ -118,7 +119,7 @@
     atEnd();
   }, { root: overlay, rootMargin: '600px' });
   function atEnd() {
-    $('boardMore').textContent = found.length ? '…' : 'No route like that.';
+    $('boardMore').textContent = found.length ? '…' : T('No route like that.');
     $('boardMore').classList.toggle('hidden', found.length > 0 && shown >= found.length);
     more.unobserve($('boardMore'));
     more.observe($('boardMore')); // looks again, in case it is still in view

@@ -4,6 +4,7 @@
  */
 (function (global) {
   'use strict';
+  const { T } = global.ChalkLang;
   const { drawHold, radiusOf } = global.ChalkHolds;
 
   const ID = 'light-board';
@@ -327,9 +328,9 @@
     for (const { does, text, y } of BUTTONS) {
       const on = now.from === does;
       box(y, 0.62, 0.2, on ? '#22e0ff' : '#e2e8f0', 2);
-      write(text, y, 0.105, '#0f172a');
+      write(T(text), y, 0.105, '#0f172a');
     }
-    write('TILT', 1.52, 0.1, '#cbd5e1');
+    write(T('TILT'), 1.52, 0.1, '#cbd5e1');
     write(`${now.tilt}°`, 0.9, 0.15, '#ffffff');
     const y = toY(SIDE.dial);
     const r = SIDE.radius * s;

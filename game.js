@@ -93,6 +93,7 @@
   }
 
   const Board = window.ChalkLightBoard;
+  const { T } = window.ChalkLang;
   function applyLevel() {
     HOLDS = level.holds.map((h, i) => ({ ...h, id: `b${i}`, r: radiusOf(h), marks: marksOf(h), spots: { hand: spotsOf(h, 'hand'), foot: spotsOf(h, 'foot') } }));
     bounds = window.ChalkLevel.bounds(level);
@@ -433,7 +434,7 @@
   }
 
   function spawnFloater(x, y, text, color = '#ef4444', life = 0.95) {
-    state.floaters.push({ x, y, text, color, life, maxLife: life });
+    state.floaters.push({ x, y, text: T(text), color, life, maxLife: life });
   }
 
   function triggerHaptic(ms = 12) {
@@ -1319,15 +1320,15 @@
     triggerHaptic(60);
     if (!state.deadly) return;
 
-    endBadgeEl.textContent = 'FALL';
+    endBadgeEl.textContent = T('FALL');
     endBadgeEl.classList.add('fall');
     endOverlayEl.classList.add('died');
-    endTitleEl.textContent = 'YOU DIED';
+    endTitleEl.textContent = T('YOU DIED');
     askToSave(false);
     endStatsEl.textContent =
-      `${reason}\nHeight: ${Math.max(0, state.maxHeight).toFixed(1)}m\n` +
-      `Effort used: ${Math.round(state.effort)}\n` +
-      `Time: ${state.elapsedTime.toFixed(1)}s · Slips: ${state.slipCount}`;
+      `${T(reason)}\n${T`Height: ${Math.max(0, state.maxHeight).toFixed(1)}m`}\n` +
+      `${T`Effort used: ${Math.round(state.effort)}`}\n` +
+      T`Time: ${state.elapsedTime.toFixed(1)}s · Slips: ${state.slipCount}`;
     endOverlayEl.classList.remove('hidden');
   }
 
@@ -1366,7 +1367,7 @@
     topBannerEl.classList.toggle('hidden', !text);
   }
 
-  const timeAndEffort = (at) => `${at.time.toFixed(1)}s · effort ${Math.round(at.effort)}`;
+  const timeAndEffort = (at) => T`${at.time.toFixed(1)}s · effort ${Math.round(at.effort)}`;
   const snapshot = () => ({ time: state.elapsedTime, effort: state.effort });
 
   // A finish with no anchor or auto belay over it is the top of a boulder
@@ -1437,24 +1438,26 @@
     if (state.hooked !== null) completeRoute();
     else if (isBoulder(hold) && skippedStart(hold)) {
       const marked = HOLDS.some((h) => h.start && window.ChalkMaps.together(h.x, hold.x));
-      showBanner(`TOP, but it does not count\n${marked ? `Start with both hands on the ${hold.light ? 'green' : 'taped'} holds` : hold.light ? 'It has no start: light one green' : 'It has no start: mark one with ✎'}`);
+      const next = marked ? (hold.light ? 'Start with both hands on the green holds' : 'Start with both hands on the taped holds')
+        : hold.light ? 'It has no start: light one green' : 'It has no start: mark one with ✎';
+      showBanner(`${T('TOP, but it does not count')}\n${T(next)}`);
     } else if (isBoulder(hold)) {
       // No rope gear: topping it counts, once you are back on the mat (RULES.md BL1-BL3)
       state.boulderTop = hold.id;
       state.done = state.top;
-      showBanner(`TOPPED: ${timeAndEffort(state.top)}\nClimb down until JUMP! shows${hold.light ? '. Any hold works now' : ''}`);
+      showBanner(`${T`TOPPED: ${timeAndEffort(state.top)}`}\n${T(hold.light ? 'Climb down until JUMP! shows. Any hold works now' : 'Climb down until JUMP! shows')}`);
       triggerHaptic(45);
     }
     else if (level.rope) finishRope(); // a top rope
     else {
-      showBanner(`TOP in ${timeAndEffort(state.top)}\n${level.belays.length ? 'Not clipped in: clip in at the bottom and climb it again' : 'No auto belay here: add one with ✎'}`);
+      showBanner(`${T`TOP in ${timeAndEffort(state.top)}`}\n${T(level.belays.length ? 'Not clipped in: clip in at the bottom and climb it again' : 'No auto belay here: add one with ✎')}`);
     }
   }
 
   // Finish touched and clipped in: the score stops here, the climber stays on the wall
   function completeRoute() {
     state.done = snapshot();
-    showBanner(`ROUTE DONE: ${timeAndEffort(state.done)}\nJUMP! and the belay brings you down`);
+    showBanner(`${T`ROUTE DONE: ${timeAndEffort(state.done)}`}\n${T('JUMP! and the belay brings you down')}`);
     triggerHaptic(45);
   }
 
@@ -2344,7 +2347,7 @@
     state.top = state.top || state.done;
     const anchor = state.clipped.filter((i) => i >= ANCHOR).pop();
     state.finish = window.ChalkLevel.endAt(level, level.anchors[anchor - ANCHOR]);
-    showBanner(`ROUTE DONE: ${timeAndEffort(state.done)}\nTAKE!, then LOWER ME!`);
+    showBanner(`${T`ROUTE DONE: ${timeAndEffort(state.done)}`}\n${T('TAKE!, then LOWER ME!')}`);
     triggerHaptic(45);
   }
 
@@ -2443,7 +2446,7 @@
     'Do NOT fall. That is not an 8!',
   ];
   function partnerSays(lines, urgent) {
-    const others = lines.filter((text) => text !== state.say?.text);
+    const others = lines.map((text) => T(text)).filter((text) => text !== state.say?.text);
     state.say = { text: others[Math.floor(Math.random() * others.length)], life: 4.5, urgent };
   }
 
@@ -2473,6 +2476,7 @@
   // A wide, flat speech bubble along the bottom of the wall, on your partner's side, clear of the climbing
   // Words between asterisks, like *green*, are painted in that colour of a limb
   const PAINT = { green: 0, yellow: 0.3, orange: 0.5, red: 1 };
+  const shadeOf = (word) => PAINT[Object.keys(PAINT).find((name) => T(name) === word)] ?? 0;
   const plain = (text) => text.replaceAll('*', '');
   function drawSay() {
     const say = state.say;
@@ -2521,7 +2525,7 @@
       const middle = y + 13.5 + i * 15;
       const left = x + w / 2 - ctx.measureText(plain(t)).width / 2;
       for (const found of t.matchAll(/\*(\w+)\*/g)) {
-        ctx.fillStyle = stressToColor(colour(PAINT[found[1]]));
+        ctx.fillStyle = stressToColor(colour(shadeOf(found[1])));
         ctx.beginPath();
         ctx.roundRect(left + ctx.measureText(plain(t.slice(0, found.index))).width - 3, middle - 7.5, ctx.measureText(found[1]).width + 6, 14, 5);
         ctx.fill();
@@ -2580,12 +2584,12 @@
     ctx.font = `900 18px ${ROUNDED}`;
     ctx.strokeStyle = PAD.ink;
     ctx.lineWidth = 5;
-    ctx.strokeText('TIE IN: DRAW A FIGURE 8', centerX, padTop + 26);
+    ctx.strokeText(T('TIE IN: DRAW A FIGURE 8'), centerX, padTop + 26);
     ctx.fillStyle = '#ffffff';
-    ctx.fillText('TIE IN: DRAW A FIGURE 8', centerX, padTop + 26);
+    ctx.fillText(T('TIE IN: DRAW A FIGURE 8'), centerX, padTop + 26);
     ctx.font = `600 11px ${ROUNDED}`;
     ctx.fillStyle = PAD.light;
-    ctx.fillText('One stroke, upright and large · tap the wall to cancel', centerX, padTop + 46);
+    ctx.fillText(T('One stroke, upright and large · tap the wall to cancel'), centerX, padTop + 46);
     if (knot.points.length > 1) {
       ctx.lineCap = 'round';
       ctx.beginPath();
@@ -2657,7 +2661,7 @@
       ctx.fillStyle = '#0f172a';
       ctx.font = '800 9px system-ui, sans-serif';
       ctx.textAlign = 'center';
-      if (editing || level.rope) ctx.fillText(editing ? 'ANCHOR' : 'FINISH', x, y - 9 * u); // on rope this is the end
+      if (editing || level.rope) ctx.fillText(T(editing ? 'ANCHOR' : 'FINISH'), x, y - 9 * u); // on rope this is the end
     }
     const inp = state.input;
     const coming = !editing && inp.cleanT > 0 ? drawUnder(inp.limbKey) : undefined;
@@ -3061,13 +3065,13 @@
   function routeSent() {
     state.sent = true;
     showBanner('');
-    endBadgeEl.textContent = 'TOP!';
+    endBadgeEl.textContent = T('TOP!');
     endBadgeEl.classList.remove('fall');
-    endTitleEl.textContent = state.done ? 'Route Sent!' : 'Topped!';
+    endTitleEl.textContent = T(state.done ? 'Route Sent!' : 'Topped!');
     const { canSave, why } = endGo();
-    const clipped = state.boulderTop || level.rope ? '' : state.done ? `Clipped in: ${timeAndEffort(state.done)}\n` : 'Not clipped in\n';
+    const clipped = state.boulderTop || level.rope ? '' : state.done ? `${T`Clipped in: ${timeAndEffort(state.done)}`}\n` : `${T('Not clipped in')}\n`;
     endStatsEl.textContent =
-      `Top: ${timeAndEffort(state.top)}\n${clipped}Slips: ${state.slipCount} · Snaps: ${state.snapCount}${why && `\n\n${why}`}`;
+      `${T`Top: ${timeAndEffort(state.top)}`}\n${clipped}${T`Slips: ${state.slipCount} · Snaps: ${state.snapCount}`}${why && `\n\n${T(why)}`}`;
     askToSave(canSave);
     endOverlayEl.classList.remove('hidden');
   }
@@ -3191,7 +3195,7 @@
     ctx.font = '800 9px system-ui, sans-serif';
     ctx.textAlign = 'center';
     ctx.fillStyle = '#0f172a';
-    ctx.fillText('AUTO BELAY', x, y - r - 4);
+    ctx.fillText(T('AUTO BELAY'), x, y - r - 4);
   }
 
   function updateIK(dt = 0, who = state) {
@@ -3419,7 +3423,7 @@
     const cost = CONFIG.campusMoveCost * (1 - clamp(footSupport / CONFIG.footSupportForRest, 0, 1));
     if (cost < 1) return;
     state.effort += cost;
-    spawnFloater(other.x, other.y + 0.14, `+${Math.round(cost)} EFFORT`, '#ef4444');
+    spawnFloater(other.x, other.y + 0.14, T`+${Math.round(cost)} EFFORT`, '#ef4444');
   }
 
   // The chalk bag hangs low at the back of the waist; the belay clips on just above it
@@ -3973,7 +3977,7 @@
       hand: Boolean(state.input.dial), time: state.time,
     });
     if (level.lightboard && Board.name) { // the route on the board, on the mat below it as for any other
-      drawLabels([{ x: level.lightboard.x, y: -0.14, text: `${Board.name} · ${Board.tilt}°`, color: Board.LIGHTS.hand }]);
+      drawLabels([{ x: level.lightboard.x, y: -0.14, text: `${T(Board.name)} · ${Board.tilt}°`, color: Board.LIGHTS.hand }]);
     }
     drawHolds();
     if (ropeAt !== null) window.ChalkBoards.drawRope(ctx, ropeAt, swingAt, worldToScreenX, worldToScreenY, view.scale);
@@ -4135,8 +4139,8 @@
     ctx.strokeStyle = '#fff3da'; // to read it on any wall
     ctx.lineWidth = 3;
     ctx.lineJoin = 'round';
-    ctx.strokeText('FINISH', 0, 0);
-    ctx.fillText('FINISH', 0, 0);
+    ctx.strokeText(T('FINISH'), 0, 0);
+    ctx.fillText(T('FINISH'), 0, 0);
     ctx.restore();
   }
 
@@ -4593,12 +4597,13 @@
     ctx.font = '900 11px system-ui, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(`REMOVING QUICKDRAW ${Math.floor(progress * 100)}%`, x, top + 11.5);
+    ctx.fillText(T`REMOVING QUICKDRAW ${Math.floor(progress * 100)}%`, x, top + 11.5);
     ctx.restore();
   }
 
   // A small outlined word on the wall
-  function drawTag(text, x, y, color) {
+  function drawTag(words, x, y, color) {
+    const text = T(words);
     ctx.save();
     ctx.font = '800 10px system-ui, sans-serif';
     ctx.textAlign = 'center';
@@ -4916,7 +4921,7 @@
       ctx.textBaseline = 'middle';
       ctx.fillStyle = PAD.ink;
       ctx.font = `800 12px ${ROUNDED}`;
-      ctx.fillText(`${q.key[0] === 'L' ? 'LEFT' : 'RIGHT'} ${q.key[1] === 'H' ? 'HAND' : 'FOOT'}`, q.lx, q.ly + 15 * size);
+      ctx.fillText(T(`${q.key[0] === 'L' ? 'LEFT' : 'RIGHT'} ${q.key[1] === 'H' ? 'HAND' : 'FOOT'}`), q.lx, q.ly + 15 * size);
 
       // Status caption
       const advice = isActive ? null : adviceFor(q.key);
@@ -4958,10 +4963,10 @@
         ctx.fill();
         ctx.stroke();
         ctx.fillStyle = PAD.ink;
-        ctx.fillText(handFull(q.key) ? 'LET GO ✕' : 'STOP POSE ✕', q.lx, captionY);
+        ctx.fillText(T(handFull(q.key) ? 'LET GO ✕' : 'STOP POSE ✕'), q.lx, captionY);
         ctx.restore();
       } else {
-        ctx.fillText(status, q.lx, captionY);
+        ctx.fillText(T(status), q.lx, captionY);
       }
 
       // Slim per-limb stamina bar
@@ -4984,7 +4989,7 @@
       if (advice) {
         ctx.font = `800 11px ${ROUNDED}`;
         ctx.fillStyle = '#7c2d12';
-        ctx.fillText(advice.fix, q.lx, by + barH + 9);
+        ctx.fillText(T(advice.fix), q.lx, by + barH + 9);
       }
       ctx.restore();
     }
@@ -5051,7 +5056,7 @@
     ctx.textAlign = 'center';
     ctx.font = `800 9px ${ROUNDED}`;
     ctx.fillStyle = PAD.ink;
-    ctx.fillText('BODY', centerX, centerY + centerRadius * 0.54);
+    ctx.fillText(T('BODY'), centerX, centerY + centerRadius * 0.54);
     ctx.restore();
 
     // From the middle to your finger while aiming, over everything else: blue when there is a hold to grab
@@ -5075,7 +5080,7 @@
     shoutBtn.classList.toggle('hidden', !call);
     // Held tight but still on the wall, you can also ask to come down
     lowerBtn.classList.toggle('hidden', !(ropeLocked() && call === 'SLACK!'));
-    if (call && shoutBtn.textContent !== call) shoutBtn.textContent = call;
+    if (call && shoutBtn.textContent !== T(call)) shoutBtn.textContent = T(call);
     // The name of the map and the arrows go as soon as you touch the wall, or while the knot needs the screen
     mapNavEl.classList.toggle('climbing', !state.isOnFloor || Boolean(state.knot));
     // Your partner can only show you while you stand on the mat
@@ -5083,7 +5088,7 @@
     howBtn.classList.toggle('up', Boolean(call)); // above the shout, when there is one
     boardBtn.classList.toggle('hidden', !canSet() || Math.abs(state.pelvisX - level.lightboard.x) > Board.ROOM.left);
     askRopeBtn.classList.toggle('hidden', !canAskRope() || !window.ChalkMaps.canRope(state.pelvisX));
-    const ask = level.rope ? 'No rope, thanks' : 'Rope, please!';
+    const ask = T(level.rope ? 'No rope, thanks' : 'Rope, please!');
     if (askRopeBtn.textContent !== ask) askRopeBtn.textContent = ask;
     effortValueEl.textContent = Math.round(state.effort);
     effortMeterEl.classList.toggle('straining', state.effortRate > 2.2);
@@ -5312,7 +5317,7 @@
     state.top = state.done = { time: tape.time, effort: tape.total };
     const hand = state.limbs[state.limbs.LH.y > state.limbs.RH.y ? 'LH' : 'RH'];
     spawnFloater(hand.x, hand.y + 0.18, 'FINISH!', '#f43f5e');
-    showBanner(`TOPPED: ${Number.isFinite(tape.total) ? timeAndEffort(state.top) : `${tape.time.toFixed(1)}s`}`);
+    showBanner(T`TOPPED: ${Number.isFinite(tape.total) ? timeAndEffort(state.top) : `${tape.time.toFixed(1)}s`}`);
   }
 
   // Sweat and chalk are not recorded: they follow from where the hands were and how hard they worked

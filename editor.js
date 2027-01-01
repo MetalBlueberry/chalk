@@ -1,6 +1,7 @@
 /* Chalk — the in-game wall editor. Tap the wall to add a block, tap a block to remove it, drag to scroll. */
 (function (global) {
   'use strict';
+  const { T } = global.ChalkLang;
   const game = global.ChalkGame;
   const L = global.ChalkLevel;
   const M = global.ChalkMaps;
@@ -105,12 +106,12 @@
   }
   function helpMany() {
     const n = group.length;
-    if (many === 'pan') return n ? `${n} selected. Tap more to add, tap the empty wall to let go. Drag to scroll.` : 'Tap things to select them, or use Select to box many. Drag to scroll.';
+    if (many === 'pan') return n ? T`${n} selected. Tap more to add, tap the empty wall to let go. Drag to scroll.` : 'Tap things to select them, or use Select to box many. Drag to scroll.';
     if (many === 'select') {
-      return n ? `${n} selected. Tap or box more to add, tap the empty wall to let go.`
+      return n ? T`${n} selected. Tap or box more to add, tap the empty wall to let go.`
         : 'Drag a box round what you want, or tap things one by one.';
     }
-    return many === 'move' ? `Drag anywhere to move the ${n} selected.`
+    return many === 'move' ? T`Drag anywhere to move the ${n} selected.`
       : 'Drag anywhere to turn it round the yellow cross. Drag its knob to move the cross.';
   }
 
@@ -152,9 +153,9 @@
     const missing = L.styles(game.level);
     for (const b of $('climbAs').children) {
       b.classList.toggle('works', !missing[b.dataset.style]);
-      b.setAttribute('aria-label', `${b.textContent}: ${missing[b.dataset.style] ? 'not yet' : 'works'}`);
+      b.setAttribute('aria-label', `${b.textContent}: ${T(missing[b.dataset.style] ? 'not yet' : 'works')}`);
     }
-    $('editorHelp').textContent = help();
+    $('editorHelp').textContent = T(help());
     $('editorHelp').classList.toggle('bad', Boolean(note?.bad));
     $('resetLevelBtn').classList.toggle('hidden', !M.original());
     $('editNameBtn').querySelector('span').textContent = M.name;
@@ -370,13 +371,13 @@
       const color = recent[i];
       b.classList.toggle('empty', !color);
       b.style.background = color ? game.paletteFor(color).fill : '';
-      b.setAttribute('aria-label', color ? `recent colour ${i + 1}` : 'room for a recent colour');
+      b.setAttribute('aria-label', color ? T`recent colour ${i + 1}` : T('room for a recent colour'));
       mark(b, Boolean(color) && color === pick.color && !several);
     });
     const hex = game.paletteFor(pick.color).fill;
     $('currentColor').style.background = several ? '' : hex;
     $('currentColor').classList.toggle('several', several);
-    $('currentColor').title = several ? 'Several colours are selected. Tap to give them all one' : 'The colour you place. Tap to change it';
+    $('currentColor').title = T(several ? 'Several colours are selected. Tap to give them all one' : 'The colour you place. Tap to change it');
     $('colorMix').classList.toggle('hidden', !mixing);
     if (hex !== mixed) { // else the sliders stay where the finger put them
       const at = toHsl(hex);
@@ -467,7 +468,7 @@
 
   panel.addEventListener('click', () => { note = null; }, true); // a button is something new
   function say(text, bad = false) {
-    note = { text, bad };
+    note = { text: T(text), bad };
     refresh();
   }
 
@@ -477,10 +478,10 @@
     const b = document.createElement('button');
     b.type = 'button';
     b.dataset.style = style;
-    b.append(M.styleIcons([style]), name);
+    b.append(M.styleIcons([style]), global.ChalkLang.label(document.createElement('span'), name));
     b.addEventListener('click', () => {
       const missing = L.styles(game.level)[style];
-      if (missing) return say(`${name}: ${missing}`, true);
+      if (missing) return say(`${T(name)}: ${missing}`, true);
       say({
         boulder: 'Boulder: ready. Start with both hands on the tape, and top it with both on the finish.',
         belay: 'Auto belay: ready. You clip in on the mat and touch the finish.',
@@ -496,8 +497,8 @@
     const index = blockAt(x, y);
     const level = copy();
     const hold = level.holds[index];
-    if (!hold) return say(`There is no hold there. Tap the hold where a ${finish ? 'route ends' : 'boulder starts'}.`, true);
-    if (hold.kind === 'chip') return say(`That is a foothold: hands cannot use it, so it cannot be a ${finish ? 'finish' : 'start'}.`, true);
+    if (!hold) return say(`There is no hold there. Tap the hold where a ${T(finish ? 'route ends' : 'boulder starts')}.`, true);
+    if (hold.kind === 'chip') return say(`That is a foothold: hands cannot use it, so it cannot be a ${T(finish ? 'finish' : 'start')}.`, true);
     if (finish && hold.start) return say('That hold is a start. Take that off with Start before making it the finish.', true);
     if (!finish && hold.type === 'finish') return say('That hold is the finish. Take that off with Finish before making it a start.', true);
     if (finish) {
@@ -532,7 +533,7 @@
     } else if (['belay', 'bolt', 'anchor'].includes(pick.tool)) {
       level[`${pick.tool}s`].push({ x: px, y: round(Math.max(0.9, y)) });
     } else if (pick.tool === 'label') {
-      const text = global.prompt('Label text', '');
+      const text = global.prompt(T('Label text'), '');
       if (!text || !text.trim()) return;
       level.labels.push({ x: px, y: round(Math.max(-0.2, y)), text: text.trim().slice(0, 60), color: pick.color });
     } else {
@@ -554,7 +555,7 @@
   function editLabel(index) {
     const level = copy();
     const label = level.labels[index];
-    const text = global.prompt('Label text (leave empty to remove)', label.text);
+    const text = global.prompt(T('Label text (leave empty to remove)'), label.text);
     if (text === null) return;
     if (text.trim()) {
       label.text = text.trim().slice(0, 60);
@@ -660,7 +661,7 @@
   function copyGroup() {
     if (!group.length) return say('Nothing is selected to copy. Drag a box round some holds first.', true);
     clip = group.map(({ list, index }) => ({ list, item: { ...game.level[list][index] } }));
-    say(`${clip.length} copied. Paste them on this map or on another.`);
+    say(T`${clip.length} copied. Paste them on this map or on another.`);
   }
   // In the middle of the screen, at the height it had if that is in sight, and not on top of what is there
   function pasteGroup() {
@@ -695,7 +696,7 @@
 
   // A tap adds the nearest thing to what is selected, or takes it out
   function tapGroup(x, y) {
-    if (needsGroup(many) && !onKnob(x, y)) return say(`${helpMany()} To change what is selected, use Pan or Select.`);
+    if (needsGroup(many) && !onKnob(x, y)) return say(T`${T(helpMany())} To change what is selected, use Pan or Select.`);
     if (onKnob(x, y)) return setGroup(group); // the cross goes back to the centre
     const found = [{ list: 'holds', index: blockAt(x, y) }, fixtureAt(x, y), { list: 'labels', index: labelAt(x, y) }]
       .filter((f) => f && f.index >= 0);
@@ -752,7 +753,7 @@
   for (const b of panel.querySelectorAll('[data-many]')) {
     b.addEventListener('click', () => {
       const tool = b.dataset.many;
-      if (needsGroup(tool) && !group.length) return say(`Nothing to ${tool} yet: select something first.`, true);
+      if (needsGroup(tool) && !group.length) return say(T`Nothing to ${T(tool)} yet: select something first.`, true);
       many = tool;
       note = null;
       if (tool === 'rotate') setGroup(group); // the cross starts at their centre each time
@@ -1009,17 +1010,17 @@
       select(-1);
       $('layoutBox').classList.add('hidden');
     } catch (e) {
-      global.alert(`Could not load that layout: ${e.message}`);
+      global.alert(T`Could not load that layout: ${e.message}`);
     }
   });
   $('resetLevelBtn').addEventListener('click', () => {
-    if (!global.confirm('Throw away your changes and go back to the built-in map?')) return;
+    if (!global.confirm(T('Throw away your changes and go back to the built-in map?'))) return;
     select(-1);
     commit(L.parse(JSON.stringify(M.original())));
   });
 
   $('editNameBtn').addEventListener('click', () => {
-    M.rename(global.prompt('Name of the map', M.name));
+    M.rename(global.prompt(T('Name of the map'), M.name));
     refresh();
   });
   $('undoBtn').addEventListener('click', undo);
@@ -1049,6 +1050,7 @@
 
   const maps = M.start({ edit: (index) => setOpen(true, index) });
   refresh();
+  global.ChalkLang.keep(() => { note = null; refresh(); });
 
   // A reload brings you back to what you were editing, or testing. Only in this tab, and not over a link to a map
   const PLACE = 'chalk.editing';

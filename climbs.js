@@ -5,6 +5,7 @@
 (function (global) {
   'use strict';
 
+  const { T } = global.ChalkLang;
   const KEY = 'chalk.climbs';
   const FPS = 20;
   const MAX = 12000;              // ten minutes of movement
@@ -153,7 +154,7 @@
     const [whole] = clean([{ ...climb, bot: true }]);
     if (!whole || has(whole.id)) return null;
     saved.push(whole);
-    if (!persist()) global.alert('There is no room left to save it. Delete some old climbs.');
+    if (!persist()) global.alert(T('There is no room left to save it. Delete some old climbs.'));
     return whole;
   }
   // How many of a map's routes you have climbed yourself, with the recording to show for it
@@ -199,8 +200,8 @@
   function warning(map, extra) {
     const { total, done } = status(map, extra);
     if (done === total) return ''; // also a wall with no finish: there is nothing to prove
-    if (!done) return 'Nobody has made it to the top of this map yet. It may be impossible.';
-    return `Nobody has made it to the top of ${total - done} of its ${total} routes yet. Those may be impossible.`;
+    if (!done) return T('Nobody has made it to the top of this map yet. It may be impossible.');
+    return T`Nobody has made it to the top of ${total - done} of its ${total} routes yet. Those may be impossible.`;
   }
 
   // ---------------------------------------------------------------------------
@@ -267,7 +268,7 @@
   function settle(save) {
     if (save && pending) {
       saved.push(pending);
-      if (!persist()) global.alert('There is no room left to save it. Delete some old climbs.');
+      if (!persist()) global.alert(T('There is no room left to save it. Delete some old climbs.'));
     }
     pending = null;
   }
@@ -324,7 +325,7 @@
   function watch(climb, { back = 'Back to my climb', then = null } = {}) {
     stop();
     afterwards = then;
-    $('showStopBtn').textContent = back;
+    $('showStopBtn').textContent = T(back);
     const game = global.ChalkGame;
     const M = global.ChalkMaps;
     const shift = M.shiftAt(game.x);
@@ -435,7 +436,7 @@
     const name = plainName(map, finish);
     const same = finishes(map).filter((h) => plainName(map, h) === name).sort((a, b) => a.x - b.x || a.y - b.y);
     if (same.length < 2) return name;
-    return `${name}, finish ${same.findIndex((h) => h.x === finish.x && h.y === finish.y) + 1}`;
+    return T`${name}, finish ${same.findIndex((h) => h.x === finish.x && h.y === finish.y) + 1}`;
   }
 
   // "First Steps · 3" if there is a label under the route, else its colour
@@ -443,7 +444,7 @@
     const label = map.labels
       .filter((l) => Math.abs(l.x - finish.x) < 1.2)
       .sort((a, b) => Math.abs(a.x - finish.x) - Math.abs(b.x - finish.x) || a.y - b.y)[0];
-    return label ? label.text : !finish.color ? 'The rope route' : finish.color[0] === '#' ? 'The route' : `The ${finish.color} route`;
+    return label ? label.text : !finish.color ? T('The rope route') : finish.color[0] === '#' ? T('The route') : T`The ${T(finish.color)} route`;
   }
 
   // The climbs of the map you are standing on
@@ -458,13 +459,13 @@
       rows.push(title);
       if (!climbs.length) {
         const none = document.createElement('p');
-        none.textContent = '“No idea. Nobody has made it yet.”';
+        none.textContent = T('“No idea. Nobody has made it yet.”');
         rows.push(none);
       }
       // The bests first: the ones that took least effort, which are what the map is shared with
       const best = climbs.filter((c) => carried.includes(c));
       const others = climbs.filter((c) => !carried.includes(c));
-      const heading = (text) => Object.assign(document.createElement('h4'), { textContent: text });
+      const heading = (text) => Object.assign(document.createElement('h4'), { textContent: T(text) });
       for (const climb of [...best, ...others]) {
         if (climb === best[0]) rows.push(heading('★ Best · shared with the map'));
         if (climb === others[0]) rows.push(heading('Other recordings'));
@@ -475,11 +476,11 @@
         go.className = 'map-name';
         // ~ marks an effort estimated afterwards from the recording
         const effort = Number.isFinite(climb.effort) ? `${climb.guess ? '~' : ''}${climb.effort}` : '—';
-        go.textContent = `▶ effort ${effort} · ${climb.time}s · `;
+        go.textContent = T`▶ effort ${effort} · ${climb.time}s · `;
         const kind = { rope: 'rope', 'auto belay': 'belay' }[style(climb)] || 'boulder';
         go.append(global.ChalkMaps.styleIcons([kind]), Object.assign(document.createElement('small'), { textContent: [
           when(climb),
-          climb.bot ? 'by the bot' : isMine(climb) ? 'yours' : isShipped(climb) ? 'comes with the game' : 'shared with you',
+          T(climb.bot ? 'by the bot' : isMine(climb) ? 'yours' : isShipped(climb) ? 'comes with the game' : 'shared with you'),
         ].join(' · ') }));
         go.addEventListener('click', () => {
           $('howOverlay').classList.add('hidden');
@@ -488,7 +489,7 @@
         const { iconButton } = global.ChalkMaps;
         const share = iconButton('share', 'Share the map with this climb', () => global.ChalkMaps.share(global.ChalkGame.x, climb));
         const remove = iconButton('remove', 'Delete this climb', () => {
-          if (!global.confirm('Delete this climb?')) return;
+          if (!global.confirm(T('Delete this climb?'))) return;
           saved = saved.filter((c) => c !== climb);
           persist();
           ask();
@@ -499,7 +500,7 @@
       }
       rows.push(global.ChalkBot.askButton(map, finish, index));
     }
-    if (!rows.length) rows.push(Object.assign(document.createElement('p'), { textContent: 'This map has no finish hold.' }));
+    if (!rows.length) rows.push(Object.assign(document.createElement('p'), { textContent: T('This map has no finish hold.') }));
     $('howList').replaceChildren(...rows);
     $('howOverlay').classList.remove('hidden');
   }

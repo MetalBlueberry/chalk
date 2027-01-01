@@ -387,6 +387,15 @@ body {
 .settings-menu.hidden { display: none; }
 .settings-menu label { display: flex; align-items: center; justify-content: space-between; gap: 18px; padding: 6px 0; }
 .settings-menu input { width: 20px; height: 20px; }
+/* The flags of the languages, in the settings and with the offer of the first lesson */
+.languages { display: flex; justify-content: center; gap: 8px; }
+.languages button { display: grid; justify-items: center; gap: 3px; min-width: 62px; padding: 4px 0; border: 0; background: none; color: inherit; font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }
+.languages svg { display: block; width: 42px; height: 28px; border: 2.5px solid #0f172a; border-radius: 6px; }
+.languages button[aria-pressed="true"] svg { box-shadow: 0 0 0 3px #facc15; }
+.overlay-card .languages { margin-bottom: 14px; gap: 18px; }
+/* Longer in Spanish */
+html[lang="es"] .overlay.died h2 { font-size: clamp(32px, 10.4vw, 46px); }
+html[lang="es"] .map-row.best .map-name::after { content: '★ Mejor'; }
 /* A small picture of each wall. The one in use has a yellow frame */
 .wall-choices { display: grid; grid-template-columns: repeat(2, 62px); gap: 8px; margin-top: 4px; padding: 10px 0 4px; border-top: 2px solid rgba(255, 243, 218, 0.3); }
 .wall-choices button { display: grid; gap: 3px; padding: 0; border: 0; background: none; color: inherit; font: inherit; font-size: 12px; cursor: pointer; }

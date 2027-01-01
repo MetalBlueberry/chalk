@@ -12,6 +12,7 @@
  */
 (function (global) {
   'use strict';
+  const { T } = global.ChalkLang;
 
   const LIMIT = 200; // metres; only there to reject nonsense
 
@@ -27,11 +28,11 @@
   // Returns a clean copy, or throws with a message a person can act on
   function parse(text) {
     const d = JSON.parse(text);
-    if (!d || d.version !== 1) throw new Error('This is not a version 1 Chalk layout.');
-    if (!Array.isArray(d.holds) || d.holds.length > 2000) throw new Error('holds must be a list.');
+    if (!d || d.version !== 1) throw new Error(T('This is not a version 1 Chalk layout.'));
+    if (!Array.isArray(d.holds) || d.holds.length > 2000) throw new Error(T('holds must be a list.'));
     const holds = d.holds.map((h, i) => {
       if (!num(h.x, -LIMIT, LIMIT) || !num(h.y, 0, LIMIT) || typeof h.color !== 'string') {
-        throw new Error(`Hold ${i + 1} is missing x, y or color, or is too far away.`);
+        throw new Error(T`Hold ${i + 1} is missing x, y or color, or is too far away.`);
       }
       const shape = Number.isInteger(h.shape) && h.shape >= 0 && h.shape < 16 ? h.shape : 0;
       const hold = { x: h.x, y: h.y, color: h.color, shape };
@@ -101,10 +102,10 @@
   const isBoulder = (level, finish) => ![...level.anchors, ...level.belays].some((p) => beside(finish, p));
   // A boulder starts and ends with both hands (RULES.md BL1, BL5). '' if this one can, else what is missing
   const boulderNeeds = (level, finish) => {
-    if (!global.ChalkHolds.shared(finish)) return 'make the finish Big, so both hands fit.';
+    if (!global.ChalkHolds.shared(finish)) return T('make the finish Big, so both hands fit.');
     const marks = level.holds.filter((h) => h.start);
     const both = marks.some((h) => h.start === 2 || marks.some((o) => o !== h && o.start !== 2 && Math.hypot(o.x - h.x, o.y - h.y) < 2));
-    return both ? '' : 'mark a start for both hands: two holds, or a Big one for both.';
+    return both ? '' : T('mark a start for both hands: two holds, or a Big one for both.');
   };
   // Rope needs bolts to clip on the way up and an anchor to end at
   const canRope = (level) => level.bolts.length > 0 && level.anchors.length > 0;
@@ -114,13 +115,13 @@
     const finishes = level.holds.filter((h) => h.type === 'finish');
     const over = (points) => finishes.some((f) => points.some((p) => beside(f, p)));
     const needs = finishes.filter((f) => isBoulder(level, f)).map((f) => boulderNeeds(level, f));
-    const none = 'mark a hold as the finish.';
+    const none = T('mark a hold as the finish.');
     return {
-      boulder: !finishes.length ? none : !needs.length ? 'it needs a finish with no belay or anchor over it.'
+      boulder: !finishes.length ? none : !needs.length ? T('it needs a finish with no belay or anchor over it.')
         : needs.includes('') ? '' : needs[0],
       belay: !finishes.length ? none : over(level.belays) ? ''
-        : level.belays.length ? 'the belay is too far to the side. Put it above the finish.' : 'put a belay above the finish.',
-      rope: canRope(level) ? '' : level.anchors.length ? 'put bolts to clip on the way up.' : 'put an anchor where the route ends.',
+        : level.belays.length ? T('the belay is too far to the side. Put it above the finish.') : T('put a belay above the finish.'),
+      rope: canRope(level) ? '' : level.anchors.length ? T('put bolts to clip on the way up.') : T('put an anchor where the route ends.'),
     };
   };
   // The one an anchor belongs to

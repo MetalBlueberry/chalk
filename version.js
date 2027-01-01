@@ -24,7 +24,7 @@
   const button = document.createElement('button');
   button.type = 'button';
   button.className = 'update-btn';
-  button.textContent = 'New version · tap to update';
+  ChalkLang.label(button, 'New version · tap to update');
   let latest = '';
   // A new address, so no cached copy can answer. A shared map in it is kept.
   button.addEventListener('click', () => location.replace(`${location.pathname}?v=${latest}${location.hash}`));

@@ -365,7 +365,7 @@
     const picture = global.document.createElement('canvas');
     const name = global.document.createElement('span');
     button.type = 'button';
-    name.textContent = wall.name;
+    global.ChalkLang.label(name, wall.name);
     button.append(picture, name);
     button.addEventListener('click', () => {
       current = wall;
