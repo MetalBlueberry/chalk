@@ -1310,8 +1310,16 @@
   // ---------------------------------------------------------------------------
   // Finish and auto belay (RULES.md F1-F5)
   // ---------------------------------------------------------------------------
+  // The first line stays. What to do next, on the second, folds away after a while once you are done, so that the way down
+  // is clear (styles.css)
+  let bannerText = '';
   function showBanner(text) {
-    topBannerEl.textContent = text;
+    bannerText = text;
+    const [title, next = ''] = text.split('\n');
+    const hint = document.createElement('small');
+    hint.textContent = next;
+    topBannerEl.replaceChildren(title, hint);
+    topBannerEl.classList.toggle('done', Boolean(state.done));
     topBannerEl.classList.toggle('hidden', !text);
   }
 
@@ -1388,7 +1396,7 @@
       // No rope gear: topping it counts, once you are back on the mat (RULES.md BL1-BL3)
       state.boulderTop = hold.id;
       state.done = state.top;
-      showBanner(`BOULDER TOPPED in ${timeAndEffort(state.top)}\nClimb down until JUMP! shows${hold.light ? '. Any hold works now' : ''}`);
+      showBanner(`TOPPED: ${timeAndEffort(state.top)}\nClimb down until JUMP! shows${hold.light ? '. Any hold works now' : ''}`);
       triggerHaptic(45);
     }
     else if (level.rope) finishRope(); // a top rope
@@ -5212,7 +5220,7 @@
       const you = state;
       stripWall(); // so you come back to a clean wall
       unlockRope(); // it may have been held tight by a quickdraw
-      show = { state, level, banner: topBannerEl.textContent, over: !endOverlayEl.classList.contains('hidden') };
+      show = { state, level, banner: bannerText, over: !endOverlayEl.classList.contains('hidden') };
       level = { ...show.level, rope };
       const x = first[0];
       const width = view.width / view.scale;
