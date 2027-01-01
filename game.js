@@ -28,7 +28,7 @@
   } = window.ChalkPhysics;
   const { evaluatePose, advise, anglesOf, colour, TIRE_MOST } = window.ChalkStrain;
 
-  const { paletteFor, radiusOf, spotsOf, gripAt, addMark, packMarks, unpackMarks, drawHold, stamp, stampHold, drawTip, drawDialArc, drawDialLine } = window.ChalkHolds;
+  const { paletteFor, radiusOf, spotsOf, shared, gripAt, addMark, packMarks, unpackMarks, drawHold, stamp, stampHold, drawTip, drawDialArc, drawDialLine } = window.ChalkHolds;
 
   // The wall layout (see level.js). The editor changes `level` and calls applyLevel().
   let level = window.ChalkMaps.wall(); // every loaded map, side by side
@@ -92,6 +92,7 @@
     return marksOn.get(key);
   }
 
+  const Board = window.ChalkLightBoard;
   function applyLevel() {
     HOLDS = level.holds.map((h, i) => ({ ...h, id: `b${i}`, r: radiusOf(h), marks: marksOf(h), spots: { hand: spotsOf(h, 'hand'), foot: spotsOf(h, 'foot') } }));
     bounds = window.ChalkLevel.bounds(level);
@@ -224,6 +225,7 @@
     hoveredBolt: -1,
     clipT: 0,          // 0..1 progress of clipping the rope into a quickdraw
     cleanT: 0,         // 0..1 progress of taking a quickdraw off its bolt
+    dial: null,        // turning the tilt of the light board: { x, y } it goes round on the screen, { tilt, angle }
     chalkT: 0,         // 0..1 how long the hand has been in the chalk bag: at 1, lifting it there grabs nothing
   });
 
@@ -341,7 +343,7 @@
       let best = null;
       for (const hold of HOLDS) {
         const spot = spotFor(k, hold, { x: wx, y: wy });
-        if (!spot || occupantOf(hold.id, k)) continue;
+        if (!spot || !inPlay(k, hold) || occupantOf(hold.id, k)) continue;
         const reach = dist(a.x, a.y, spot.x, spot.y);
         if (reach > meta.fullReach || reach < minLimbDist(meta.isArm) || (!meta.isArm && spot.y > py + CONFIG.footMaxAboveHip)) continue;
         const d = dist(wx, wy, spot.x, spot.y);
@@ -447,25 +449,30 @@
   const spotsFor = (key, hold) => hold.spots[LIMB_META[key].isArm ? 'hand' : 'foot'];
   const others = (key, hold) => LIMB_KEYS.filter((k) => k !== key && state.limbs[k].holdId === hold.id);
   // Who is in the way there. A small hold has room for one limb, whichever spot that is on
-  const limbOn = (hold, seat, key) => others(key, hold).find((k) => !hold.big || state.limbs[k].seat === seat);
+  const limbOn = (hold, seat, key) => others(key, hold).find((k) => !shared(hold) || state.limbs[k].seat === seat);
 
   // The spot a limb at `from` gets: the closest. In between two on a big hold, rather a free one, and then the limb's own side
   function spotFor(key, hold, from) {
     let best = null;
     spotsFor(key, hold).forEach((spot, seat) => {
-      const d = dist(from.x, from.y, spot.x, spot.y) + (!hold.big ? 0
+      const d = dist(from.x, from.y, spot.x, spot.y) + (!shared(hold) ? 0
         : (limbOn(hold, seat, key) ? 0.04 : 0) + ((spot.x - hold.x) * LIMB_META[key].side < 0 ? 0.02 : 0));
       if (!best || d < best.d) best = { ...spot, seat, d };
     });
     return best;
   }
 
+  // On the light board only the lit holds are in, and some of those only for feet. Once you have topped it, all of them help
+  // you down (RULES.md LB3, LB5)
+  const inPlay = (key, hold) => !hold.light || Boolean(getHoldById(state.boulderTop)?.light) ||
+    (hold.light !== 'off' && !(hold.light === 'foot' && LIMB_META[key].isArm));
+
   // The hold with the closest spot this limb can use
   function findNearestHold(x, y, radius, key, except = null) {
     let best = null;
     let bestD = radius;
     for (const h of HOLDS) {
-      if (h.id === except) continue;
+      if (h.id === except || !inPlay(key, h)) continue;
       for (const spot of spotsFor(key, h)) {
         const d = dist(x, y, spot.x, spot.y);
         if (d > bestD) continue;
@@ -1328,7 +1335,12 @@
       return isBoulder(hold) ? 'NO BELAY ON A BOULDER!' : 'NOT THIS BELAY!';
     }
     if (!isBoulder(hold)) return '';
-    if (!hold.big) return 'NO ROOM FOR BOTH HANDS'; // the editor asks for a Big one
+    if (!shared(hold)) return 'NO ROOM FOR BOTH HANDS'; // the editor asks for a Big one
+    if (hold.light) { // with two end lights, both of them have to be held
+      const held = ['LH', 'RH'].map((k) => getHoldById(state.limbs[k].holdId));
+      const ends = HOLDS.filter((h) => h.light === 'finish');
+      return held.every((h) => h?.light === 'finish') && ends.every((h) => held.includes(h)) ? '' : 'BOTH HANDS!';
+    }
     return state.limbs.LH.holdId === hold.id && state.limbs.RH.holdId === hold.id ? '' : 'BOTH HANDS!';
   }
 
@@ -1362,6 +1374,7 @@
     if (state.top || !isEnd(hold)) return;
     const wrong = notYet(hold);
     if (wrong) return spawnFloater(hold.x, hold.y + 0.18, wrong, '#f43f5e');
+    if (hold.light) hold = HOLDS.find((h) => h.light === 'finish'); // two end lights are one finish
     state.top = snapshot();
     if (!isBoulder(hold) || !skippedStart(hold)) state.finish = hold;
     spawnFloater(hold.x, hold.y + 0.18, 'FINISH!', '#f43f5e');
@@ -1369,12 +1382,12 @@
     if (state.hooked !== null) completeRoute();
     else if (isBoulder(hold) && skippedStart(hold)) {
       const marked = HOLDS.some((h) => h.start && window.ChalkMaps.together(h.x, hold.x));
-      showBanner(`TOP, but it does not count\n${marked ? 'Start with both hands on the taped holds' : 'It has no start: mark one with ✎'}`);
+      showBanner(`TOP, but it does not count\n${marked ? `Start with both hands on the ${hold.light ? 'green' : 'taped'} holds` : hold.light ? 'It has no start: light one green' : 'It has no start: mark one with ✎'}`);
     } else if (isBoulder(hold)) {
       // No rope gear: topping it counts, once you are back on the mat (RULES.md BL1-BL3)
       state.boulderTop = hold.id;
       state.done = state.top;
-      showBanner(`BOULDER TOPPED in ${timeAndEffort(state.top)}\nClimb down until JUMP! shows`);
+      showBanner(`BOULDER TOPPED in ${timeAndEffort(state.top)}\nClimb down until JUMP! shows${hold.light ? '. Any hold works now' : ''}`);
       triggerHaptic(45);
     }
     else if (level.rope) finishRope(); // a top rope
@@ -3166,6 +3179,10 @@
     look.fingers.delete(e.pointerId);
     if (look.fingers.size) return;
     const tapped = e.type === 'pointerup' && look.strayed < CONFIG.tapSlack;
+    if (tapped && !test && tapBoard(state.camX + pt.x / view.scale, state.camBottom + (view.wallHeightPx - pt.y) / view.scale)) {
+      if (!look.active) lookHome(); // the view stays where you work on the lights
+      return;
+    }
     if (tapped && test) placeClimber(state.camX + pt.x / view.scale, state.camBottom + (view.wallHeightPx - pt.y) / view.scale);
     if (tapped || !look?.active) lookHome();
   }
@@ -3405,7 +3422,7 @@
   // A hold takes one limb, a big one as many as it has spots. Returns the limb that has to leave to make room, if any
   function occupantOf(holdId, key, from = state.limbs[key]) {
     const hold = getHoldById(holdId);
-    if (!hold || others(key, hold).length < (hold.big ? spotsFor(key, hold).length : 1)) return null;
+    if (!hold || others(key, hold).length < (shared(hold) ? spotsFor(key, hold).length : 1)) return null;
     return state.limbs[limbOn(hold, spotFor(key, hold, from).seat, key) || others(key, hold)[0]];
   }
 
@@ -3476,6 +3493,83 @@
     }
   }
 
+  // ---------------------------------------------------------------------------
+  // The light board (lightboard.js, RULES.md LB1-LB8). Its lights and its tilt only change while you stand on the mat
+  // ---------------------------------------------------------------------------
+  const canSet = () => Boolean(level.lightboard) && !editing && !show && !coach && !test && state.mode === 'playing' && !state.sent &&
+    state.limbs.LF.onFloor && state.limbs.RF.onFloor;
+  const ofBoard = (list) => list.filter((h) => h.light);
+
+  // Puts the lights and the tilt as they are now on the holds
+  function relight() {
+    const plain = ofBoard(level.holds);
+    Board.dress(plain);
+    ofBoard(HOLDS).forEach((h, i) => {
+      const { light, lean, type, start } = plain[i];
+      Object.assign(h, { light, lean, type, start, spots: { hand: spotsOf(plain[i], 'hand'), foot: spotsOf(plain[i], 'foot') } });
+    });
+    for (const k of ['LH', 'RH']) if (getHoldById(state.limbs[k].holdId)?.light) comeOff(k);
+  }
+
+  // A tap on the wall at (x, y): a button beside the board, or the closest hold. Says whether it was one
+  function tapBoard(x, y) {
+    if (!canSet()) return false;
+    const holds = ofBoard(level.holds);
+    const button = Board.buttonAt(level.lightboard.x, x, y);
+    if (button) Board[button](holds);
+    else {
+      let best = -1;
+      let far = 0.16;
+      holds.forEach((h, i) => {
+        const d = dist(x, y, h.x, h.y);
+        if (d < far) [best, far] = [i, d];
+      });
+      if (best < 0) return false;
+      const light = Board.tap(holds, best);
+      spawnFloater(holds[best].x, holds[best].y + 0.16, Board.WORDS[light], Board.LIGHTS[light] || '#e2e8f0');
+    }
+    relight();
+    triggerHaptic(12);
+    return true;
+  }
+
+  // A free hand brought to the dial takes it, and the finger going round turns it, until it is lifted
+  const DIAL_ROUND = 45; // px: how big a circle the finger makes
+  function turnDial(key, px, py) {
+    const inp = state.input;
+    if (!LIMB_META[key].isArm || handFull(key) || !canSet()) return false;
+    const at = Board.dialAt(level.lightboard.x);
+    if (!inp.dial) {
+      const [x, y] = [inp.fingerX - at.x, inp.fingerY - at.y];
+      const anchor = state.body.anchors[key];
+      if (Math.hypot(x, y) > Board.SIDE.radius * 0.8 || dist(anchor.x, anchor.y, at.x, at.y) > LIMB_META[key].fullReach) return false;
+      const angle = Math.atan2(x, y); // to the right from straight up, where the hand came from
+      inp.dial = { x: px - Math.sin(angle) * DIAL_ROUND, y: py + Math.cos(angle) * DIAL_ROUND, angle, tilt: Board.tilt };
+      triggerHaptic(16);
+    }
+    const dial = inp.dial;
+    const [x, y] = [px - dial.x, dial.y - py];
+    if (Math.hypot(x, y) > DIAL_ROUND * 0.25) { // too close to the middle it has no direction
+      const angle = Math.atan2(x, y);
+      const turned = Math.atan2(Math.sin(angle - dial.angle), Math.cos(angle - dial.angle)) * 180 / Math.PI; // the short way
+      const { most, step, sweep } = Board.TILT;
+      dial.angle = angle;
+      dial.tilt = clamp(dial.tilt + turned * most / sweep, 0, most);
+      const tilt = Math.round(dial.tilt / step) * step;
+      if (tilt !== Board.tilt) {
+        Board.setTilt(tilt);
+        relight();
+        triggerHaptic(8);
+      }
+    }
+    const rim = Board.SIDE.radius * 0.75;
+    Object.assign(inp, {
+      hoveredHold: null, nearHold: null, onHold: false, onBrush: null, atWaist: null, waistUsed: false, hoveredBolt: -1, chalkT: 0, drawT: 0,
+      aimTargetX: at.x + Math.sin(dial.angle) * rim, aimTargetY: at.y + Math.cos(dial.angle) * rim,
+    });
+    return true;
+  }
+
   function updateAimTarget(px, py) {
     const inp = state.input;
     const key = inp.limbKey;
@@ -3513,6 +3607,7 @@
 
     inp.fingerX = tx;
     inp.fingerY = ty;
+    if (turnDial(key, px, py)) return;
     // A hold shows from afar. Lifting the finger grabs the closest one, from as far as letting go of the body does, for a
     // thumb rolls as it lifts. Only from close by does it pull the limb in. A foot closer to the mat goes there instead
     const sighted = findNearestHold(tx, ty, CONFIG.holdSnapRadius, key) ||
@@ -3647,7 +3742,7 @@
         const anchor = state.body.anchors[inp.limbKey];
         if (inp.onBrush) takeBrush(inp.limbKey, inp.onBrush);
         // Used the waist over a hold: stay there, posed, ready to move onto it
-        limb.poise = inp.atWaist && !(inp.waistUsed && inp.hoveredHold) ? null : { x: inp.aimTargetX - anchor.x, y: inp.aimTargetY - anchor.y };
+        limb.poise = inp.dial || (inp.atWaist && !(inp.waistUsed && inp.hoveredHold)) ? null : { x: inp.aimTargetX - anchor.x, y: inp.aimTargetY - anchor.y };
       }
     }
 
@@ -3744,6 +3839,10 @@
     drawLabels();
     if (!editing) drawSides();
     if (boardsAt !== null) window.ChalkBoards.draw(ctx, boardsAt, worldToScreenX, worldToScreenY, view.scale);
+    if (level.lightboard) Board.draw(ctx, {
+      x: level.lightboard.x, holds: ofBoard(HOLDS), toX: worldToScreenX, toY: worldToScreenY, scale: view.scale, base: baseScale, dpr: view.dpr,
+      hand: Boolean(state.input.dial), time: state.time,
+    });
     drawHolds();
     if (boardsAt !== null) window.ChalkBoards.drawRope(ctx, boardsAt, swingAt, worldToScreenX, worldToScreenY, view.scale);
     // Bolts and belays are always on the wall. The ones in use go in front
@@ -3960,8 +4059,10 @@
       }
       const isHeld = LIMB_KEYS.some((k) => state.limbs[k].holdId === h.id);
 
+      if (level.lightboard && h.light === 'off' && !isHeld && !h.marks?.length) continue; // in the picture of the board
+
       // TOP tape V marker behind hold
-      if (h.type === 'finish' && (editing || !level.rope || isBoulder(h))) {
+      if (!h.light && h.type === 'finish' && (editing || !level.rope || isBoulder(h))) {
         ctx.save();
         ctx.strokeStyle = '#f43f5e';
         ctx.lineWidth = 4;
@@ -3982,7 +4083,7 @@
         ctx.restore();
       }
 
-      if (h.start) drawTape(sx, sy, h);
+      if (h.start && !h.light) drawTape(sx, sy, h);
 
       ctx.save();
       // While editing they change all the time, and show no marks

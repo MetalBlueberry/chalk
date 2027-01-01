@@ -6,6 +6,7 @@
 (function (global) {
   'use strict';
   const L = global.ChalkLevel;
+  const Board = global.ChalkLightBoard;
 
   const BUILTIN = [
     { id: 'first-steps', name: 'First Steps · 3' },
@@ -24,6 +25,7 @@
     { id: 'pendulum', name: 'Pendulum' },
     { id: 'leap', name: 'Leap' },
     { id: 'upside-down', name: 'Upside Down' },
+    { id: Board.ID, name: 'Light Board' },
   ];
   // Built-in maps once held several routes each. Old walls and links still name them
   const SPLIT = {
@@ -93,9 +95,15 @@
   const nameOf = (e) => (e.kind === 'builtin' ? BUILTIN.find((b) => b.id === e.builtin)?.name || e.builtin : e.name);
   const dataOf = (e) => (e.kind === 'builtin' ? cache[e.builtin] : e.data);
 
+  const isBoard = (e) => e.kind === 'builtin' && e.builtin === Board.ID;
+
   function mapOf(entry) {
     try {
-      if (dataOf(entry)) return clean(dataOf(entry));
+      if (dataOf(entry)) {
+        const map = clean(dataOf(entry));
+        if (isBoard(entry)) Board.dress(map.holds); // as it is lit and tilted now
+        return map;
+      }
     } catch (_) { /* a broken map shows as bare wall */ }
     return clean({ version: 1, spawn: { x: EMPTY / 2 }, holds: [], belays: [], bolts: [], anchors: [] });
   }
@@ -114,13 +122,15 @@
       if (entry.hidden) return null;
       const map = mapOf(entry);
       const xs = LISTS.flatMap((k) => (map[k] || []).map((i) => i.x));
-      const min = xs.length ? Math.min(...xs) : 0;
-      const width = xs.length ? Math.max(...xs) - min : EMPTY;
+      const board = isBoard(entry) && xs.length > 0; // it also needs wall for its controls
+      const min = board ? -Board.ROOM.left : xs.length ? Math.min(...xs) : 0;
+      const width = board ? Board.ROOM.left + Board.ROOM.right : xs.length ? Math.max(...xs) - min : EMPTY;
       const [out, after] = overhang(map, min, min + width);
       if (before !== null) cursor += Math.max(GAP, before + out); // labels never run into each other
       before = after;
       const shift = (x) => Math.round((x + cursor - min) * 100) / 100;
       for (const k of LISTS) wall[k].push(...(map[k] || []).map((i) => ({ ...i, x: shift(i.x) })));
+      if (board) wall.lightboard = { x: shift(0) };
       const span = { left: cursor, right: cursor + width, start: shift(map.spawn.x), shift: Math.round((cursor - min) * 100) / 100, bolts: Boolean(map.bolts.length || map.anchors.length) };
       cursor += width;
       return span;
@@ -440,11 +450,11 @@
           grip,
           name,
           ...(builtin ? [] : [iconButton('edit', 'Edit', () => { overlay.classList.add('hidden'); edit(i); })]),
-          iconButton('share', 'Share a link', () => share(entry)),
+          ...(isBoard(entry) ? [] : [iconButton('share', 'Share a link', () => share(entry)),
           iconButton('copy', 'Make your own copy', () => {
             const called = ownName(`${nameOf(entry)} copy`);
             if (called) add({ kind: 'own', name: called, from: entry.builtin || entry.from, data: plain(mapOf(entry)) });
-          }),
+          })]),
         );
         if (entry.kind === 'url') {
           row.append(iconButton('again', 'Download again', async () => {
@@ -778,6 +788,10 @@
       const entry = list[index];
       if (!entry) return false;
       if (again !== undefined && (entry.kind === 'builtin' || nameOf(entry) !== again)) return false;
+      if (isBoard(entry)) {
+        global.alert('The light board has no editor. Stand on its mat and tap the holds to light them.');
+        return null;
+      }
       if (entry.kind === 'builtin') {
         if (!global.confirm(`"${nameOf(entry)}" is built in and cannot be changed. Make your own copy to edit?`)) return null;
         index += 1;

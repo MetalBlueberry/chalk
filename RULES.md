@@ -157,6 +157,21 @@ Note moves that feel wrong here, with what you did and what you expected.
 | BL3 | With no rope or belay, **JUMP!** shows when every hand and foot is at or below `jumpHeight`. A jump from low down lands softly; the higher, the more it hurts your legs (D2). |
 | BL4 | A boulder that has to be climbed down has a few big holds in another colour (white) beside it. Only the beginner boulder goes straight up. | 
 
+## The light board
+
+A built-in map (`lightboard.js`, `maps/light-board.json`): a boulder wall with a fixed grid of 323 holds and 153 small ones for the feet, each with a light. You can hide it, but not edit, copy or share it. Everything not said here is as on any boulder (BL1-BL6).
+
+| # | Rule | Tuning |
+|---|---|---|
+| LB1 | The lights say what a hold is for: cyan for hands (feet can use it too), orange for feet only, green for the start and magenta for the finish. Standing on the mat with both feet, tap a hold to go through them in that order, and then off. The small ones are for feet only: orange or off. At most two starts and two finishes. Once you leave the mat they stay as they are. | `LIGHTS`, `TAPS` |
+| LB2 | The clock is that of a boulder (BL5, BL1): both hands on the start, both feet off the mat, and it runs until both hands are on the finish. One start or finish takes both hands, however small it is; with two, it is a hand on each. | `shared` in holds.js |
+| LB3 | Only lit holds can be grabbed, and orange ones only by feet. | |
+| LB4 | Beside the board, **TODAY** lights the route of the day, the same for everybody, **RANDOM** another one, and **ALL OFF** none. The bot has topped every one of them at 20°. It opens with the route of the day, unless you left your own lights on. | `PROVEN` |
+| LB5 | Once you have topped it, every hold works, lit or not, to climb down until you can jump (BL2, BL3). | |
+| LB6 | The dial beside the board sets how far it leans over you, from 0° to 70° in steps of 5°. Bring a free hand to it and go round with your finger: the hand turns it until you lift. Only from the mat. | `TILT` |
+| LB7 | Leaning over, part of your weight pulls you straight out from the wall, and your feet carry less of it. How much a hold minds depends on how well it holds you in: slopers go first, then edges, and jugs last. Standing on the mat it makes no difference, nor with only your feet on (E12). | `lean`, `PULL_OUT` in strain.js |
+| LB8 | Times and recordings belong to these lights at this tilt: change either and it is another route. | `mapHash` |
+
 ## Marks on the holds
 
 | # | Rule | Tuning |

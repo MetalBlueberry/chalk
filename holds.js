@@ -1,6 +1,6 @@
 /* Chalk — the kinds of hold: how each design is drawn, and where hands and feet go on it. Shared by the wall, the
  * guide, the bot and poses.html.
- * A hold is { color, shape, kind?, sloper?, big?, dir?, both? }. No kind means a jug, and any kind can be a sloper.
+ * A hold is { color, shape, kind?, sloper?, big?, dir?, both?, size? }, and on the light board also { light, lean } (lightboard.js). No kind means a jug, and any kind can be a sloper.
  * `dir` is how far it is turned, in degrees to the left. An edge turns all the way round, and it is the way it can be
  * loaded: 0 down, 90 right, 180 up (undercling), 270 left. Any other hold only tilts a little, for the looks (level.js);
  * `both` loads the opposite way too.
@@ -118,7 +118,7 @@
   };
   const numberOf = (hold) => (hold.shape || 0) % designsOf(hold).length;
   const randomShape = (hold) => Math.floor(Math.random() * designsOf(hold).length);
-  const radiusOf = (hold) => (hold.kind === 'chip' ? 0.052 : hold.big ? 0.165 : hold.type === 'finish' ? 0.135 : 0.1);
+  const radiusOf = (hold) => (hold.kind === 'chip' ? 0.052 : hold.big ? 0.165 : hold.type === 'finish' && !hold.light ? 0.135 : 0.1) * (hold.size || 1);
 
   // What is drawn, and how it is stretched: a big edge is a longer rail rather than a fatter one
   const designOf = (hold) => designsOf(hold)[numberOf(hold)];
@@ -134,6 +134,8 @@
   // Where hands and feet go
   // ---------------------------------------------------------------------------
   const SEAT = 0.085; // from the middle of a big hold to each of its spots (m)
+  const MATCH = 0.05; // the same on a start or finish of the light board, which has room for both hands however small it is
+  const shared = (hold) => Boolean(hold.big || hold.light === 'start' || hold.light === 'finish');
   // Up from the edge of the rock (m)
   const PLACE = { hand: { jug: -0.025, edge: 0 }, foot: { jug: 0.02, edge: 0.02, chip: 0.02 } };
   // On a sloper jug, the share of the way there: the palm lies on the round part
@@ -195,7 +197,7 @@
     if (kind === 'chip' && limb === 'hand') return [];
     const dir = hold.dir || 0;
     const outline = outlineOf(hold);
-    const seats = hold.big ? [-SEAT, SEAT] : [0];
+    const seats = hold.big ? [-SEAT, SEAT] : shared(hold) ? [-MATCH, MATCH] : [0];
     const spot = ([x, y], turn) => ({ x: hold.x + x, y: hold.y + y, turn });
 
     if (kind === 'edge') {
@@ -527,5 +529,5 @@
     ctx.stroke();
   }
 
-  global.ChalkHolds = { SEAT, designsOf, paletteFor, radiusOf, randomShape, spotsOf, gripAt, handles, MARKS, addMark, packMarks, unpackMarks, drawHold, drawMarks, stamp, stampHold, drawTip, drawDialArc, drawDialLine };
+  global.ChalkHolds = { SEAT, shared, designsOf, paletteFor, radiusOf, randomShape, spotsOf, gripAt, handles, MARKS, addMark, packMarks, unpackMarks, drawHold, drawMarks, stamp, stampHold, drawTip, drawDialArc, drawDialLine };
 })(typeof window === 'undefined' ? globalThis : window);

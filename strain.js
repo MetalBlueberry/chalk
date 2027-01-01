@@ -160,8 +160,9 @@
   }
 
   // The force on you at each limb, as [x, y, pull, x, y, pull, ...], that costs least. `parts` and `at` go limb
-  // by limb; `depth` is how far out your weight hangs
-  function share(parts, at, com, depth) {
+  // by limb; `depth` is how far out your weight hangs, and `lean` how far the wall leans over you (radians): it turns part
+  // of your weight into a pull straight out of the wall, and leaves less of it to stand on
+  function share(parts, at, com, depth, lean) {
     const n = parts.length * 3;
     const cost = Array.from({ length: n }, () => Array(n + 1).fill(0));
     parts.forEach((list, i) => {
@@ -170,7 +171,7 @@
     // Turning over sideways, and tipping back off the wall: both should come to nothing
     const turning = at.flatMap(({ x, y }) => [com.y - y, x - com.x, 0]);
     const tipping = at.flatMap(({ y }) => [0, 0, y - com.y]);
-    for (const [list, aim, most] of [[turning, 0, STRENGTH.swing], [tipping, depth, LEAN]]) {
+    for (const [list, aim, most] of [[turning, 0, STRENGTH.swing], [tipping, depth * Math.cos(lean), LEAN]]) {
       for (let a = 0; a < n; a++) {
         for (let b = 0; b < n; b++) cost[a][b] += list[a] * list[b] / most ** 2;
         cost[a][n] += list[a] * aim / most ** 2;
@@ -179,10 +180,10 @@
     // Least cost, with the forces adding up to exactly your weight, and the pulls and pushes cancelling out
     const is = (i, axis) => (i % 3 === axis ? 1 : 0);
     const rows = cost.map((row, i) => [...row.slice(0, n), is(i, 0), is(i, 1), is(i, 2), row[n]]);
-    for (const axis of [0, 1, 2]) rows.push([...cost.map((_, i) => is(i, axis)), 0, 0, 0, axis === 1 ? 1 : 0]);
+    for (const axis of [0, 1, 2]) rows.push([...cost.map((_, i) => is(i, axis)), 0, 0, 0, [0, Math.cos(lean), Math.sin(lean)][axis]]);
     const forces = solve(rows);
     const sum = (list) => list.reduce((total, v, i) => total + v * forces[i], 0);
-    return forces && { forces, swing: Math.abs(sum(turning)), lean: Math.abs(sum(tipping) - depth) };
+    return forces && { forces, swing: Math.abs(sum(turning)), lean: Math.abs(sum(tipping) - depth * Math.cos(lean)) };
   }
 
   // Everything the game needs to know about a position. `limbs` as in the game's state, or a benchmark pose's
@@ -222,7 +223,10 @@
       parts = on.map((k, i) => partsOf(k, limbs[k], ik[k], holds[i], state));
       // Hanging from your hands alone you swing in under them; with no hands see noHandDrain in game.js
       const depth = on.some(isHand) && !on.every(isHand) ? DEPTH : 0;
-      found = share(parts, on.map((k) => limbs[k]), com, depth);
+      // Standing on the mat, or with only your feet on (E12), how far the wall leans does not matter
+      const tilted = on.some(isHand) && !on.some((k) => limbs[k].onFloor);
+      const lean = tilted ? Math.max(...on.map((k) => limbs[k].grip?.lean || 0)) * Math.PI / 180 : 0;
+      found = share(parts, on.map((k) => limbs[k]), com, depth, lean);
       if (!found) return result;
       const force = (i) => found.forces.slice(3 * i, 3 * i + 3);
       const alongOf = (i) => force(i)[0] * holds[i].u[0] + force(i)[1] * holds[i].u[1];

@@ -40,8 +40,13 @@
       if (h.big && hold.kind !== 'chip') hold.big = true;
       if (num(h.dir, 0, 359) && turnOf(hold.kind, h.dir)) hold.dir = turnOf(hold.kind, h.dir);
       if (hold.kind === 'edge' && h.both) hold.both = true;
+      if (num(h.size, 0.2, 1.5)) hold.size = h.size;
+      if (['off', 'hand', 'foot', 'start', 'finish'].includes(h.light)) { // the light board (lightboard.js)
+        hold.light = h.light;
+        hold.lean = num(h.lean, 0, 70) ? h.lean : 0;
+      }
       if (h.type === 'finish') hold.type = 'finish';
-      else if ((h.start === 1 || h.start === 2) && hold.kind !== 'chip') hold.start = hold.big ? h.start : 1;
+      else if ((h.start === 1 || h.start === 2) && hold.kind !== 'chip') hold.start = global.ChalkHolds.shared(hold) ? h.start : 1;
       return hold;
     });
     const labels = (Array.isArray(d.labels) ? d.labels : [])
@@ -87,7 +92,8 @@
   // What there is to finish: every finish hold, and every anchor that has none beside it (it needs none on rope)
   const beside = (finish, anchor) => Math.abs(finish.x - anchor.x) < 0.8;
   const ends = (level) => {
-    const finishes = level.holds.filter((h) => h.type === 'finish');
+    const finishes = level.holds.filter((h) => h.type === 'finish')
+      .filter((h, i, all) => !h.light || all.findIndex((o) => o.light) === i); // two end lights are one finish, a hand on each
     return [...finishes, ...level.anchors.filter((a) => !finishes.some((f) => beside(f, a)))
       .map((a) => ({ id: `anchor ${a.x} ${a.y}`, x: a.x, y: a.y, kind: 'anchor' }))];
   };
@@ -95,7 +101,7 @@
   const isBoulder = (level, finish) => ![...level.anchors, ...level.belays].some((p) => beside(finish, p));
   // A boulder starts and ends with both hands (RULES.md BL1, BL5). '' if this one can, else what is missing
   const boulderNeeds = (level, finish) => {
-    if (!finish.big) return 'make the finish Big, so both hands fit.';
+    if (!global.ChalkHolds.shared(finish)) return 'make the finish Big, so both hands fit.';
     const marks = level.holds.filter((h) => h.start);
     const both = marks.some((h) => h.start === 2 || marks.some((o) => o !== h && o.start !== 2 && Math.hypot(o.x - h.x, o.y - h.y) < 2));
     return both ? '' : 'mark a start for both hands: two holds, or a Big one for both.';
@@ -122,7 +128,7 @@
   // Tells one map from another by everything you can climb on or clip. Names, labels, pictures, the start and
   // the order of things do not count. (FNV-1a)
   function mapHash(level) {
-    const list = (items, keys) => items.map((i) => JSON.stringify([...keys.map((k) => i[k] ?? 0), ...(i.start ? [i.start] : [])])).sort().join();
+    const list = (items, keys) => items.map((i) => JSON.stringify([...keys.map((k) => i[k] ?? 0), ...(i.start ? [i.start] : []), ...(i.light ? [i.light, i.lean] : [])])).sort().join();
     const text = [
       list(level.holds, ['x', 'y', 'color', 'shape', 'kind', 'sloper', 'big', 'dir', 'both', 'type']),
       ...[level.belays, level.bolts, level.anchors].map((points) => list(points, ['x', 'y'])),

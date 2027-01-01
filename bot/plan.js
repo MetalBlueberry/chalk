@@ -16,7 +16,7 @@
   function planner(holds, opt = {}) {
     const P = global.ChalkPhysics;
     const { evaluatePose } = global.ChalkStrain;
-    const { spotsOf, gripAt } = global.ChalkHolds;
+    const { spotsOf, gripAt, shared } = global.ChalkHolds;
     const { LIMB_KEYS: KEYS, LIMB_META: META, CONFIG } = P;
     const GRID = opt.grid || 0.06;
     const REACH = opt.reach || 0.985;
@@ -221,8 +221,8 @@
       return found;
     }
 
-    const canTake = (st, i, h, letting = -1) => h !== st[i] && !(isArm(i) && holds[h].kind === 'chip') &&
-      st.filter((v, j) => j !== i && j !== letting && v === h).length < (holds[h].big ? 2 : 1);
+    const canTake = (st, i, h, letting = -1) => h !== st[i] && !(isArm(i) && (holds[h].kind === 'chip' || (holds[h].light === 'foot' && !opt.down))) &&
+      st.filter((v, j) => j !== i && j !== letting && v === h).length < (shared(holds[h]) ? 2 : 1);
 
     // Whether a person would move limb i from here: hands with both feet on, feet with both hands on
     function habit(st, i) {
@@ -268,7 +268,7 @@
       if (opt.swap) {
         for (const i of [0, 1]) {
           const h = st[1 - i];
-          if (h < 0 || holds[h].big || (st[2] === FREE && st[3] === FREE)) continue;
+          if (h < 0 || shared(holds[h]) || (st[2] === FREE && st[3] === FREE)) continue;
           const m = move(st, i, h, here);
           if (!m) continue;
           m.next = put(m.next, 1 - i, FREE);
@@ -315,7 +315,7 @@
                 if (d < gap) [gap, f] = [d, n];
               });
               if (f < 0 || f === st[j] || f === other) continue;
-              if (!holds[f].big && (f === h || (st.includes(f) && !(i >= 0 && f === st[i])))) continue;
+              if (!shared(holds[f]) && (f === h || (st.includes(f) && !(i >= 0 && f === st[i])))) continue;
               const c = s.cost * 1.1 + hypot(s.x - here.x, s.y - here.y) * 0.8 + gap * 3 + Math.max(0, Math.max(...s.tire) - 0.04) * 60;
               if (!found || c < found.c) found = { c, s, f };
             }

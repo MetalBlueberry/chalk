@@ -33,7 +33,7 @@
     const { FREE, MAT, planner } = ChalkBotPlan;
     const { practice, level } = ChalkGame;
     const { beside } = global.ChalkLevel;
-    const { spotsOf } = global.ChalkHolds;
+    const { spotsOf, shared } = global.ChalkHolds;
     const now = () => page.state;
     const limb = (i) => now().limbs[KEYS[i]];
     const arms = [0, 1];
@@ -49,7 +49,8 @@
     const bolts = rope ? level.bolts.map((b, i) => ({ ...b, i })).filter((b) => beside(end, b)).sort((a, b) => a.y - b.y) : [];
 
     const everyHold = level.holds.map((h, i) => ({ ...h, i, id: `b${i}`, spots: { hand: spotsOf(h, 'hand'), foot: spotsOf(h, 'foot') } }));
-    let holds = colour && end.color ? everyHold.filter((h) => h.color === end.color) : everyHold;
+    const inRoute = everyHold.filter((h) => h.light !== 'off'); // on the light board, only what is lit
+    let holds = colour && end.color ? inRoute.filter((h) => h.color === end.color) : inRoute;
     let brain = planner(holds, manner.plan);
     const topY = end.kind === 'anchor' ? end.y - 0.6 : end.y;
     const top = holds.findIndex((h) => h.x === end.x && h.y === end.y);
@@ -409,7 +410,7 @@
       let start = null;
       for (const l of [...low, FREE]) {
         for (const r of [...low, FREE]) {
-          if ((l === FREE && r === FREE) || (l === r && !holds[l].big)) continue;
+          if ((l === FREE && r === FREE) || (l === r && !shared(holds[l]))) continue;
           const st = [...hands, l, r];
           const spot = brain.best(st);
           const cost = spot && spot.score + (l === FREE || r === FREE ? 0.5 : 0);
@@ -569,7 +570,7 @@
 
     // Down a boulder, with any hold there is, until it is low enough to jump
     function downBoulder() {
-      holds = everyHold;
+      holds = everyHold.filter((h) => h.light !== 'off'); // the light board has hundreds more, too many to think through
       brain = planner(holds, { ...manner.plan, down: true, swap: true });
       avoid.clear();
       const low = CONFIG.jumpHeight;
