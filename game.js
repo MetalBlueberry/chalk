@@ -4490,7 +4490,7 @@
     zoom = clamp(next, 0.3, 2.5);
     scaleTo(baseScale * zoom, px, py);
   }
-  // Moves the view by so many pixels, never off the wall. Down to -1.2 m below the mat line, so the
+  // Moves the view by so many pixels, never off the wall. Down to 1.2 m below the mat line, so the
   // route labels on the mat (at about -0.14 m) can be read: the mat is painted to the bottom of the
   // screen, so there is no void below it, and the climber standing on the mat stays in view
   function panView(dxPx, dyPx) {
