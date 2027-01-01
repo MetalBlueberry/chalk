@@ -191,6 +191,7 @@
     sent: false,        // back on the mat with the route done: over, until the score is put away
     leftover: false,    // gear from before was up at the start, so it proves nothing
     warned: false,      // your partner has told you so
+    fell: false,        // from so high that it kills, or would with deadly falls on: it proves nothing
     maps: new Set(),    // the maps whose holds you used: the next one is within reach
   });
   const gearOnWall = () => state.placed.length + state.clipped.length > 0;
@@ -201,6 +202,10 @@
   function endGo() {
     if (coach || test) return { canSave: false, why: '' };
     const { started, finish, top, leftover, maps } = state;
+    if (state.fell) { // the same as if it had killed you
+      window.ChalkClimbs.end(null);
+      return { canSave: false, why: finish ? 'Not recorded: you fell on the way down.' : '' };
+    }
     const strayed = finish && [...maps].some((i) => i !== window.ChalkMaps.indexAt(finish.x));
     return window.ChalkClimbs.end(started && finish ? { ...top, hold: finish, leftover, strayed } : null);
   }
@@ -1285,12 +1290,22 @@
     updateCamera(dt);
   }
 
+  // With deadly falls off in the settings, no fall kills. The choice is remembered
+  const DEADLY_KEPT = 'chalk.deadly';
+  const deadlyToggle = document.getElementById('deadlyToggle');
+  try { deadlyToggle.checked = window.localStorage.getItem(DEADLY_KEPT) !== 'off'; } catch (_) { /* on, as at first */ }
+  function keepDeadly() {
+    try { window.localStorage.setItem(DEADLY_KEPT, deadlyToggle.checked ? 'on' : 'off'); } catch (_) { /* not remembered, but still applied */ }
+  }
+  deadlyToggle.addEventListener('change', keepDeadly);
+
   // Falling. Only one you did not choose can kill. Otherwise your legs hurt, more the further you drop (RULES.md D1, D2)
   const STANDING = 0.72; // height of the hips when you stand on the mat (m)
   function triggerFall(reason, jumped = false) {
     const [safe, worst] = jumped ? CONFIG.hurtJump : CONFIG.hurtSlip;
     state.pain = clamp((state.pelvisY - STANDING - safe) / (worst - safe), 0, 1);
-    state.deadly = !coach && !jumped && Math.max(...LIMB_KEYS.map((k) => state.limbs[k].y)) > CONFIG.deadlySlip;
+    state.fell = !coach && !jumped && Math.max(...LIMB_KEYS.map((k) => state.limbs[k].y)) > CONFIG.deadlySlip;
+    state.deadly = state.fell && deadlyToggle.checked;
     state.mode = 'fallen';
     window.ChalkAudio?.stopLowering();
     state.cord = null;
@@ -3846,6 +3861,11 @@
   askRopeBtn.addEventListener('click', askRope);
   boardBtn.addEventListener('click', () => window.ChalkLightMenu.open());
   playAgainBtn.addEventListener('click', moveOn);
+  document.getElementById('justGameBtn').addEventListener('click', () => {
+    deadlyToggle.checked = false;
+    keepDeadly();
+    moveOn();
+  });
   for (const [id, save] of [['saveYesBtn', true], ['saveNoBtn', false]]) {
     document.getElementById(id).addEventListener('click', () => {
       window.ChalkClimbs.settle(save);
@@ -5387,7 +5407,7 @@
     },
     // What a recording keeps of this instant; null when it would prove nothing
     sample() {
-      if (editing || test || (state.mode === 'fallen' && state.deadly)) return null;
+      if (editing || test || state.fell) return null;
       const spot = (p) => [p.x, p.y];
       const clip = (i) => (i >= ANCHOR ? [...spot(level.anchors[i - ANCHOR]), 1] : [...spot(level.bolts[i]), 0]);
       return {

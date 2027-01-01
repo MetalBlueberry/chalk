@@ -64,10 +64,11 @@
         <button type="button" id="showStopBtn">Back to my climb</button>
       </div>
 
-      <!-- Settings: what makes noise, and how the wall looks (walls.js adds the choices) -->
+      <!-- Settings: what makes noise, whether a fall can kill, and how the wall looks (walls.js adds the choices) -->
       <div class="settings-menu hidden" id="settingsMenu">
         <label>Voice <input type="checkbox" id="voiceToggle" checked /></label>
         <label>Effects <input type="checkbox" id="effectsToggle" checked /></label>
+        <label>Deadly falls <input type="checkbox" id="deadlyToggle" checked /></label>
         <div class="wall-choices" id="wallChoices" role="group" aria-label="Wall"></div>
       </div>
 
@@ -314,6 +315,7 @@
           <button type="button" class="primary-btn" id="playAgainBtn">
             Climb Again
           </button>
+          <button type="button" class="just-game" id="justGameBtn">It is just a game, disable this</button>
         </div>
       </div>
     </div>
