@@ -796,8 +796,9 @@
       if ($('mapNameText').textContent !== title) $('mapNameText').textContent = title;
       $('mapNameBtn').classList.toggle('builtin', list[index]?.kind === 'builtin');
       const fixed = Boolean(list[index] && (gearOf(list[index]) || isBoard(list[index])));
-      $('editBtn').disabled = fixed;
-      $('editBtn').title = fixed ? 'There is nothing to edit here' : 'Edit the wall';
+      const climbing = $('mapNav').classList.contains('climbing'); // the game says so
+      $('editBtn').disabled = fixed || climbing;
+      $('editBtn').title = climbing ? 'Come down to edit the wall' : fixed ? 'There is nothing to edit here' : 'Edit the wall';
       $('mapPrevBtn').classList.toggle('hidden', nextTo(index, -1) < 0);
       $('mapNextBtn').classList.toggle('hidden', nextTo(index, 1) < 0);
     }

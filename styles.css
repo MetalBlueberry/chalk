@@ -400,7 +400,7 @@ body {
 
 /* Quick travel, and the list of maps */
 .map-nav { position: absolute; top: 54px; left: 10px; z-index: 4; max-width: calc(100% - 20px); }
-.map-nav.hidden { display: none; }
+.map-nav:is(.hidden, .climbing) { display: none; } /* on the wall there is only the wall */
 .map-nav button { display: flex; align-items: center; gap: 7px; max-width: 100%; min-height: 38px; padding: 5px 10px; border: 2px solid rgba(255, 255, 255, 0.3); border-radius: 12px; background: #1e293b; color: #fff; font: 800 16px/1.2 system-ui, sans-serif; text-align: left; cursor: pointer; box-shadow: 0 3px 0 rgba(40, 28, 16, 0.28); }
 .map-nav button:active { transform: translateY(2px); box-shadow: none; }
 .map-nav svg { flex: none; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
