@@ -201,16 +201,16 @@
   function startGo() {
     Object.assign(state, freshGo(), { leftover: gearOnWall() });
   }
-  // Back on the mat: if a finish was reached, its recording can be saved. Returns whether it can, as ChalkClimbs.end
+  // Back on the mat: if the route is done, its recording can be saved. Touching the finish without the belay is not enough. Returns whether it can, as ChalkClimbs.end
   function endGo() {
     if (coach || test) return { canSave: false, why: '' };
-    const { started, finish, top, leftover, maps } = state;
+    const { started, finish, done, top, leftover, maps } = state;
     if (state.fell) { // the same as if it had killed you
       window.ChalkClimbs.end(null);
       return { canSave: false, why: finish ? 'Not recorded: you fell on the way down.' : '' };
     }
     const strayed = finish && [...maps].some((i) => i !== window.ChalkMaps.indexAt(finish.x));
-    return window.ChalkClimbs.end(started && finish ? { ...top, hold: finish, leftover, strayed } : null);
+    return window.ChalkClimbs.end(started && finish && done ? { ...top, hold: finish, leftover, strayed } : null);
   }
 
   // What a touch starts from, and leaves behind
@@ -248,7 +248,7 @@
       ...freshGo(),
       cord: null,         // { key, index }: the hand carrying a belay cord
       hooked: null,       // which belay is clipped to the waist
-      reels: reeledIn(),  // cords that are not where they wait, by belay: { x, y, up }
+      reels: reeledIn(spawnX),  // cords that are not where they wait, by belay: { x, y, up }
       swing: { lean: 0, spin: 0, tail: 0, tailSpin: 0, bend: Infinity }, // the climbing rope (swingStep)
       brushes: freshBrushes(), // for the holds; none if they are hidden
       litter: [],         // quickdraws dropped, on their way to the mat or lying on it
@@ -977,12 +977,9 @@
     // Back on the mat without having finished: the next go starts from nothing. A finished one waits for its
     // score to be put away. From marked holds the hands have to be off too
     if (state.started && !state.done && !state.sent && (state.launch ? state.isOnFloor : bothFeetOnFloor)) {
-      if (state.finish && !coach && !test) routeSent(); // topped, though not clipped in: it can be saved too
-      else {
-        endGo();
-        if (state.top) showBanner('');
-        startGo();
-      }
+      endGo();
+      if (state.top) showBanner('');
+      startGo();
     }
     // It starts when neither foot is on the floor. From marked holds, once your hands are on them as well
     if (!state.launch) launchBoulder();
@@ -1469,9 +1466,11 @@
   // Where the clip of cord i is now, when nobody has it
   const cordEnd = (i) => state.reels[i] || cordRest(level.belays[i]);
 
-  // With the rope out, every cord is up and out of the way
-  function reeledIn() {
-    return level.rope ? Object.fromEntries(level.belays.map((b, i) => [i, { ...cordTop(b), up: false }])) : {};
+  // With the rope out, a cord is up and out of the way. On the maps you are not on that goes by what you asked for, so
+  // walking past a boulder moves none (RULES.md F2b). `x` is where you are
+  const cordAway = (b, x = state.pelvisX) => (window.ChalkMaps.together(b.x, x) ? level.rope : ropeWanted(b.x));
+  function reeledIn(x) {
+    return Object.fromEntries(level.belays.flatMap((b, i) => (cordAway(b, x) ? [[i, { ...cordTop(b), up: false }]] : [])));
   }
 
   // Cords on their way up, or back down to where they wait
@@ -1481,12 +1480,13 @@
         delete state.reels[i];
         return;
       }
-      if (!state.reels[i] && level.rope) state.reels[i] = { ...cordRest(b), up: false };
+      const away = cordAway(b);
+      if (!state.reels[i] && away) state.reels[i] = { ...cordRest(b), up: false };
       const reel = state.reels[i];
       if (!reel) return;
       // Walk away from its map and it is ready again for when you come back
       if (reel.up && !show && !window.ChalkMaps.together(b.x, state.pelvisX)) reel.up = false;
-      const up = level.rope || reel.up;
+      const up = away || reel.up;
       const to = up ? cordTop(b) : cordRest(b);
       const step = (up ? CONFIG.cordUpSpeed : CONFIG.cordDownSpeed) * dt;
       reel.x = lerp(reel.x, to.x, Math.min(1, dt * 8));
@@ -3094,9 +3094,9 @@
     showBanner('');
     endBadgeEl.textContent = T('TOP!');
     endBadgeEl.classList.remove('fall');
-    endTitleEl.textContent = T(state.done ? 'Route Sent!' : 'Topped!');
+    endTitleEl.textContent = T('Route Sent!');
     const { canSave, why } = endGo();
-    const clipped = state.boulderTop || level.rope ? '' : state.done ? `${T`Clipped in: ${timeAndEffort(state.done)}`}\n` : `${T('Not clipped in')}\n`;
+    const clipped = state.boulderTop || level.rope ? '' : `${T`Clipped in: ${timeAndEffort(state.done)}`}\n`;
     endStatsEl.textContent =
       `${T`Top: ${timeAndEffort(state.top)}`}\n${clipped}${T`Slips: ${state.slipCount} · Snaps: ${state.snapCount}`}${why && `\n\n${T(why)}`}`;
     askToSave(canSave);
@@ -3128,15 +3128,15 @@
   function drawBelays() {
     ctx.save();
     ctx.lineCap = 'round';
-    const roped = level.rope && !editing; // then a belay is only its box, once the cord is in
-    if (!roped) level.belays.forEach(drawCordEye); // behind every cord
+    const boxed = (b) => !editing && cordAway(b); // then a belay is only its box, once the cord is in
+    for (const b of level.belays) if (!boxed(b)) drawCordEye(b); // behind every cord
     level.belays.forEach((b, i) => {
       let end = editing ? cordRest(b) : cordEnd(i);
       if (!editing && state.hooked === i) end = harness();
       else if (!editing && state.cord?.index === i) end = state.limbs[state.cord.key];
       const x = worldToScreenX(b.x);
       const y = worldToScreenY(b.y);
-      if (roped && (!state.reels[i] || state.reels[i].y >= cordTop(b).y - 0.01)) return drawBelayBox(x, y);
+      if (boxed(b) && (!state.reels[i] || state.reels[i].y >= cordTop(b).y - 0.01)) return drawBelayBox(x, y);
       const ex = worldToScreenX(end.x);
       const ey = worldToScreenY(end.y);
       if (Math.max(x, ex) < -60 || Math.min(x, ex) > view.width + 60) return;
@@ -5170,6 +5170,10 @@
   // ---------------------------------------------------------------------------
   // 6. Main Loop & HUD Sync
   // ---------------------------------------------------------------------------
+  // Whether the map you stand on has an end: a finish hold or an anchor (ChalkLevel.ends)
+  const hasEnd = () => [HOLDS.filter((h) => h.type === 'finish'), level.anchors].flat()
+    .some((p) => window.ChalkMaps.together(p.x, state.pelvisX));
+
   function updateHUD() {
     const call = shoutLabel();
     shoutBtn.classList.toggle('hidden', !call);
@@ -5178,8 +5182,8 @@
     if (call && shoutBtn.textContent !== T(call)) shoutBtn.textContent = T(call);
     // The name of the map and the arrows go as soon as you touch the wall, or while the knot needs the screen
     mapNavEl.classList.toggle('climbing', !state.isOnFloor || Boolean(state.knot));
-    // Your partner can only show you while you stand on the mat
-    howBtn.classList.toggle('hidden', Boolean(show || trip || editing || test || coach || state.knot) || state.mode !== 'playing' || !state.isOnFloor);
+    // Your partner can only show you while you stand on the mat, below something that can be finished
+    howBtn.classList.toggle('hidden', Boolean(show || trip || editing || test || coach || state.knot) || state.mode !== 'playing' || !state.isOnFloor || !hasEnd());
     howBtn.classList.toggle('up', Boolean(call)); // above the shout, when there is one
     boardBtn.classList.toggle('hidden', !canSet() || Math.abs(state.pelvisX - level.lightboard.x) > Board.ROOM.left);
     askRopeBtn.classList.toggle('hidden', !canAskRope() || !window.ChalkMaps.canRope(state.pelvisX));

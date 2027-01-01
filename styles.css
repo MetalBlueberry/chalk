@@ -402,9 +402,10 @@ html[lang="es"] .map-row.best .map-name::after { content: '★ Mejor'; }
 .wall-choices canvas { width: 62px; height: 62px; box-sizing: border-box; border: 2.5px solid #0f172a; border-radius: 12px; }
 .wall-choices button[aria-pressed="true"] canvas { box-shadow: 0 0 0 3px #facc15; }
 
-.edit-name { position: absolute; top: 56px; left: 10px; z-index: 4; display: flex; align-items: center; gap: 8px; max-width: 60%; height: 32px; padding: 0 12px; border: 0; border-radius: 999px; background: rgba(15, 23, 42, 0.82); color: #fff; font: 800 12px system-ui, sans-serif; }
+.edit-name { position: absolute; top: 56px; left: 10px; z-index: 4; display: flex; align-items: center; gap: 8px; max-width: calc(100% - 70px); min-height: 32px; padding: 6px 12px; border: 0; border-radius: 16px; background: rgba(15, 23, 42, 0.82); color: #fff; font: 800 12px system-ui, sans-serif; }
 .edit-name.hidden { display: none; }
-.edit-name span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+/* Beside the tools; a long name takes a second line */
+.edit-name span { min-width: 0; overflow-wrap: anywhere; line-height: 1.25; text-align: left; }
 .edit-name svg { flex: none; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 
 /* Quick travel, and the list of maps */
