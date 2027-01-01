@@ -487,9 +487,10 @@ html[lang="es"] .map-row.best .map-name::after { content: '★ Mejor'; }
 .maps-add { display: flex; flex-wrap: wrap; gap: 6px; }
 
 /* Recorded climbs */
-.show-bar button { border: 0; border-radius: 999px; padding: 7px 12px; background: rgba(255, 255, 255, 0.14); color: #fff; font: 800 12px system-ui, sans-serif; }
-.show-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 43%; z-index: 8; display: flex; align-items: center; justify-content: center; gap: 10px; background: rgba(15, 23, 42, 0.92); }
-.show-bar button { padding: 14px 18px; font-size: 14px; }
+/* In the place of the name of the map, so the controls show what the climber does */
+.show-bar { position: absolute; top: 54px; left: 10px; right: 10px; z-index: 8; display: flex; gap: 8px; pointer-events: none; }
+.show-bar button { min-width: 48px; min-height: 40px; padding: 6px 10px; pointer-events: auto; }
+.show-bar #showStopBtn { margin-left: auto; padding: 6px 14px; }
 .show-bar.hidden { display: none; }
 body.watching .map-nav, body.watching .map-arrow, body.watching .hud-right .icon-btn, body.watching .shout { display: none; }
 body.watching .test-bar, body.watching .coach-exit { display: none; }
