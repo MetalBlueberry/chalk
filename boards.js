@@ -109,7 +109,7 @@
     bars('Thin bars', 0, 0.032, { kind: 'edge', sloper: true }),
   ];
 
-  const ROOM = 3.9; // the bare wall they need (m)
+  const ROOM = 6.5; // the bare wall they need, with the climbing rope (m)
   // Where each hangs, on a wall whose first route leaves off at x. `at` is seen from the last one
   const placed = (x) => BOARDS.map((board) => ({ ...board, x: x - 0.35 + board.at }));
 
@@ -125,5 +125,48 @@
     for (const board of placed(x)) board.draw(pen(ctx, toX(board.x), toY(board.up), scale));
   }
 
-  global.ChalkBoards = { BOARDS, ROOM, placed, gripsAt, draw };
+  // The climbing rope, last before the end of the wall: thick, with wooden knobs, on an arm of wood. How it moves is in
+  // game.js. A hand or foot can take it almost anywhere: its grips are this close together, each `down` from where it hangs
+  const ROPE = { up: 3.65, length: 3.2, every: 0.1, first: 0.3, knobs: 0.4 };
+  const ropeX = (x) => x - 4.7; // room to swing on both sides
+  const ropeGrips = () => Array.from({ length: Math.round((ROPE.length - ROPE.first) / ROPE.every) + 1 }, (_, i) => ({
+    id: `r${i}`, color: 'yellow', shape: 0, board: true, swings: true, r: 0.05, down: ROPE.first + i * ROPE.every,
+    x: 0, y: 0, spots: { hand: [{ x: 0, y: 0, turn: 0 }], foot: [{ x: 0, y: 0, turn: 0 }] },
+  }));
+
+  // `at(down)` is the place of the rope that far from its top, in metres
+  function drawRope(ctx, x, at, toX, toY, scale) {
+    const hang = pen(ctx, toX(ropeX(x)), toY(ROPE.up), scale);
+    hang.shadow(0, 0.05, 0.5, 0.13);
+    hang.bar(0, 0.05, 0.5, 0.13, [WOOD.light, WOOD.wood, WOOD.dark], 0.02);
+    hang.grain(0, 0.05, 0.4, 1);
+    both((k) => screw(hang, k * 0.2, 0.05));
+    const points = Array.from({ length: 33 }, (_, i) => at(i / 32 * ROPE.length)).map((p) => [toX(p.x), toY(p.y)]);
+    const line = (color, width, dash = []) => {
+      ctx.strokeStyle = color;
+      ctx.lineWidth = width;
+      ctx.setLineDash(dash);
+      ctx.beginPath();
+      points.forEach((p, i) => ctx[i ? 'lineTo' : 'moveTo'](...p));
+      ctx.stroke();
+    };
+    ctx.save();
+    ctx.lineCap = ctx.lineJoin = 'round';
+    line(INK, 0.05 * scale + 4);
+    line('#d8bd8a', 0.05 * scale);
+    ctx.lineCap = 'butt';
+    line('rgba(120, 78, 38, 0.45)', 0.05 * scale, [0.014 * scale, 0.032 * scale]); // its twist
+    ctx.restore();
+    const knob = (down, big) => {
+      const p = at(down);
+      const k = pen(ctx, toX(p.x), toY(p.y), scale);
+      k.oval(0, 0, big, big * 0.8, WOOD.dark);
+      k.oval(-big * 0.06, big * 0.1, big * 0.8, big * 0.6, WOOD.wood, 0);
+      k.oval(-big * 0.25, big * 0.28, big * 0.35, big * 0.2, WOOD.light, 0);
+    };
+    for (let down = ROPE.knobs; down < ROPE.length - 0.1; down += ROPE.knobs) knob(down, 0.055);
+    knob(ROPE.length, 0.085);
+  }
+
+  global.ChalkBoards = { BOARDS, ROOM, ROPE, placed, gripsAt, draw, ropeX, ropeGrips, drawRope };
 })(typeof window === 'undefined' ? globalThis : window);

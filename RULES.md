@@ -168,6 +168,7 @@ Note moves that feel wrong here, with what you did and what you expected.
 | MK5 | One hand carries the stick as it is. With both, it always lies along your two hands: the one you move takes it along, and the other guides it while it slides through. Push the lower hand up and the brush goes up; move it aside and the brush swings to the other side. Moving or walking takes it all with you. A hand on the stick cannot grab, chalk up or clip, and it is a posed arm like any other (C6): yellow, and it does not tire. | `brushes` |
 | MK7 | The small brush is for one hand, always brush up, and leaves the other free: it works on the mat and while you climb. | `brushes` |
 | MK8 | On the bare wall at the left end hang things to train on: a wooden board, wooden balls, and two columns of bars, thick ones that hold like a jug and thin ones that are as hard as a sloping edge. They hold, tire you and take chalk like any hold, but belong to no map: there is nothing to win and no clock. (`boards.js`) | |
+| MK9 | Past them, by the end of the wall, hangs a climbing rope. Hands and feet take it almost anywhere, and knobs let your feet stand on it. With nothing else under you it swings with you: move your body to a side to push it that way. Higher up it is a shorter, quicker swing. Let go and you fly on the way it was going. Falls are as on any hold (D1, D2). | `swingPush`, `swingMost`, `swingCalm` |
 | MK6 | Each time the brush comes over a hold it takes off one mark, the newest. Come back over it for the next one. | `brushSize` |
 
 ## Maps

@@ -91,6 +91,11 @@
     cordUpSpeed: 5,           // a cord let go is pulled up to its device (m/s)...
     cordDownSpeed: 2.5,       // ...and comes back down slower when you ask for it
     litterTime: 3,            // seconds a dropped quickdraw lies on the mat
+    // The climbing rope in the gym (RULES.md MK9)
+    swingPush: 2.6,           // how hard moving your body swings it (m/s2)
+    swingMost: 0.4,           // it never leans more than this (rad)
+    swingCalm: 0.28,          // how soon it settles with you on it, and
+    swingCalmEmpty: 0.7,      // on its own
     // The brushes for the holds: how long with the stick (m), how far before the boulder and how high they hang, and
     // whether they are for one hand
     brushes: [

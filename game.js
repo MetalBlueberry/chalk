@@ -98,6 +98,7 @@
     boardsAt = level.boards ? bounds.left : null;
     if (boardsAt === null) return;
     HOLDS.push(...window.ChalkBoards.gripsAt(boardsAt).map((h) => ({ ...h, marks: marksOf(h) })));
+    HOLDS.push(...window.ChalkBoards.ropeGrips());
     bounds.left -= window.ChalkBoards.ROOM;
   }
   applyLevel();
@@ -236,6 +237,7 @@
       cord: null,         // { key, index }: the hand carrying a belay cord
       hooked: null,       // which belay is clipped to the waist
       reels: reeledIn(),  // cords that are not where they wait, by belay: { x, y, up }
+      swing: { lean: 0, spin: 0, tail: 0, tailSpin: 0, bend: Infinity }, // the climbing rope (swingStep)
       brushes: freshBrushes(), // for the holds; none if this wall has no boulder
       litter: [],         // quickdraws dropped, on their way to the mat or lying on it
       deadly: false,      // the fall under way is from too high
@@ -303,6 +305,7 @@
       time: 0,
       ik: {},
     };
+    placeSwing();
 
     state.camX = cameraTargetX();
     updateIK();
@@ -550,7 +553,7 @@
     const place = hold ? `${hold.id}/${seat}` : null;
     if (place === limb.marked) return;
     limb.marked = place;
-    if (!hold) return;
+    if (!hold || hold.swings) return;
     hold.marks ||= [];
     const all = lessonMarks || marksOn;
     const key = markKey(hold);
@@ -761,6 +764,93 @@
     else Object.assign(chase, { x: lerp(chase.x, x, go / gap), y: lerp(chase.y, y, go / gap) });
   }
 
+  // The climbing rope in the gym (RULES.md MK9). With you on it, you and the rope turn round its top as one, so nothing in
+  // between is pulled about. Below your lowest hand or foot its `tail` trails behind
+  const swingTop = () => ({ x: window.ChalkBoards.ropeX(boardsAt), y: window.ChalkBoards.ROPE.up });
+  function swingAt(down) {
+    const { lean, tail, bend } = state.swing;
+    const top = swingTop();
+    const straight = Math.min(down, bend);
+    const rest = down - straight;
+    return { x: top.x + Math.sin(lean) * straight + Math.sin(tail) * rest, y: top.y - Math.cos(lean) * straight - Math.cos(tail) * rest };
+  }
+  // Its grips go where it is now, and whoever is on them
+  function placeSwing() {
+    if (boardsAt === null) return;
+    for (const hold of HOLDS) {
+      if (!hold.swings) continue;
+      const at = swingAt(hold.down);
+      Object.assign(hold, at);
+      for (const list of Object.values(hold.spots)) Object.assign(list[0], at);
+      for (const k of LIMB_KEYS) if (state.limbs[k].holdId === hold.id) Object.assign(state.limbs[k], at);
+    }
+  }
+  function swingStep(dt) {
+    if (boardsAt === null || !dt) return;
+    const swing = state.swing;
+    const top = swingTop();
+    const limbs = LIMB_KEYS.map((k) => state.limbs[k]);
+    const on = state.mode === 'playing' ? limbs.map((l) => getHoldById(l.holdId)).filter((h) => h?.swings) : [];
+    const riding = on.length > 0 && limbs.every((l) => !l.onFloor && (l.holdId === null || getHoldById(l.holdId).swings)) && !ropeLocked();
+    const { length } = window.ChalkBoards.ROPE;
+    swing.bend = on.length ? Math.max(...on.map((h) => h.down)) : Infinity;
+
+    const was = swing.lean;
+    const spun = swing.spin;
+    // The longer, the slower: to your hips with you on it
+    const long = riding ? Math.max(0.9, dist(top.x, top.y, state.pelvisX, state.pelvisY)) : length * 0.67;
+    if (on.length && !riding) { // you stand on something else: it follows your body
+      const to = clamp(Math.atan2(state.pelvisX - top.x, top.y - state.pelvisY), -CONFIG.swingMost, CONFIG.swingMost);
+      swing.spin += ((to - swing.lean) * 40 - swing.spin * 11) * dt;
+    } else {
+      let push = 0;
+      if (riding && state.input.mode === 'body') { // how far to the side of the rope you want to be
+        const aside = (state.desiredPelvisX - top.x) * Math.cos(was) + (state.desiredPelvisY - top.y) * Math.sin(was);
+        push = clamp(aside / 0.4, -1, 1) * CONFIG.swingPush;
+      }
+      swing.spin += (push - 9.2 * Math.sin(was)) / long * dt;
+      swing.spin *= Math.exp(-(riding ? CONFIG.swingCalm : CONFIG.swingCalmEmpty) * dt);
+    }
+    swing.lean += swing.spin * dt;
+    if (Math.abs(swing.lean) > CONFIG.swingMost) {
+      swing.lean = clamp(swing.lean, -CONFIG.swingMost, CONFIG.swingMost);
+      swing.spin = 0;
+    }
+    if (on.length) { // the loose end: a small pendulum, dragged along by the part above it
+      swing.tailSpin += (-9.2 * Math.sin(swing.tail) - swing.bend * 0.7 * (swing.spin - spun) / dt) * dt;
+      swing.tailSpin *= Math.exp(-1.6 * dt);
+      swing.tail = clamp(swing.tail + swing.tailSpin * dt, -0.7, 0.7);
+    } else {
+      swing.tail = lerp(swing.tail, swing.lean, Math.min(1, dt * 4));
+      swing.tailSpin = swing.spin;
+    }
+    placeSwing();
+    if (riding) state.flyX = swing.spin * long * Math.cos(swing.lean); // kept for when you let go
+    else if (limbs.some((l) => l.onFloor || l.holdId !== null)) state.flyX = 0;
+    if (!riding) return;
+
+    // Everything that is not on a hold turns with it: your body, where you want it, and a hand on its way
+    const [cos, sin] = [Math.cos(swing.lean - was), Math.sin(swing.lean - was)];
+    const turn = (of, x, y) => {
+      const [dx, dy] = [of[x] - top.x, of[y] - top.y];
+      of[x] = top.x + dx * cos - dy * sin;
+      of[y] = top.y + dx * sin + dy * cos;
+    };
+    const inp = state.input;
+    const wish = { x: state.desiredPelvisX, y: state.desiredPelvisY };
+    turn(state, 'pelvisX', 'pelvisY');
+    turn(state, 'desiredPelvisX', 'desiredPelvisY');
+    inp.startPelvisX += state.desiredPelvisX - wish.x; // the finger goes on from there
+    inp.startPelvisY += state.desiredPelvisY - wish.y;
+    if (state.chase) turn(state.chase, 'x', 'y');
+    for (const limb of limbs) if (limb.holdId === null) turn(limb, 'x', 'y');
+    if (inp.mode === 'aiming') {
+      turn(inp, 'aimStartX', 'aimStartY');
+      turn(inp, 'aimTargetX', 'aimTargetY');
+      if (Number.isFinite(inp.fingerX)) turn(inp, 'fingerX', 'fingerY');
+    }
+  }
+
   function updatePhysicsAndEnergy(dt) {
     state.time += dt;
     state.effortSince += dt;
@@ -769,6 +859,7 @@
     nagAboutKnot(dt);
     matchRope();
     cordStep(dt);
+    swingStep(dt);
     for (const b of state.brushes) if (!brushHands(b).length) brushStep(b, dt); // held, it follows the hands once they have moved
     if (!level.rope && !coach) walkAway(dt);
     if (state.input.centerPop > 0) {
@@ -785,6 +876,8 @@
     if (state.mode === 'fallen') {
       state.pelvisVelY -= 9.2 * dt;
       state.pelvisY += state.pelvisVelY * dt;
+      // Off the climbing rope you fly on the way it was going
+      state.pelvisX = clamp(state.pelvisX + (state.flyX || 0) * dt, bounds.left + CONFIG.maxWallMargin, bounds.right - CONFIG.maxWallMargin);
       // From a survivable height, you just land on the mat
       if (!state.deadly && state.pelvisY <= 0.42) return hitFloor();
       if (state.pelvisY <= 0.40) {
@@ -3652,6 +3745,7 @@
     if (!editing) drawSides();
     if (boardsAt !== null) window.ChalkBoards.draw(ctx, boardsAt, worldToScreenX, worldToScreenY, view.scale);
     drawHolds();
+    if (boardsAt !== null) window.ChalkBoards.drawRope(ctx, boardsAt, swingAt, worldToScreenX, worldToScreenY, view.scale);
     // Bolts and belays are always on the wall. The ones in use go in front
     const roped = !editing && level.rope;
     if (!roped) drawFixtures();
@@ -4935,6 +5029,7 @@
     setLevel(next) {
       level = next;
       applyLevel();
+      placeSwing();
     },
     select(index) { selected = index; },
     get x() { return state.pelvisX; },
