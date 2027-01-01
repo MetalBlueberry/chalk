@@ -484,8 +484,7 @@
       say({
         boulder: 'Boulder: ready. Start with both hands on the tape, and top it with both on the finish.',
         belay: 'Auto belay: ready. You clip in on the mat and touch the finish.',
-        rope: game.level.bolts.length ? 'Rope: ready. You clip the bolts on the way up, and the anchor ends it.'
-          : 'Rope: ready, but there are no bolts to clip on the way up.',
+        rope: 'Rope: ready. You clip the bolts on the way up, and the anchor ends it.',
       }[style]);
     });
     $('climbAs').append(b);
@@ -950,8 +949,8 @@
   // You test with the gear the map has. If it has both kinds you choose, just for the test
   let testRope = false;
   function useTestGear() {
-    const { belays, bolts, anchors } = game.level;
-    const roped = bolts.length > 0 || anchors.length > 0;
+    const { belays } = game.level;
+    const roped = L.canRope(game.level);
     const both = roped && belays.length > 0;
     const rope = both ? testRope : roped;
     $('testRopeLabel').classList.toggle('hidden', !both);

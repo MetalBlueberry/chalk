@@ -2030,8 +2030,8 @@
   const canAskRope = () => !show && !editing && !test && !coach && state.mode === 'playing' && state.isOnFloor &&
     !state.knot && !state.rope.tied && !state.rope.carry && state.hooked === null && !state.cord;
 
-  // The rope is out only if you asked for it, and the map you stand on has bolts: on a boulder your partner leaves
-  const ropeWanted = (x) => window.ChalkMaps.rope && window.ChalkMaps.hasBolts(x);
+  // The rope is out only if you asked for it, and the map you stand on has bolts and an anchor: on a boulder your partner leaves
+  const ropeWanted = (x) => window.ChalkMaps.rope && window.ChalkMaps.canRope(x);
   function matchRope() {
     if (!canAskRope()) return;
     const rope = ropeWanted(state.pelvisX);
@@ -5001,7 +5001,7 @@
     howBtn.classList.toggle('hidden', Boolean(show || editing || test || coach || state.knot) || state.mode !== 'playing' || !state.isOnFloor);
     howBtn.classList.toggle('up', Boolean(call)); // above the shout, when there is one
     boardBtn.classList.toggle('hidden', !canSet() || Math.abs(state.pelvisX - level.lightboard.x) > Board.ROOM.left);
-    askRopeBtn.classList.toggle('hidden', !canAskRope() || !window.ChalkMaps.hasBolts(state.pelvisX));
+    askRopeBtn.classList.toggle('hidden', !canAskRope() || !window.ChalkMaps.canRope(state.pelvisX));
     const ask = level.rope ? 'No rope, thanks' : 'Rope, please!';
     if (askRopeBtn.textContent !== ask) askRopeBtn.textContent = ask;
     effortValueEl.textContent = Math.round(state.effort);
@@ -5456,6 +5456,8 @@
       const outside = wayOut(-side, Math.min(you.camX, x - width / 2) - 0.4, Math.max(you.camX, x - width / 2) + width + 0.4);
       resetGame(you.belayer.here ? you.belayer.x : outside);
       if (you.belayer.here && you.belayer.figure) Object.assign(state, copyFigure(you.belayer.figure));
+      dryHand(state.limbs.LH); // not as the last playback left them
+      dryHand(state.limbs.RH);
       Object.assign(state, {
         back: 1, hushed: true, side, lookX: x, camX: you.camX, camBottom: you.camBottom,
         belayer: { x: you.pelvisX, here: true, figure: copyFigure(you, 0) }, // the same body steps back from the wall

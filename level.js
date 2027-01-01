@@ -106,8 +106,10 @@
     const both = marks.some((h) => h.start === 2 || marks.some((o) => o !== h && o.start !== 2 && Math.hypot(o.x - h.x, o.y - h.y) < 2));
     return both ? '' : 'mark a start for both hands: two holds, or a Big one for both.';
   };
+  // Rope needs bolts to clip on the way up and an anchor to end at
+  const canRope = (level) => level.bolts.length > 0 && level.anchors.length > 0;
   // How a map can be climbed: a boulder from both hands on its start to both on its finish, an auto belay needs one
-  // over a finish, and a rope route ends at an anchor. For each, '' if it can be, else what is missing
+  // over a finish, and rope needs bolts and an anchor. For each, '' if it can be, else what is missing
   const styles = (level) => {
     const finishes = level.holds.filter((h) => h.type === 'finish');
     const over = (points) => finishes.some((f) => points.some((p) => beside(f, p)));
@@ -118,7 +120,7 @@
         : needs.includes('') ? '' : needs[0],
       belay: !finishes.length ? none : over(level.belays) ? ''
         : level.belays.length ? 'the belay is too far to the side. Put it above the finish.' : 'put a belay above the finish.',
-      rope: level.anchors.length ? '' : 'put an anchor where the route ends.',
+      rope: canRope(level) ? '' : level.anchors.length ? 'put bolts to clip on the way up.' : 'put an anchor where the route ends.',
     };
   };
   // The one an anchor belongs to
@@ -145,5 +147,5 @@
       (level.images?.length ? `,\n  "images": [\n${list(level.images)}\n  ]` : '') + '\n}';
   };
 
-  global.ChalkLevel = { MOST_TILT, turnOf, parse, stringify, bounds, mapHash, beside, ends, isBoulder, boulderNeeds, styles, endAt };
+  global.ChalkLevel = { MOST_TILT, turnOf, parse, stringify, bounds, mapHash, beside, ends, isBoulder, boulderNeeds, canRope, styles, endAt };
 })(window);

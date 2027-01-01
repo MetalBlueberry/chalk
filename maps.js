@@ -161,7 +161,7 @@
       if (board) wall.lightboard = { x: shift(0) };
       if (gear?.id === 'brushes') wall.brushes = { x: cursor + 0.9 };
       else if (gear) wall.gear[gear.id] = cursor;
-      const span = { left: cursor, right: cursor + width, start: gear ? cursor + width / 2 : shift(map.spawn.x), shift: Math.round((cursor - min) * 100) / 100, bolts: Boolean(map.bolts.length || map.anchors.length) };
+      const span = { left: cursor, right: cursor + width, start: gear ? cursor + width / 2 : shift(map.spawn.x), shift: Math.round((cursor - min) * 100) / 100, rope: L.canRope(map) };
       cursor += width;
       return span;
     });
@@ -839,7 +839,7 @@
     },
     get rope() { return rope; },
     // Whether the map around x can be climbed on rope
-    hasBolts: (x) => Boolean(spans[indexAt(x)]?.bolts),
+    canRope: (x) => Boolean(spans[indexAt(x)]?.rope),
     setRope(on) { rope = on; write('chalk.rope', on); },
     // Opens map `index` in the editor. A built-in one is never edited: you are offered a copy of it.
     // false: there is no such map. null: you said no.

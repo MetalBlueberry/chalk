@@ -22,9 +22,11 @@
   const yourRope = () => (global.ChalkGame.testing ? global.ChalkGame.level.rope : M.rope);
   const over = (finish, list) => list.some((p) => L.beside(finish, p));
 
-  // Rope needs an anchor over the finish. Without one it takes the auto belay, and the other way round
+  const ropeOver = (map, finish) => L.canRope(map) && over(finish, map.anchors);
+
+  // Rope needs bolts, and an anchor over the finish. Without them it takes the auto belay, and the other way round
   function routeOf(map, finish, index, wanted) {
-    const rope = over(finish, map.anchors) && (wanted || !over(finish, map.belays));
+    const rope = ropeOver(map, finish) && (wanted || !over(finish, map.belays));
     const key = `${L.mapHash(map)} ${index} ${rope}`;
     if (!tried.has(key)) tried.set(key, { attempts: [], next: 0, best: null });
     return { key, map, finish, index, rope, did: tried.get(key) };
@@ -82,8 +84,8 @@
   // How it is going to climb, and the other way if the route has both
   function showGear() {
     const { map, finish, index, rope } = route;
-    const can = { rope: over(finish, map.anchors), belay: over(finish, map.belays) };
-    const boulder = !can.rope && !can.belay;
+    const can = { rope: ropeOver(map, finish), belay: over(finish, map.belays) };
+    const boulder = L.isBoulder(map, finish);
     $('botGear').replaceChildren(...(boulder ? [] : ['rope', 'belay']).map((kind) => {
       const on = rope === (kind === 'rope');
       const b = button(on ? 'on' : '', () => {
@@ -96,7 +98,7 @@
       return b;
     }));
     const why = boulder ? 'A boulder: it climbs without rope or belay.'
-      : !can.rope ? 'No rope here: there is no anchor over this finish.'
+      : !can.rope ? `No rope here: there ${over(finish, map.anchors) ? 'are no bolts to clip' : 'is no anchor over this finish'}.`
         : !can.belay ? 'Only on rope: there is no auto belay over this finish.' : '';
     $('botGearWhy').textContent = why;
     $('botGearWhy').classList.toggle('hidden', !why);
@@ -114,11 +116,12 @@
     $('botFlat').classList.toggle('hidden', !flat);
 
     const { map, finish } = route;
-    const missing = !route.rope && L.isBoulder(map, finish) ? L.boulderNeeds(map, finish) : '';
+    const missing = L.isBoulder(map, finish) ? L.boulderNeeds(map, finish)
+      : !route.rope && !over(finish, map.belays) ? 'put bolts to clip on the way up.' : '';
     $('botGoBtn').disabled = Boolean(missing);
 
     let text = 'It plays the real game out of sight. Then you can watch every attempt.';
-    if (missing) text = `This boulder cannot be climbed yet: ${missing}`;
+    if (missing) text = `This route cannot be climbed yet: ${missing}`;
     else if (running) text = `Climbing… ${job.tries} of ${BATCH} attempts done`;
     else if (tops) text = `Topped ${tops} of ${attempts.length}. Tap one to watch it.`;
     else if (attempts.length) {
