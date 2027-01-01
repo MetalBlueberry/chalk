@@ -306,7 +306,6 @@
         originPy: 0,
         originHoldId: null,
         aimMoved: false,
-        centerPop: 0,
       },
 
       // Visual juice
@@ -603,7 +602,6 @@
     view.centerX = rect.width * 0.5;
     view.centerY = view.padTop + view.padHeight * 0.5;
     view.centerRadius = clamp(Math.min(rect.width, view.padHeight) * 0.165, 38, 56);
-    view.releaseRadius = clamp(view.centerRadius * 0.38, 15, 20);
     view.joystickRadius = Math.min(rect.width * 0.36, view.padHeight * 0.36);
 
     // Top viewport displays ~2.5x character height vertically
@@ -926,9 +924,6 @@
     swingStep(dt);
     for (const b of state.brushes) if (!brushHands(b).length) brushStep(b, dt); // held, it follows the hands once they have moved
     if (!level.rope && !coach) walkAway(dt);
-    if (state.input.centerPop > 0) {
-      state.input.centerPop = Math.max(0, state.input.centerPop - dt * 3.8);
-    }
 
     // A finished route is sent when you are back on the mat, however you got down
     if (state.done && state.mode === 'playing' && state.isOnFloor && endOverlayEl.classList.contains('hidden') && !state.sent) {
@@ -3356,7 +3351,7 @@
       state.chase = null;
       triggerHaptic(8);
     } else if (hit.type === 'limb') {
-      // Drag-to-center gate: stays anchored until pointer enters center circle
+      // It stays on its hold until the finger has moved more than a tap does (RULES.md C1)
       inp.mode = 'arming';
       inp.limbKey = hit.key;
     }
@@ -3384,9 +3379,8 @@
     inp.strayed = Math.max(inp.strayed, Math.hypot(pt.x - inp.startPx, pt.y - inp.startPy));
 
     if (inp.mode === 'arming') {
-      // Reaching the center dot picks the limb up; it stays on its hold until the finger moves
-      const dCenter = Math.hypot(pt.x - view.centerX, pt.y - view.centerY);
-      if (dCenter <= view.releaseRadius) {
+      // More than a tap: the joystick starts right here, wherever on its card that is
+      if (Math.hypot(pt.x - inp.startPx, pt.y - inp.startPy) >= CONFIG.tapSlack) {
         const limb = state.limbs[inp.limbKey];
         inp.mode = 'aiming';
         inp.originPx = pt.x;
@@ -3398,7 +3392,6 @@
         inp.aimStartY = limb.y;
         inp.aimTargetX = limb.x;
         inp.aimTargetY = limb.y;
-        inp.centerPop = 1;
         triggerHaptic(14);
       }
     } else if (inp.mode === 'aiming') {
@@ -3710,7 +3703,7 @@
     const nx = dragDist > 1e-4 ? dx / dragDist : 0;
     const ny = dragDist > 1e-4 ? dy / dragDist : 0;
 
-    // Move relative to where the limb started when it hit the middle.
+    // Move relative to where the limb was when the joystick started.
     // 2.2x reach spans the full diameter (2x) from any opposite starting hold.
     const travelRange = meta.fullReach * 2.2;
     let tx = inp.aimStartX + nx * norm * travelRange;
@@ -4926,7 +4919,7 @@
       // Status caption
       const advice = isActive ? null : adviceFor(q.key);
       let status = 'FREE';
-      if (isActive && inp.mode === 'arming') status = 'DRAG → MIDDLE';
+      if (isActive && inp.mode === 'arming') status = 'DRAG';
       else if (isActive && inp.mode === 'aiming') {
         status = state.cord?.key === q.key ? (cordHome(state.limbs[q.key]) ? 'PUT BACK' : 'HAS CORD')
           : state.rope.carry === q.key ? (inp.clipT > 0 ? 'CLIPPING…' : 'HAS ROPE')
@@ -4994,39 +4987,31 @@
       ctx.restore();
     }
 
-    // Guide tether while arming (drag from quadrant -> center)
     if (inp.mode === 'arming') {
-      ctx.save();
-      ctx.lineCap = 'round';
-      ctx.setLineDash([6, 9]);
-      ctx.beginPath();
-      ctx.moveTo(inp.px, inp.py);
-      ctx.lineTo(centerX, centerY);
-      outlined(PAD.light, 3);
-      ctx.restore();
       circle(inp.px, inp.py, 20, 'rgba(255, 243, 218, 0.6)', PAD.ink, 2.5); // the finger
     }
 
     // Joystick range ring while aiming a released limb
     if (inp.mode === 'aiming') {
       ctx.save();
+      ctx.beginPath();
+      ctx.rect(0, padTop, width, padHeight); // it does not go over the wall
+      ctx.clip();
       ctx.lineCap = 'round';
       ctx.setLineDash([5, 9]);
       ctx.beginPath();
-      ctx.arc(centerX, centerY, view.joystickRadius, 0, Math.PI * 2);
+      ctx.arc(inp.originPx, inp.originPy, view.joystickRadius, 0, Math.PI * 2);
       outlined(PAD.light, 2);
       ctx.restore();
     }
 
     // Center Body control circle
-    const popScale = 1 + inp.centerPop * 0.16;
     const isBodyActive = inp.mode === 'body';
     ctx.save();
-    const bodyR = centerRadius * popScale;
+    const bodyR = centerRadius;
     circle(centerX, centerY + 4, bodyR, PAD.ink, PAD.ink, 3);
     if (isBodyActive) ctx.translate(0, 3);
-    // Yellow while a limb is on its way to it
-    circle(centerX, centerY, bodyR, isBodyActive ? PAD.teal : inp.mode === 'arming' ? PAD.yellow : PAD.sky, PAD.ink, 3);
+    circle(centerX, centerY, bodyR, isBodyActive ? PAD.teal : PAD.sky, PAD.ink, 3);
 
     // Inner body puck (moves slightly with drag when active)
     let puckX = centerX;
@@ -5043,23 +5028,13 @@
 
     circle(puckX, puckY, 10, PAD.light, PAD.ink, 2.5);
 
-    // Exact inner release target ring shown while dragging a limb to center
-    if (inp.mode === 'arming') {
-      const pulse = 1 + Math.sin(state.time * 14) * 0.1;
-      ctx.strokeStyle = PAD.ink;
-      ctx.lineWidth = 2.5;
-      ctx.beginPath();
-      ctx.arc(centerX, centerY, view.releaseRadius * pulse, 0, Math.PI * 2);
-      ctx.stroke();
-    }
-
     ctx.textAlign = 'center';
     ctx.font = `800 9px ${ROUNDED}`;
     ctx.fillStyle = PAD.ink;
     ctx.fillText(T('BODY'), centerX, centerY + centerRadius * 0.54);
     ctx.restore();
 
-    // From the middle to your finger while aiming, over everything else: blue when there is a hold to grab
+    // From where the joystick started to your finger while aiming, over everything else: blue when there is a hold to grab
     if (inp.mode === 'aiming') {
       const ready = inp.hoveredHold ? '#38bdf8' : PAD.light;
       ctx.lineCap = 'round';
@@ -5264,14 +5239,15 @@
     const away = next ? dist(x, y, next.spot.x, next.spot.y) : Infinity;
     const drag = view.joystickRadius / (LIMB_META[key].fullReach * 2.2);
     const far = Math.max(1, dist(x, y, fromX, fromY) * drag / view.joystickRadius);
+    const [cardX, cardY] = [view.width * (key[0] === 'L' ? 0.25 : 0.75), view.padTop + view.padHeight * (key[1] === 'H' ? 0.25 : 0.75)];
     Object.assign(inp, {
       mode: 'aiming', limbKey: key, aimMoved: true,
       aimStartX: fromX, aimStartY: fromY, aimTargetX: x, aimTargetY: y, fingerX: x, fingerY: y,
       hoveredHold: away <= CONFIG.holdSnapRadius ? next.hold : null,
       nearHold: away > CONFIG.holdSnapRadius && away <= CONFIG.holdSightRadius ? next.hold : null,
       atWaist: waistAt(key, x, y)?.kind ?? null,
-      originPx: view.centerX, originPy: view.centerY,
-      px: view.centerX + (x - fromX) * drag / far, py: view.centerY - (y - fromY) * drag / far,
+      originPx: cardX, originPy: cardY,
+      px: cardX + (x - fromX) * drag / far, py: cardY - (y - fromY) * drag / far,
     });
     const clipping = state.rope.tied && state.rope.carry === key &&
       clippable().map(clipPoint).some((c) => dist(x, y, c.x, c.y) <= CONFIG.clipReach);

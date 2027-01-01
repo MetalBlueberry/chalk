@@ -153,8 +153,9 @@
     // Drags limb i to (x, y), and without lifting the finger on through `then`: [{ to, until, when }]
     function drag(i, x, y, { hold = 0.05, err = 0.02, then = [] } = {}) {
       const { side, isArm, fullReach } = META[KEYS[i]];
-      const c = middle();
-      const pad = [c[0] + side * 62, c[1] + (isArm ? -62 : 62)];
+      const [cx, cy] = middle();
+      const pad = [cx + side * 62, cy + (isArm ? -62 : 62)];
+      const c = [pad[0] - side * 8, pad[1] + (isArm ? 8 : -8)]; // just enough to start the joystick
       page.down(...pad);
       slide(pad, c, 0.1);
       tick();
