@@ -86,7 +86,7 @@
     highFootTireRate: 0.6,    // fatigue/sec for a foot above that, plus this much more
     highFootTireGain: 5,      // per metre further up (see RULES.md E11)
     noHandDrainSlow: 0.12,    // fatigue/sec for the legs with no hand on: straight and balanced
-    noHandDrainFast: 2.2,     // and already strained: about half a second to react
+    noHandDrainFast: 1.4,     // and off balance: under a second to move
     belayClipY: 0.9,          // the free end of an auto belay cord waits here, near the mat (m)
     cordUpSpeed: 5,           // a cord let go is pulled up to its device (m/s)...
     cordDownSpeed: 2.5,       // ...and comes back down slower when you ask for it

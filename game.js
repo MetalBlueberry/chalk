@@ -1681,11 +1681,12 @@
     const xs = feet.map((k) => state.limbs[k].x);
     const out = Math.max(0, Math.min(...xs) - 0.08 - state.pelvisX, state.pelvisX - Math.max(...xs) - 0.08);
     const balanced = 1 - clamp(out / 0.2, 0, 1);
-    const straight = Math.min(...feet.map((k) => clamp((state.ik[k].jointAngleDeg - 100) / 55, 0, 1)));
+    const straight = Math.max(...feet.map((k) => clamp((state.ik[k].jointAngleDeg - 100) / 55, 0, 1)));
     const strain = Math.max(...feet.map((k) => state.limbs[k].tension));
     const calm = clamp((CONFIG.halfTension - strain) / (CONFIG.halfTension - CONFIG.restThreshold), 0, 1);
-    const good = balanced * straight * calm * (feet.length === 2 ? 1 : 0.6);
-    return lerp(CONFIG.noHandDrainFast, CONFIG.noHandDrainSlow, Math.sqrt(good));
+    // You stand on the straighter leg. Strained or bent it is worse, but only off balance is it at its worst
+    const good = balanced * (straight + calm) / 2 * (feet.length === 2 ? 1 : 0.6);
+    return lerp(CONFIG.noHandDrainFast, CONFIG.noHandDrainSlow, good);
   }
 
   // No hand on and no foot on the mat: the belay catches you, or you fall
