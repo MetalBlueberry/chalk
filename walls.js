@@ -282,6 +282,81 @@
     bar('#0f172a', -1.2, 2.4);
   }
 
+  // Where the board ends (side -1 or 1, at x on the screen): its cut edge, painted grey, and past it the rest of the gym,
+  // with tall windows and another boulder across the hall. That is far away, so it looks smaller and moves less than the wall
+  const EDGE = 0.14; // how thick the wall is (m)
+  const FAR = 0.62; // the size of things across the hall
+  const FAR_HOLDS = [
+    ['#2f9e8f', 0.75, 0.6], ['#2f9e8f', 0.9, 1.2], ['#e9c04f', 1, 1.9], ['#5b6fb5', 1.55, 0.9], ['#5b6fb5', 1.75, 1.6], ['#e9c04f', 1.4, 2.1],
+  ];
+  function drawSide(ctx, { width, height, x, y, scale: s, side }) {
+    // The edge keeps the light off the board beside it
+    const soft = 0.4 * s;
+    const from = side < 0 ? x : x - soft;
+    if (from > width || from + soft < 0) return;
+    const fade = (at, wide, alpha) => {
+      const g = ctx.createLinearGradient(at, 0, at + wide, 0);
+      g.addColorStop(0, `rgba(15, 23, 42, ${alpha})`);
+      g.addColorStop(1, 'rgba(15, 23, 42, 0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(Math.min(at, at + wide), 0, Math.abs(wide), height);
+    };
+    fade(x, -side * soft, 0.28);
+    const w = side < 0 ? x : width - x; // how much there is to see past it
+    if (w <= 0) return;
+
+    ctx.save();
+    ctx.translate(x, 0);
+    ctx.scale(side, 1); // from here on, away from the board is to the right
+    ctx.beginPath();
+    ctx.rect(0, 0, w, height);
+    ctx.clip();
+    const bar = (at, top, wide, high, color) => {
+      ctx.fillStyle = color;
+      ctx.fillRect(at, top, wide, high);
+    };
+    const edge = EDGE * s;
+    const far = (up) => y * 0.75 + height * 0.1 - up * s * FAR;
+
+    bar(0, 0, w, height, '#a9bcc4');
+    const frame = '#7f959e';
+    for (let n = -1; edge + (0.28 + n) * s < w; n++) {
+      const at = edge + (0.28 + n) * s;
+      for (let up = 3.1; far(up) + 1.15 * s > 0; up += 2.9) {
+        const top = far(up);
+        if (top > height) continue;
+        bar(at, top, 0.72 * s, 1.15 * s, '#e9f3f4');
+        shape(ctx, [[at, top + 0.8 * s], [at + 0.5 * s, top], [at + 0.72 * s, top], [at, top + 1.15 * s]], '#ffffff');
+        stroke(ctx, [[at + 0.36 * s, top], [at + 0.36 * s, top + 1.15 * s]], frame, 0.022 * s);
+        stroke(ctx, [[at, top + 0.55 * s], [at + 0.72 * s, top + 0.55 * s]], frame, 0.022 * s);
+      }
+    }
+    const ground = far(0);
+    if (far(2.5) < height) {
+      const rock = (points, color) => shape(ctx, points.map(([u, up]) => [edge + u * s, far(up)]), color);
+      rock([[0.5, 0], [0.35, 1.5], [0.8, 2.5], [2.1, 2.35], [2.4, 0]], '#d99a6c');
+      rock([[1.25, 0], [1.1, 1.6], [2.1, 2.35], [2.4, 0]], '#c2835a');
+      for (const [color, u, up] of FAR_HOLDS) {
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.arc(edge + u * s, far(up), 0.055 * s, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      bar(0, ground, w, Math.max(0, height - ground), '#5f8fae'); // the mat over there
+    }
+    fade(edge, 0.5 * s, 0.35);
+    const floor = y - 0.02 * s; // the floor at the end of your mat
+    if (floor < height) {
+      bar(0, floor, w, height - floor, '#6d6a68');
+      stroke(ctx, [[0, floor], [w, floor]], '#0f172a', 2);
+    }
+    bar(0, 0, edge, height, '#8b939c');
+    bar(edge * 0.22, 0, edge * 0.22, height, '#b7bec5');
+    stroke(ctx, [[0, 0], [0, height]], '#0f172a', 5); // half of it is clipped
+    stroke(ctx, [[edge, 0], [edge, height]], '#0f172a', 2.5);
+    ctx.restore();
+  }
+
   // The settings: a small picture of each wall to tap
   const SMALL = 116; // pixels, for half a tile
   const choices = global.document.getElementById('wallChoices');
@@ -315,5 +390,5 @@
     }
   }, { once: true });
 
-  global.ChalkWalls = { WALLS, drawWall, drawMat };
+  global.ChalkWalls = { WALLS, drawWall, drawMat, drawSide };
 })(window);

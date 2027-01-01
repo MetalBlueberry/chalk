@@ -106,7 +106,6 @@
   const effortMeterEl = document.getElementById('effortMeter');
   const effortValueEl = document.getElementById('effortValue');
   const heightPillEl = document.getElementById('heightPill');
-  const hintBannerEl = document.getElementById('hintBanner');
   const endOverlayEl = document.getElementById('endOverlay');
   const endBadgeEl = document.getElementById('endBadge');
   const endTitleEl = document.getElementById('endTitle');
@@ -228,7 +227,6 @@
     window.ChalkAudio?.setHeartRate(0);
     state = {
       mode: 'playing', // 'playing' | 'lowering' | 'down' (lowered by the belay) | 'fallen'
-      hasInteracted: false,
       ...freshGo(),
       cord: null,         // { key, index }: the hand carrying a belay cord
       hooked: null,       // which belay is clipped to the waist
@@ -303,7 +301,6 @@
 
     state.camX = cameraTargetX();
     updateIK();
-    hintBannerEl.classList.remove('hidden');
     showBanner('');
     endOverlayEl.classList.add('hidden');
     endOverlayEl.classList.remove('died');
@@ -317,7 +314,6 @@
     test.x = px;
     test.y = py;
     resetGame(px);
-    hintBannerEl.classList.add('hidden');
     if (py < 1.0) return; // low enough to just stand on the mat
 
     state.pelvisY = state.desiredPelvisY = py;
@@ -1448,7 +1444,9 @@
         b.lean = lerp(b.lean, 0, ease);
       } else {
         // Nobody has it: it falls over and lies on the mat
-        const flat = (b.lean < 0 ? -1 : 1) * Math.PI / 2;
+        const [left, right] = [b.x - bounds.left, bounds.right - b.x];
+        const fits = (b.lean < 0 ? left : right) > b.length; // at an end of the wall, it falls where there is most room
+        const flat = ((fits ? b.lean < 0 : left > right) ? -1 : 1) * Math.PI / 2;
         const way = Math.sign(flat - b.lean);
         b.spin += way * 7 * dt;
         b.lean += b.spin * dt;
@@ -1794,10 +1792,12 @@
     const anchorX = state.clipped.length ? clipPoint(state.clipped[0]).x : state.pelvisX;
     const near = offering ? 0.84 : 0.75;
     const far = offering ? 1.2 : Math.max(1.1, visibleW / 2 - 0.35);
-    const onMat = (x) => clamp(x, bounds.left + 0.3, bounds.right - 0.3);
+    // Clear of the ends of the wall, with the heap of rope on their right
+    const [first, last] = [bounds.left + 0.4, bounds.right - 0.53];
+    const onMat = (x) => clamp(x, first, last);
     const pick = () => {
-      const right = bounds.right - 0.3 - anchorX;
-      const left = anchorX - bounds.left - 0.3;
+      const right = last - anchorX;
+      const left = anchorX - first;
       // Having crossed over, they only come back once there is plenty of room again
       bel.side = right >= near + (bel.side < 0 ? 0.5 : 0) || right >= left ? 1 : -1;
       const most = Math.max(near, Math.min(far, bel.side > 0 ? right : left));
@@ -1807,7 +1807,7 @@
     bel.here = true;
     if (bel.arriving || Math.abs(bel.x - anchorX) > visibleW) {
       bel.spot = pick();
-      bel.x = onMat(anchorX + bel.side * (visibleW * 0.5 + 0.3));
+      bel.x = anchorX + bel.side * (visibleW * 0.5 + 0.3); // in a small room that is round the corner
       bel.speed = 0;
       bel.arriving = false;
     }
@@ -1881,12 +1881,18 @@
     window.ChalkMaps.setRope(!level.rope);
   }
 
+  // Where somebody on the mat leaves the view or comes in: on that side, unless a wall is in the way and the other is open
+  function wayOut(side, left, right) {
+    const open = { '-1': left > bounds.left, 1: right < bounds.right };
+    return (open[side] || !open[-side] ? side : -side) > 0 ? right : left;
+  }
+
   // Rope put away: your partner walks off the screen
   function walkAway(dt) {
     const bel = state.belayer;
     if (!bel.here) return;
-    const side = bel.x >= state.pelvisX ? 1 : -1;
-    const out = state.pelvisX + side * ((view.width / view.scale) * 0.5 + 0.4);
+    const far = (view.width / view.scale) * 0.5 + 0.4;
+    const out = wayOut(bel.x >= state.pelvisX ? 1 : -1, state.pelvisX - far, state.pelvisX + far);
     bel.x += clamp(out - bel.x, -CONFIG.belayerSpeed * dt, CONFIG.belayerSpeed * dt);
     const sx = worldToScreenX(bel.x);
     if (Math.abs(out - bel.x) < 0.01 || sx < -0.3 * view.scale || sx > view.width + 0.3 * view.scale) bel.here = false;
@@ -2320,8 +2326,14 @@
     const h = lines.length * 15 + 12;
     const at = worldToScreenX(state.belayer.x);
     const x = at < view.width / 2 ? 8 : Math.max(8, view.width - w - 8 - taken);
-    say.h = h;
-    const y = view.wallHeightPx - h - 6 - bannerRoom();
+    // Above any button it would be behind
+    const wall = canvas.getBoundingClientRect();
+    const lift = Math.max(bannerRoom(), ...[shoutBtn, howBtn, askRopeBtn].filter((b) => b.offsetWidth).map((b) => {
+      const { left, right, top } = b.getBoundingClientRect();
+      return left - wall.left < x + w + 4 && right - wall.left > x - 4 ? wall.top + view.wallHeightPx - top + 4 : 0;
+    }));
+    say.h = h + lift - bannerRoom(); // the camera keeps your feet above all of it
+    const y = view.wallHeightPx - h - 6 - lift;
     const tail = clamp(at, x + 12, x + w - 12);
     ctx.globalAlpha = Math.min(1, say.life * 2);
     ctx.fillStyle = say.urgent ? '#fecaca' : '#f8fafc';
@@ -2763,8 +2775,8 @@
   // Keeps the watcher beside the line the climber is taking, and on screen. True once there
   function stepAside(dt, ahead) {
     const width = view.width / view.scale;
-    const left = cameraTargetX() + 0.25;
-    const right = left + width - 0.5;
+    const left = Math.max(cameraTargetX() + 0.25, bounds.left + CONFIG.maxWallMargin);
+    const right = Math.min(cameraTargetX() + width - 0.25, bounds.right - CONFIG.maxWallMargin);
     const spot = (side) => (side > 0 ? Math.max(ahead.hi + 0.4, state.pelvisX + 1.1) : Math.min(ahead.lo - 0.4, state.pelvisX - 1.1));
     const fits = (side) => spot(side) >= left && spot(side) <= right;
     if (!fits(state.side) && fits(-state.side)) state.side = -state.side;
@@ -3028,13 +3040,6 @@
     return { type: 'limb', key: 'RF' };
   }
 
-  function dismissHint() {
-    if (!state.hasInteracted) {
-      state.hasInteracted = true;
-      hintBannerEl.classList.add('hidden');
-    }
-  }
-
   // Looking around: a finger on the wall drags the view, and two zoom it. It stays there until you touch the controls
   // or tap the wall, and then goes back to following you. The climb goes on meanwhile
   const LOOK_ZOOM = [0.35, 1.6];
@@ -3052,7 +3057,6 @@
     look.strayed += dist(pt.x, pt.y, was.x, was.y);
     if (look.strayed < CONFIG.tapSlack) return void fingers.set(e.pointerId, pt);
     look.active = true;
-    dismissHint();
     fingers.set(e.pointerId, pt);
     if (!other) return panView(pt.x - was.x, pt.y - was.y);
     const [x, y] = [(pt.x + other.x) / 2, (pt.y + other.y) / 2];
@@ -3092,7 +3096,6 @@
       return lookDown(e, pt);
     }
 
-    dismissHint();
     const looked = Boolean(look?.active);
     lookHome();
     canvas.setPointerCapture?.(e.pointerId);
@@ -3641,6 +3644,7 @@
     drawGymWall();
     drawImages();
     drawLabels();
+    if (!editing) drawSides();
     drawHolds();
     // Bolts and belays are always on the wall. The ones in use go in front
     const roped = !editing && level.rope;
@@ -3669,12 +3673,19 @@
     // Whoever stands further back from the wall is in front. In a playback your partner climbs and you watch
     const figure = !editing && (level.rope || state.belayer.here) ? state.belayer.figure : null;
     const behind = figure && figure.back < (state.back || 0);
+    if (!editing) { // whoever comes round the corner is hidden until they are in
+      ctx.beginPath();
+      ctx.rect(worldToScreenX(bounds.left), 0, (bounds.right - bounds.left) * view.scale, view.wallHeightPx);
+      ctx.save();
+      ctx.clip();
+    }
     if (!editing) eachDial(drawDialArc);
     if (behind) drawClimber(figure, show ? YOU : PARTNER);
     ctx.globalAlpha = editing ? 0.6 : 1;
     if (!editing || (test && state.mode === 'playing')) drawClimber(state, show ? PARTNER : YOU);
     ctx.globalAlpha = 1;
     if (figure && !behind) drawClimber(figure, show ? YOU : PARTNER);
+    if (!editing) ctx.restore();
     if (!editing) eachDial((...on) => on[4].way && drawDialLine(...on));
     if (!editing) drawGrabHelp();
     if (!editing) drawPullStrainArcs();
@@ -3704,6 +3715,14 @@
     const at = { width: view.width, height: view.wallHeightPx, x: worldToScreenX(0), y: worldToScreenY(0), scale: view.scale, base: baseScale, dpr: view.dpr };
     window.ChalkWalls.drawWall(ctx, at);
     window.ChalkWalls.drawMat(ctx, at);
+  }
+
+  // Both ends of the board, and the gym past them (walls.js)
+  function drawSides() {
+    const [left, right] = [worldToScreenX(bounds.left), worldToScreenX(bounds.right)];
+    const at = { width: view.width, height: view.wallHeightPx, y: worldToScreenY(0), scale: view.scale };
+    window.ChalkWalls.drawSide(ctx, { ...at, x: left, side: -1 });
+    window.ChalkWalls.drawSide(ctx, { ...at, x: right, side: 1 });
   }
 
   // Pictures that belong to the layout, painted on the wall behind the holds
@@ -4544,7 +4563,7 @@
       // Status caption
       const advice = isActive ? null : adviceFor(q.key);
       let status = 'FREE';
-      if (isActive && inp.mode === 'arming') status = 'DRAG → +';
+      if (isActive && inp.mode === 'arming') status = 'DRAG → MIDDLE';
       else if (isActive && inp.mode === 'aiming') {
         status = state.cord?.key === q.key ? (cordHome(state.limbs[q.key]) ? 'PUT BACK' : 'HAS CORD')
           : state.rope.carry === q.key ? (inp.clipT > 0 ? 'CLIPPING…' : 'HAS ROPE')
@@ -4854,7 +4873,6 @@
       window.ChalkGame.setLevel(wall);
       resetGame(wall.spawn.x);
       Object.assign(state.belayer, { x: partnerX, here: true, arriving: false }); // already beside you
-      hintBannerEl.classList.add('hidden');
       endOverlayEl.classList.add('hidden');
       showBanner('');
       coach = teacher;
@@ -4980,14 +4998,13 @@
       const width = view.width / view.scale;
       // You watch from the side you are on, and they come from the other
       const side = (rope ? first[11] < x : you.pelvisX < x - 0.05) ? -1 : 1;
-      const outside = side > 0 ? Math.min(you.camX, x - width / 2) - 0.4 : Math.max(you.camX, x - width / 2) + width + 0.4;
+      const outside = wayOut(-side, Math.min(you.camX, x - width / 2) - 0.4, Math.max(you.camX, x - width / 2) + width + 0.4);
       resetGame(you.belayer.here ? you.belayer.x : outside);
       if (you.belayer.here && you.belayer.figure) Object.assign(state, copyFigure(you.belayer.figure));
       Object.assign(state, {
-        back: 1, hasInteracted: true, hushed: true, side, lookX: x, camX: you.camX, camBottom: you.camBottom,
+        back: 1, hushed: true, side, lookX: x, camX: you.camX, camBottom: you.camBottom,
         belayer: { x: you.pelvisX, here: true, figure: copyFigure(you, 0) }, // the same body steps back from the wall
       });
-      hintBannerEl.classList.add('hidden');
     },
     // Your partner walks to the start of the climb and you out of the way. True once both are there
     walkIn(dt, first, ahead) {
@@ -5006,7 +5023,8 @@
         placed: [], clipped: [], draws: { LH: false, RH: false },
       });
       const stays = yours.rope && you.belayer.here;
-      const outside = you.pelvisX + (state.pelvisX >= you.pelvisX ? 1 : -1) * (view.width / view.scale / 2 + 0.4);
+      const far = view.width / view.scale / 2 + 0.4;
+      const outside = wayOut(state.pelvisX >= you.pelvisX ? 1 : -1, you.pelvisX - far, you.pelvisX + far);
       const gone = stroll(stays ? you.belayer.x : outside, dt, 1);
       state.belayer.home = true;
       const home = walkYou(you.pelvisX, dt) && state.belayer.figure.back === 0;
@@ -5041,7 +5059,6 @@
       showBanner(back.banner);
       endOverlayEl.classList.toggle('hidden', !back.over);
       endOverlayEl.classList.toggle('died', back.over && state.mode === 'fallen' && state.deadly);
-      if (!state.hasInteracted) hintBannerEl.classList.remove('hidden');
     },
     // One frame of a recorded climb, in wall metres
     pose(frame, gear, dt, audible, ahead, seconds) {
@@ -5126,7 +5143,6 @@
       window.ChalkAudio?.stopLowering();
       selected = -1;
       endOverlayEl.classList.add('hidden');
-      hintBannerEl.classList.add('hidden');
       stopLooking();
       editing = on;
       state.knot = null;
@@ -5143,7 +5159,6 @@
       }
       test = null;
       resetGame();
-      hintBannerEl.classList.add('hidden');
     },
     // Screen point (canvas px) to wall metres; null below the wall view
     toWorld(px, py) {

@@ -37,7 +37,7 @@
     driftFresh: 0.1,         // share of the sag and sideways drift while your limbs are fresh and at ease...
     driftSpent: 0.6,         // ...and when one is at its limit
     minPelvisY: 0.34,
-    maxWallMargin: 0.18,
+    maxWallMargin: 0.36,     // the hips stay this far from the ends of the wall, room for a hanging arm (m)
 
     // Tension is strain (strain.js) on a scale of 0..1, and this is where its colours change: at 25, 35 and 69% strain
     greenMax: 0.34,          // green recovers...

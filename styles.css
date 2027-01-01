@@ -171,33 +171,6 @@ body {
   background: rgba(255, 255, 255, 0.22);
 }
 
-/* First-touch hint pill centered neatly along the wall/pad split seam */
-.hint-banner {
-  position: absolute;
-  left: 50%;
-  top: 57%;
-  transform: translate(-50%, -50%);
-  padding: 6px 13px;
-  border-radius: 16px;
-  background: rgba(20, 26, 34, 0.9);
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  backdrop-filter: blur(8px);
-  color: rgba(255, 255, 255, 0.95);
-  font-size: 11px;
-  line-height: 1.5;
-  text-align: center;
-  white-space: nowrap;
-  pointer-events: none;
-  z-index: 5;
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.32);
-  transition: opacity 0.3s ease, transform 0.3s ease;
-}
-
-.hint-banner.hidden {
-  opacity: 0;
-  transform: translate(-50%, -30%);
-}
-
 /* End overlay */
 .overlay {
   position: absolute;
@@ -390,9 +363,8 @@ body {
 .shout { position: absolute; right: 10px; bottom: calc(43% + 8px); z-index: 4; padding: 10px 16px; border-radius: 999px; border: 2px solid #0f172a; background: #facc15; color: #0f172a; font: 900 13px system-ui, sans-serif; box-shadow: 0 3px 10px rgba(0, 0, 0, 0.35); touch-action: none; }
 .shout.hidden { display: none; }
 .shout.ask { right: auto; left: 10px; }
-.hint-banner:not(.hidden) ~ .shout:is(.how, .ask) { bottom: calc(43% + 20px); }
 .top-banner:not(.hidden) ~ .shout.ask { bottom: calc(43% + 64px); }
-.shout.lower, .hint-banner ~ .shout.how.up { bottom: calc(43% + 56px); }
+.shout.lower, .shout.how.up { bottom: calc(43% + 56px); }
 .test-bar:not(.hidden) ~ .top-banner { top: 100px; }
 
 /* Falling without the belay: the screen darkens and the words come up slowly, after you have seen the fall */
@@ -500,7 +472,7 @@ body {
 .show-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 43%; z-index: 8; display: flex; align-items: center; justify-content: center; gap: 10px; background: rgba(15, 23, 42, 0.92); }
 .show-bar button { padding: 14px 18px; font-size: 14px; }
 .show-bar.hidden { display: none; }
-body.watching .map-nav, body.watching .map-arrow, body.watching .hud-right .icon-btn, body.watching .shout, body.watching .hint-banner { display: none; }
+body.watching .map-nav, body.watching .map-arrow, body.watching .hud-right .icon-btn, body.watching .shout { display: none; }
 body.watching .test-bar { display: none; }
 /* The bot: what it is doing and its button, then its attempts */
 .bot-ask { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; margin-bottom: 12px; }
@@ -535,7 +507,7 @@ body.watching .test-bar { display: none; }
 @keyframes call-out { 0%, 100% { box-shadow: 0 0 0 0 rgba(45, 212, 191, 0.9); transform: scale(1); } 50% { box-shadow: 0 0 0 9px rgba(45, 212, 191, 0); transform: scale(1.08); } }
 .coach-exit.hidden { display: none; }
 .coach-retry, .coach-next { left: auto; right: 10px; }
-body.tutorial :is(.hud, .map-nav, .map-arrow, #editBtn, #guideBtn, .top-banner, .hint-banner, #endOverlay) { display: none !important; }
+body.tutorial :is(.hud, .map-nav, .map-arrow, #editBtn, #guideBtn, .top-banner, #endOverlay) { display: none !important; }
 
 /* Announcements go along the bottom of the wall, clear of the climber and of what is above */
 .top-banner, .test-bar:not(.hidden) ~ .top-banner { top: auto; bottom: calc(43% + 6px); left: 10px; transform: none; max-width: calc(100% - 140px); }

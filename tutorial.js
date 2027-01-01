@@ -55,7 +55,7 @@
   };
 
   const NAME = { LH: 'LEFT HAND', RH: 'RIGHT HAND', LF: 'LEFT FOOT', RF: 'RIGHT FOOT' };
-  const take = (limb) => `Drag ${NAME[limb]} to the + in the middle`;
+  const take = (limb) => `Drag ${NAME[limb]} to the middle button`;
   const on = (s, limb, at) => s.limbs[limb].holdId !== null && s.limbs[limb].holdId === practice.holdAt(at.x, at.y);
   const reaching = (s, limb) => s.input.mode === 'aiming' && s.input.limbKey === limb;
 
@@ -86,7 +86,7 @@
     {
       use: 'body',
       say: (s) => (s.input.mode === 'body' ? 'Push up… higher… then lift your finger.'
-        : 'Your legs do the work. Drag the + itself upwards to stand up.'),
+        : 'Your legs do the work. Drag the middle button up to stand up.'),
       goal: () => null,
       lift: 1.05, // where the hips should end up
       done: (s) => s.pelvisY >= 0.92,
@@ -97,7 +97,7 @@
     place('RF', HOLD.RF2, 'Both of them.', 'Step on the ringed hold.'),
     {
       use: 'body',
-      say: (s) => (s.input.mode === 'body' ? 'Higher… then lift your finger.' : 'And stand up again: drag the + upwards.'),
+      say: (s) => (s.input.mode === 'body' ? 'Higher… then lift your finger.' : 'And stand up again: drag the middle button up.'),
       goal: () => null,
       lift: 1.4,
       done: (s) => s.pelvisY >= 1.3,
@@ -211,7 +211,7 @@
         if (s.clipped.includes(1)) return 'Clipped!';
         if (s.placed.includes(1)) return 'Now take the rope at your waist and clip it into that quickdraw.';
         if (s.draws.LH || s.draws.RH) return 'Hang it on the bolt in the ring.';
-        return 'Your turn: climb your own way. Move hands and feet, drag the + up, then hang a quickdraw on the next bolt.';
+        return 'Your turn: climb your own way. Move hands and feet, drag the middle button up, then hang a quickdraw on the next bolt.';
       },
       goal: (s) => (s.placed.includes(1) ? practice.clipSpot(1) : practice.bolt(1)),
       done: (s) => s.clipped.includes(1),
@@ -339,7 +339,7 @@
     hand('RH', HANDS[1], 'Other hand.'),
     foot('LF', FEET[0], 'Now your feet.'),
     foot('RF', FEET[1], 'And the other foot.'),
-    move('Stand up a little: drag the + upwards.', 0.9, null, (s) => s.pelvisY >= 0.85),
+    move('Stand up a little: drag the middle button up.', 0.9, null, (s) => s.pelvisY >= 0.85),
     {
       use: 'LH',
       tap: true,
@@ -355,12 +355,12 @@
       goal: (s) => (reaching(s, 'RH') ? HANDS[2] : HANDS[1]),
     },
     aim(HANDS[2], 'Now your right hand is free. Aim it at the next hold, even though you cannot reach:'),
-    catchIt(HANDS[2], -1.5, 'Now drag the + to the right. Your foot lets go, and your aimed hand grabs when you lift your finger.'),
+    catchIt(HANDS[2], -1.5, 'Now drag the middle button to the right. Your foot lets go, and your aimed hand grabs when you lift your finger.'),
     {
       ...swap('LF', 'RF', FEET[1], 'Got it! Now your feet. Swap: left foot onto the right one.'),
       goal: () => FEET[1],
     },
-    shift(-1.1, 'Get your hips over: drag the + to the right.'),
+    shift(-1.1, 'Get your hips over: drag the middle button to the right.'),
     foot('RF', FEET[2], 'Right foot onto the next hold.'),
     swap('LH', 'RH', HANDS[2], 'Again, on your own. Swap hands:'),
     aim(HANDS[3], 'Aim your right hand at the last hold.'),
@@ -368,14 +368,14 @@
     swap('LF', 'RF', FEET[2], 'Swap your feet.'),
     foot('RF', FEET[3], 'And bring your right foot in.'),
     {
-      ...move('Traverse done! Straight arms save strength: drag the + down, between your hands, and hang low.', 0.66, null, (s) => {
+      ...move('Traverse done! Straight arms save strength: drag the middle button down, between your hands, and hang low.', 0.66, null, (s) => {
         const shoulder = s.body.anchors.LH;
         return Math.hypot(s.limbs.LH.x - shoulder.x, s.limbs.LH.y - shoulder.y) >= 0.42;
       }),
       hips: { x: -0.4, y: 0.66 },
     },
     {
-      ...move('Pulling your body away lets limbs go. Drag the + far up, until a foot comes off.', 1.45, null,
+      ...move('Pulling your body away lets limbs go. Drag the middle button far up, until a foot comes off.', 1.45, null,
         (s) => s.limbs.LF.holdId === null || s.limbs.RF.holdId === null),
     },
     {

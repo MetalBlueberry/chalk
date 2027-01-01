@@ -72,13 +72,14 @@
     return { version: 1, spawn: { x: spawnX }, rope: Boolean(d.rope), holds, labels, belays, bolts, anchors, images };
   }
 
-  // The board is just what is on it, with a margin round the edges
+  // The board is just what is on it, with a margin round the edges. It ends there for all to see (RULES.md R1a)
   function bounds(level) {
     const items = [...level.holds, ...level.labels, ...level.belays, ...level.bolts, ...level.anchors, ...(level.images || [])];
     const xs = [level.spawn.x, ...items.map((i) => i.x)];
+    const wide = level.labels.map(({ x, text }) => [x, text.length * 0.05 + 0.22]); // and no label behind it
     return {
-      left: Math.min(...xs) - 1,
-      right: Math.max(...xs) + 1,
+      left: Math.min(Math.min(...xs) - 1.18, ...wide.map(([x, half]) => x - half)),
+      right: Math.max(Math.max(...xs) + 1.18, ...wide.map(([x, half]) => x + half)),
       top: Math.max(2, ...items.map((i) => i.y)) + 0.8,
     };
   }
