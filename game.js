@@ -1737,10 +1737,11 @@
     }
     const c = clipPoint(clip);
     const h = harness();
-    // Above the quickdraw you fall past it by as much again; you always drop a bit
-    const length = (c.y >= h.y ? dist(c.x, c.y, h.x, h.y) : h.y - c.y) + CONFIG.catchSlack;
-    if (c.y - length - CONFIG.harnessRise < 0.72) {
-      triggerFall('Too much rope out!');
+    // The rope out is all there is between the quickdraw and you, sideways too; you always drop a bit
+    const length = dist(c.x, c.y, h.x, h.y) + CONFIG.catchSlack;
+    // It only fails you if you reach the mat before it holds
+    if (c.y - length - CONFIG.harnessRise < STANDING) {
+      triggerFall('You hit the floor: your last clip was too low!');
       return true;
     }
     letGoAll();
