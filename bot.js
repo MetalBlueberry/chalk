@@ -16,10 +16,15 @@
   let route = null;        // the one on screen: { key, map, finish, index, rope, did }
   let job = null;          // the search under way
 
-  // Rope only if the route has an anchor, and you have the rope out or there is no other way
-  function routeOf(map, finish, index) {
-    const over = (list) => list.some((p) => L.beside(finish, p));
-    const rope = over(map.anchors) && (global.ChalkGame.level.rope || !over(map.belays));
+  let wish = false;        // on rope, if the route allows it: as you climb yourself, until you choose here
+
+  // How you climb: your setting, or in the editor's test mode what you test with
+  const yourRope = () => (global.ChalkGame.testing ? global.ChalkGame.level.rope : M.rope);
+  const over = (finish, list) => list.some((p) => L.beside(finish, p));
+
+  // Rope needs an anchor over the finish. Without one it takes the auto belay, and the other way round
+  function routeOf(map, finish, index, wanted) {
+    const rope = over(finish, map.anchors) && (wanted || !over(finish, map.belays));
     const key = `${L.mapHash(map)} ${index} ${rope}`;
     if (!tried.has(key)) tried.set(key, { attempts: [], next: 0, best: null });
     return { key, map, finish, index, rope, did: tried.get(key) };
@@ -74,6 +79,29 @@
     if (watchable(a)) $(a.ok ? 'botTopped' : 'botFailed').append(rowOf(a, number));
   }
 
+  // How it is going to climb, and the other way if the route has both
+  function showGear() {
+    const { map, finish, index, rope } = route;
+    const can = { rope: over(finish, map.anchors), belay: over(finish, map.belays) };
+    const boulder = !can.rope && !can.belay;
+    $('botGear').replaceChildren(...(boulder ? [] : ['rope', 'belay']).map((kind) => {
+      const on = rope === (kind === 'rope');
+      const b = button(on ? 'on' : '', () => {
+        wish = kind === 'rope';
+        show(map, finish, index);
+      }, M.styleIcons([kind]), kind === 'rope' ? 'On rope' : 'On auto belay');
+      b.firstElementChild.setAttribute('aria-hidden', 'true');
+      b.setAttribute('aria-pressed', on);
+      b.disabled = !can[kind];
+      return b;
+    }));
+    const why = boulder ? 'A boulder: it climbs without rope or belay.'
+      : !can.rope ? 'No rope here: there is no anchor over this finish.'
+        : !can.belay ? 'Only on rope: there is no auto belay over this finish.' : '';
+    $('botGearWhy').textContent = why;
+    $('botGearWhy').classList.toggle('hidden', !why);
+  }
+
   function refresh() {
     const { attempts, best } = route.did;
     const tops = attempts.filter((a) => a.ok).length;
@@ -105,7 +133,7 @@
   }
 
   function show(map, finish, index) {
-    route = routeOf(map, finish, index);
+    route = routeOf(map, finish, index, wish);
     if (job && job.key !== route.key) stop();
     const ends = L.ends(map);
     $('botRoute').textContent = C.routeName(map, finish);
@@ -115,6 +143,7 @@
       b.setAttribute('aria-pressed', i === index);
       return b;
     })));
+    showGear();
     $('botTopped').replaceChildren();
     $('botFailed').replaceChildren();
     route.did.attempts.forEach(list);
@@ -131,6 +160,7 @@
       return;
     }
     const near = ends.reduce((a, b) => (Math.abs(b.x - global.ChalkGame.x) < Math.abs(a.x - global.ChalkGame.x) ? b : a));
+    wish = yourRope();
     show(map, near, ends.indexOf(near));
   }
 
@@ -190,9 +220,10 @@
 
   // The way in from "Show me how", under each route
   function askButton(map, finish, index) {
-    const { attempts } = routeOf(map, finish, index).did;
+    const { attempts } = routeOf(map, finish, index, yourRope()).did;
     return button('bot-ask', () => {
       $('howOverlay').classList.add('hidden');
+      wish = yourRope();
       show(map, finish, index);
     }, M.icon('bot'), attempts.length ? `Bot attempts (${attempts.length})` : 'Ask the bot');
   }

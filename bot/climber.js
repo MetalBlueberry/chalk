@@ -46,7 +46,11 @@
     const belay = level.belays.findIndex((b) => beside(end, b));
     const rope = level.rope && anchor >= 0;
     const boulder = !rope && belay < 0;
-    const bolts = rope ? level.bolts.map((b, i) => ({ ...b, i })).filter((b) => beside(end, b)).sort((a, b) => a.y - b.y) : [];
+    // The quickdraws of this route, from the bottom up: the ones with no other finish closer
+    const ends = global.ChalkLevel.ends(level);
+    const bolts = rope ? level.bolts.map((b, i) => ({ ...b, i }))
+      .filter((b) => b.y < level.anchors[anchor].y && ends.every((e) => Math.abs(e.x - b.x) >= Math.abs(end.x - b.x)))
+      .sort((a, b) => a.y - b.y) : [];
 
     const everyHold = level.holds.map((h, i) => ({ ...h, i, id: `b${i}`, spots: { hand: spotsOf(h, 'hand'), foot: spotsOf(h, 'foot') } }));
     const inRoute = everyHold.filter((h) => h.light !== 'off'); // on the light board, only what is lit
@@ -227,15 +231,19 @@
     const LAST = { anchor: true, y: end.y };
     const clipAt = (b) => (b.anchor ? practice.anchorSpot(anchor) : { x: b.x, y: b.y - CONFIG.drawLength });
 
+    // How hard a place to clip a quickdraw from may be. It looks for a comfortable one first: both feet on, hips over them
+    const EASY = { strain: 0.06 };
+    const PLACES = [EASY, { strain: 0.12, awkward: true }, { strain: 0.17, awkward: true, oneFoot: true }];
+
     // The hand and hips to clip b with from a stance, or null. strain: how fast the tiredest limb wears down there
-    function clipFrom(st, b, from = null) {
+    function clipFrom(st, b, from = null, place = EASY) {
       const on = clipAt(b);
       let found = null;
       for (const i of arms) {
         if (st[1 - i] < 0 || (st[2] === FREE && st[3] === FREE)) continue;
-        if (!b.anchor && (st[i] === FREE || st[2] === FREE || st[3] === FREE)) continue;
+        if (!b.anchor && !place.oneFoot && (st[2] === FREE || st[3] === FREE)) continue;
         const feet = [2, 3].filter((j) => st[j] !== FREE).map((j) => brain.pos(j, st[j]));
-        if (!b.anchor && feet[0].x > feet[1].x + 0.08) continue;
+        if (!b.anchor && !place.awkward && feet[0].x > feet[1].x + 0.08) continue;
         const left = Math.min(...feet.map((p) => p.x)) - 0.08;
         const right = Math.max(...feet.map((p) => p.x)) + 0.08;
         const high = Math.max(...feet.map((p) => p.y));
@@ -245,12 +253,13 @@
           if (hypot(on.x - s.x, on.y - s.y) > 1.22 || on.y - s.y < 0.5) continue;
           const crouched = Math.max(0, high - s.y + 0.4);
           const leaning = Math.max(0, left - s.x, s.x - right);
-          if (!b.anchor && (crouched || leaning)) continue;
+          if (!b.anchor && !place.awkward && (crouched || leaning)) continue;
           const a = s.anchors[k];
           const d = hypot(on.x - a.x, on.y - a.y) / fullReach;
           if (d > 0.93 || d < 0.33) continue;
           if (!b.anchor && hypot(b.x - a.x, b.y - a.y) > fullReach * 0.96) continue; // the quickdraw goes on first
           const strain = Math.max(...s.tire);
+          if (strain > (b.anchor ? 0.12 : place.strain)) continue;
           const cost = s.cost + (crouched + leaning) * 8 + Math.max(0, strain) * 40 + Math.max(0, d - 0.85) * 8 +
             (from ? hypot(s.x - from.x, s.y - from.y) * 1.5 : 0.3) + (st[2] === FREE || st[3] === FREE ? 8 : 0);
           if (!found || cost < found.cost) found = { cost, i, x: s.x, y: s.y, strain };
@@ -290,19 +299,16 @@
     }
 
     const waits = new Map(); // how often it has rested to clip each one
-    // Clips what can be clipped from here, unless a later stance of the plan is better for it. True if it did something
-    function clipping(st, steps) {
-      const b = bolts.find((q) => !now().clipped.includes(q.i) && !q.skip);
-      const last = clipFrom(st, LAST, here());
-      const [what, at] = last && last.strain < 0.12 ? [LAST, last] : [b, b && clipFrom(st, b, here())];
-      if (!what) return false;
-      if (!at) {
-        if (steps.slice(0, 5).some((m) => clipFrom(m.next, what))) return false;
-        if (Math.min(limb(0).y, limb(1).y) > what.y + 0.1) what.skip = true; // too late for that one
-        return false;
-      }
-      const later = what.anchor ? [] : steps.slice(0, 5).map((m) => clipFrom(m.next, what)?.cost ?? Infinity);
-      if (at.cost > Math.min(...later) * 1.12 + 0.15) return false;
+    // What the rope goes through next. None is left out: the way up leads past each of them, and the anchor comes last
+    const upNext = () => bolts.find((b) => !now().clipped.includes(b.i)) || LAST;
+    const placeFor = (b) => PLACES[b.place || 0];
+    const canClip = (st) => clipFrom(st, upNext(), null, placeFor(upNext())) !== null;
+
+    // Clips the next one if it can from here. True if it did something
+    function clipping(st) {
+      const what = upNext();
+      const at = clipFrom(st, what, here(), placeFor(what));
+      if (!at) return false;
       const waited = waits.get(what) || 0;
       if (Math.max(0, at.strain) * 4.5 * (1 + sweat()) + tired() > 0.9 && waited < 3) {
         waits.set(what, waited + 1);
@@ -314,7 +320,6 @@
           stay();
           return true;
         }
-        if (!what.anchor) return false;
       }
       think(0.15, 0.4);
       clip(what, at);
@@ -514,9 +519,20 @@
       avoid.set(key, (avoid.get(key) || 0) + much);
     };
 
-    const arrived = rope
-      ? (st) => { const at = clipFrom(st, LAST); return Boolean(at) && at.strain < 0.12; }
-      : (st) => st[0] === top || st[1] === top;
+    const arrived = rope ? canClip : (st) => st[0] === top || st[1] === top;
+
+    // The way to the top, or on rope to where the next quickdraw can be clipped
+    function wayOn(st) {
+      const next = rope ? upNext() : LAST;
+      const plan = () => brain.plan(st, here(), { goal: arrived, topY: next.anchor ? topY : Math.min(topY, next.y - 0.1), toward: end.light ? end : null, weight, avoid });
+      let way = plan();
+      while (!way && !next.anchor && (next.place || 0) < PLACES.length - 1) {
+        next.place = (next.place || 0) + 1;
+        way = plan();
+      }
+      if (!way) throw new Off(next.anchor ? 'saw no way on' : 'saw no way to clip a quickdraw');
+      return way.steps;
+    }
 
     function up() {
       let steps = [];
@@ -543,11 +559,9 @@
           continue;
         }
         if (!steps.length || !same(steps[0].from, st)) {
-          const way = brain.plan(st, here(), { goal: arrived, topY, toward: end.light ? end : null, weight, avoid });
-          if (!way) throw new Off('saw no way on');
-          steps = way.steps;
+          steps = wayOn(st);
         }
-        if (rope && !now().isOnFloor && clipping(st, steps)) {
+        if (rope && !now().isOnFloor && clipping(st)) {
           steps = [];
           continue;
         }

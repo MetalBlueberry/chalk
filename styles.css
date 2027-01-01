@@ -489,7 +489,8 @@ body.watching .test-bar { display: none; }
 .bot-go button { flex: none; min-width: 96px; }
 .bot-progress { height: 12px; border-radius: 999px; overflow: hidden; }
 .bot-progress i { display: block; width: 0; height: 100%; transition: width 0.25s linear; }
-.bot-progress.hidden, #botOverlay :is(h4, p).hidden, #botRoutes:empty { display: none; }
+.bot-progress.hidden, #botOverlay :is(h4, p).hidden, :is(#botRoutes, #botGear):empty { display: none; }
+#botGear button:disabled { opacity: 0.45; }
 #botRoutes { flex-wrap: wrap; }
 .map-row.best .map-name::after { content: '★ Best'; position: absolute; top: -9px; right: 52px; padding: 1px 8px; border-radius: 999px; font-size: 11px; }
 .map-row .round.kept { opacity: 1; }

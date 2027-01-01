@@ -146,7 +146,7 @@
 .show-bar button { font-size: 15px; }
 .show-bar #showStopBtn { background: var(--yellow); }
 :is(.test-bar, .show-bar) button:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--ink); }
-.test-bar label:has(input:checked), .bot-go button.on, #botRoutes button.on { background: var(--teal); }
+.test-bar label:has(input:checked), .bot-go button.on, :is(#botRoutes, #botGear) button.on { background: var(--teal); }
 .bot-progress { border: 2.5px solid var(--ink); background: var(--light); }
 .bot-progress i { background: var(--teal); }
 .map-row.topped { background: #a7e8c4; }
