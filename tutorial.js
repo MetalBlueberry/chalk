@@ -25,7 +25,7 @@
   // Lesson 1: the basics, on the auto belay of First Steps
   // ---------------------------------------------------------------------------
   const NAME = { LH: 'LEFT HAND', RH: 'RIGHT HAND', LF: 'LEFT FOOT', RF: 'RIGHT FOOT' };
-  const take = (limb) => T`Drag ${T(NAME[limb])} to the middle button`;
+  const take = (limb) => T`Drag the ${T(NAME[limb])} card`;
   const on = (s, limb, at) => s.limbs[limb].holdId !== null && s.limbs[limb].holdId === practice.holdAt(at.x, at.y);
   const reaching = (s, limb) => s.input.mode === 'aiming' && s.input.limbKey === limb;
 
@@ -56,7 +56,7 @@
           if (clipped(s)) return 'Clipped in! Lift your finger.';
           if (s.cord) return 'Got it. Now bring it to your waist.';
           return reaching(s, 'RH') ? 'Slide your finger until your hand is on the yellow clip.'
-            : T`Safety first: we clip you to the belay. ${take('RH')}.`;
+            : T`Safety first: we clip you to the belay. Touch the ${T(NAME.RH)} card anywhere and drag: your hand follows your finger.`;
         },
         goal: (s) => (s.cord ? practice.harness() : practice.cordEnd(cord)),
         done: clipped,
@@ -705,17 +705,18 @@
       let from = null;
       let to = null;
       if (card && (inp.mode === 'idle' || inp.mode === 'arming')) {
-        from = { x: card.x + width / 4, y: card.y + padHeight / 4 };
-        to = { x: centerX, y: centerY };
-      } else if (inp.mode === 'aiming' && inp.limbKey === step.use) {
-        const goal = step.use !== '*' && step.goal?.(s);
+        const goal = step.goal?.(s);
         if (goal) {
-          const perMetre = view.joystickRadius / practice.travel(inp.limbKey);
+          const way = swipe(step.use, s.limbs[step.use], goal);
+          from = inp.mode === 'arming' ? { x: inp.startPx, y: inp.startPy } : startOn(card, way);
+          to = { x: from.x + way.x, y: from.y + way.y };
+        }
+      } else if (inp.mode === 'aiming' && inp.limbKey === step.use) {
+        const goal = step.goal?.(s);
+        if (goal) {
+          const way = swipe(step.use, { x: inp.aimStartX, y: inp.aimStartY }, goal);
           from = { x: inp.originPx, y: inp.originPy };
-          to = {
-            x: from.x + (goal.x - inp.aimStartX) * perMetre,
-            y: from.y - (goal.y - inp.aimStartY) * perMetre,
-          };
+          to = { x: from.x + way.x, y: from.y + way.y };
         }
       } else if (step.use === 'body' && (inp.mode === 'idle' || inp.mode === 'body')) {
         const start = inp.mode === 'body' ? { x: inp.startPx, y: inp.startPy, hips: inp.startPelvisY } : { x: centerX, y: centerY, hips: s.pelvisY };
@@ -748,6 +749,27 @@
       ctx.restore();
     },
   };
+
+  // How the finger goes on the pad to take a limb from one place on the wall to another, in pixels
+  function swipe(limb, from, to) {
+    const perMetre = practice.view.joystickRadius / practice.travel(limb);
+    return { x: (to.x - from.x) * perMetre, y: (from.y - to.y) * perMetre };
+  }
+
+  // Where on its card to start a swipe: the middle, or as far from it as the swipe needs to stay on the pad.
+  // Not on the body button, which would move the hips
+  function startOn(card, way) {
+    const { width, padTop, padHeight, centerX, centerY, centerRadius } = practice.view;
+    const EDGE = 24; // px
+    const clamp = (v, low, high) => Math.max(low, Math.min(high, v));
+    const along = (start, size, travel, low, high) =>
+      clamp(clamp(start + size / 2, low + EDGE - travel, high - EDGE - travel), start + EDGE, start + size - EDGE);
+    const x = along(card.x, width / 2, way.x, 0, width);
+    const y = along(card.y, padHeight / 2, way.y, padTop, padTop + padHeight);
+    const far = Math.hypot(x - centerX, y - centerY);
+    const out = Math.max(1, (centerRadius + EDGE) / far);
+    return { x: centerX + (x - centerX) * out, y: centerY + (y - centerY) * out };
+  }
 
   // The next thing to protect lights up once it is comfortably in reach: a bolt wanting a
   // quickdraw, or a quickdraw or anchor wanting the rope

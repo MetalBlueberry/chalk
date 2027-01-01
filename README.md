@@ -18,7 +18,7 @@ Made for phones and touch screens. Free, nothing to install.
 
 The top of the screen is the wall. The bottom is your body: a card for each hand and foot, and a round control for your hips in the middle.
 
-1. **Drag a card to the middle** and that limb lets go. Keep dragging to reach for the next hold.
+1. **Touch a card and drag**, from anywhere on it: that limb lets go and follows your finger to the next hold. A quick tap just lets go.
 2. **Let go on a hold** to grab it.
 3. **Drag the middle** to move your body: stand up, lean, or get your weight over a foot.
 

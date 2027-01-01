@@ -70,11 +70,11 @@ All interactions use unified Pointer Events (`pointerdown` / `pointermove` / `po
 
 ### A. Limb Controls (`LH`, `RH`, `LF`, `RF`)
 
-The drag-to-center gate prevents accidental releases. Once in the center, the limb follows the finger immediately: there is no minimum drag distance. This applies to limb moves only, not to body control.
+The joystick starts wherever you touch the limb's card. The first 10 px only tell a drag from a tap; past them the limb follows the finger immediately. This applies to limb moves only, not to body control.
 
 1. **Idle / Anchored:** Limb is gripping a hold (or standing on the floor mat for feet at ground level).
-2. **Arming (Drag to Center):** Tapping anywhere in a limb's quadrant selects that limb and shows a guide line/pulse toward the center `+` circle. The limb stays anchored until the pointer crosses into the center circle.
-3. **Joystick Mode:** Reaching the center picks the limb up (with subtle visual pop/feedback). It stays on its hold until the finger moves; the first movement releases it and the limb moves visibly right away, steered like a virtual joystick from where the finger entered the center. Lifting without moving keeps the grip.
+2. **Arming:** Touching anywhere in a limb's quadrant selects that limb. It stays anchored until the finger has moved 10 px; a quick tap lets go instead.
+3. **Joystick Mode:** Past those 10 px the limb is released and moves visibly right away, steered like a virtual joystick from where the finger is at that moment.
    - Maximum reach depends on the **current body position** (shoulder/hip anchor + bone lengths).
    - A subtle ring/dot indicates current limb reach around the character.
    - Feet can only be lifted slightly above hip height; the reach ring is cut off there.
@@ -100,10 +100,10 @@ The drag-to-center gate prevents accidental releases. Once in the center, the li
 
 ```text
 1. Select & release a limb       2. Aim & grab           3. Body shift
-   Tap quadrant (e.g. LH)           Drag from center        Drag center (o)
-   -> drag into center (+)          -> limb reaches out     -> shifts torso
-   -> first move releases (no       -> hold highlights (O)  -> pulls on 4th
-      accidental drops!)            -> release to grab         limb (!), keep
+   Touch quadrant (e.g. LH)         Keep dragging           Drag center (o)
+   -> drag from right there         -> limb reaches out     -> shifts torso
+   -> 10 px releases (a quick       -> hold highlights (O)  -> pulls on 4th
+      tap just lets go)             -> release to grab         limb (!), keep
                                                                pulling = drops
 ```
 
@@ -248,7 +248,7 @@ Chalk/
 
 1. **Scaffold & Static Scene:** Portrait mobile layout, desktop phone frame, gym wall panels, crash mat, holds, `TOP` marker, ~2.5× camera viewport.
 2. **IK Climber & Floor Start:** Analytical 2-bone IK rig standing on the mat, plus working center Body joystick with reach clamping.
-3. **Control Pad & Limb Grab:** `+` quadrant hit-testing, drag-to-center release gate, limb joystick aiming, hold hover highlight, grab/dangle release.
+3. **Control Pad & Limb Grab:** `+` quadrant hit-testing, limb joystick from wherever you touch, hold hover highlight, grab/dangle release.
 4. **Progressive Strain & Auto-Release:** Distance/tension calculation when pulling away from anchored holds, progressive visual warning (color, shake, arc), auto-snap release, gravity sag.
 5. **Per-Limb Tension & Effort Loop:** Geometry-based arm/leg tension, green/yellow/red limb & quadrant coloring, full recovery in good positions, red-limb fatigue slip (recoverable), spillover into the effort counter, win/fall/restart flow.
 6. **Mobile Polish:** Touch/mouse parity, viewport safe areas, crisp DPR scaling, and playtesting route reachability.
@@ -257,7 +257,7 @@ Chalk/
 
 ## 10. Defaults to Confirm Before Coding
 
-1. **Drag-to-center trigger:** Entering the center picks the limb up; the first movement releases it, with no dead zone.
+1. **Joystick start:** It starts where you touch the limb's card. 10 px tell a drag from a tap; past them the limb is released, with no dead zone.
 2. **Release off a hold:** Limb stays dangling free (vs. snapping back to previous hold). *Default: dangling free, increasing drain/sag.*
 3. **`TOP` win condition:** Grabbing `TOP` with one hand vs. matching with both hands. *Default: one hand for easier demo playtesting (easily switchable to both hands).*
 4. **Multi-touch:** Single active drag at a time for v1 demo. *Default: yes.*
