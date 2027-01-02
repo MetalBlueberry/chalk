@@ -2524,7 +2524,7 @@
 
   // A wide, flat speech bubble along the bottom of the wall, on your partner's side, clear of the climbing
   // Words between asterisks, like *green*, are painted in that colour of a limb
-  const PAINT = { green: 0, yellow: 0.3, orange: 0.5, red: 1 };
+  const PAINT = { green: 0, blue: 0, yellow: 0.3, orange: 0.5, red: 1 };
   const shadeOf = (word) => PAINT[Object.keys(PAINT).find((name) => T(name) === word)] ?? 0;
   const plain = (text) => text.replaceAll('*', '');
   function drawSay() {

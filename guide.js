@@ -162,8 +162,7 @@
   const titleOf = (pose) => `${pose.id} · ${T(pose.guide ? pose.guide.title : pose.name)}`;
 
   // The colours a limb can have, as the wall shows them
-  const SHADES = Object.fromEntries([['green', 0], ['yellow', 0.3], ['orange', 0.5], ['red', 1]]
-    .map(([name, strain]) => [name, P.stressToColor(global.ChalkStrain.colour(strain))]));
+  const shade = (name) => `rgb(${P.bands()[name].join(', ')})`;
 
   // A canvas of w by h, sharp on any screen
   function surface(canvas, w, h) {
@@ -187,7 +186,7 @@
     const says = { green: 'Recovers', yellow: 'Holds steady', orange: 'Tires', red: T`Slips in ${Math.round(1 / S.tireRate(1))} s` };
     return tipCard('The colour of a limb', `
       <div class="colours">${Object.entries(says).map(([name, what]) =>
-        `<div><i style="background:${SHADES[name]}"></i><b>${T(name[0].toUpperCase() + name.slice(1))}</b>${T(what)}</div>`).join('')}</div>
+        `<div><i style="background:${shade(name)}"></i><b>${T(name[0].toUpperCase() + name.slice(1))}</b>${T(what)}</div>`).join('')}</div>
       <p>${T('Shaking means it is almost spent. A sweaty hand tires faster: chalk up.')}</p>`);
   }
 
@@ -208,7 +207,7 @@
     const H = global.ChalkHolds;
     const row = document.createElement('div');
     row.className = 'hold-row';
-    const word = ([colour, text]) => `<span class="dot" style="--c:${SHADES[colour]}">${T(text)}</span>`;
+    const word = ([colour, text]) => `<span class="dot" style="--c:${shade(colour)}">${T(text)}</span>`;
     row.innerHTML = `<button type="button" aria-label="${T`${T(name)}: show another design`}"><canvas></canvas><b>${T(name)}</b></button>${word(hand)}${word(foot)}`;
     const canvas = row.querySelector('canvas');
     let shape = 0;

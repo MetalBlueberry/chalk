@@ -25,7 +25,24 @@
     if (LANGUAGES[kept]) code = kept;
   } catch (_) { /* not remembered: English */ }
 
+  // Colours for the colour-blind: what recovers is blue instead of green (ChalkPhysics.bands), and these texts say so
+  const BLUE = {
+    Green: 'Blue',
+    '*green* recovers, *yellow* holds, *orange* tires, *red* slips soon. See how my arm changes.':
+      '*blue* recovers, *yellow* holds, *orange* tires, *red* slips soon. See how my arm changes.',
+    'This edge has its lip on the right. Lean left and the line goes green. Hang straight and it gets worse.':
+      'This edge has its lip on the right. Lean left and the line goes blue. Hang straight and it gets worse.',
+    'Colours show how hard a limb is working right now. Shaking shows how tired it is: the more it shakes, the closer it is to slipping. Rest: hips over your feet, legs straight, arms long. A green limb recovers. Dashed line: where your hips hang. Black bar: your feet.':
+      'Colours show how hard a limb is working right now. Shaking shows how tired it is: the more it shakes, the closer it is to slipping. Rest: hips over your feet, legs straight, arms long. A blue limb recovers. Dashed line: where your hips hang. Black bar: your feet.',
+    'It is the way you load the hold. <b>Move your hips until it is green.</b> A foot on a sloper has one too: stand right over it.':
+      'It is the way you load the hold. <b>Move your hips until it is blue.</b> A foot on a sloper has one too: stand right over it.',
+  };
+  const BLIND_STORE = 'chalk.colourblind';
+  let blind = false;
+  try { blind = global.localStorage.getItem(BLIND_STORE) === 'on'; } catch (_) { /* not remembered: the usual ones */ }
+
   const find = (text) => {
+    if (blind && Object.hasOwn(BLUE, text)) text = BLUE[text];
     const { words } = LANGUAGES[code];
     return words && Object.hasOwn(words, text) ? words[text] : text;
   };
@@ -85,5 +102,16 @@
   }
   keep(() => { document.documentElement.lang = code; });
 
-  global.ChalkLang = { T, set, keep, label, get code() { return code; } };
+  const blindToggle = document.getElementById('blindToggle');
+  if (blindToggle) { // not in poses.html
+    blindToggle.checked = blind;
+    blindToggle.addEventListener('change', () => {
+      blind = blindToggle.checked;
+      try { global.localStorage.setItem(BLIND_STORE, blind ? 'on' : 'off'); } catch (_) { /* not remembered, but still applied */ }
+      for (const show of kept) show();
+    });
+    keep(() => document.body.classList.toggle('colour-blind', blind));
+  }
+
+  global.ChalkLang = { T, set, keep, label, get code() { return code; }, get blind() { return blind; } };
 })(typeof window === 'undefined' ? globalThis : window);

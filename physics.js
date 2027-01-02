@@ -180,8 +180,11 @@
     return value <= greenMax ? 'green' : value <= steadyMax ? 'yellow' : value < fullMin ? 'orange' : 'red';
   }
 
-  const BAND_RGB = { green: '34, 197, 94', yellow: '250, 204, 21', orange: '249, 115, 22', red: '220, 38, 38' };
-  const stressToColor = (value, alpha = 1) => `rgba(${BAND_RGB[stressToBand(value)]}, ${alpha})`;
+  const BAND_RGB = { green: [34, 197, 94], yellow: [250, 204, 21], orange: [249, 115, 22], red: [220, 38, 38] };
+  // For the colour-blind, as a setting: 'green' is blue, and each of the others is further from the next, also in how dark it is
+  const BLIND_RGB = { green: [47, 125, 246], yellow: [253, 224, 71], orange: [249, 139, 43], red: [168, 20, 20] };
+  const bands = () => (global.ChalkLang?.blind ? BLIND_RGB : BAND_RGB);
+  const stressToColor = (value, alpha = 1) => `rgba(${bands()[stressToBand(value)].join(', ')}, ${alpha})`;
 
   // Analytical 2-bone IK solver (allows crisp full extension to 100% of L1 + L2)
   // opts.prev     - last frame's result, so the elbow/knee keeps its side and swings smoothly
@@ -863,6 +866,7 @@
     dist,
     stressToBand,
     stressToColor,
+    bands,
     solveTwoBoneIK,
     minLimbDist,
     leanTowards,
