@@ -346,6 +346,7 @@
   function asGuest(run) {
     const yours = { state, level, show };
     guest.edges = viewEdges();
+    guest.you = state;
     ({ state, show } = guest);
     if (level.rope !== guest.rope) level = { ...level, rope: guest.rope };
     hosting = true;
@@ -2001,23 +2002,33 @@
   }
   const inView = (x) => x > viewEdges()[0] - OUT_OF_VIEW + 0.01 && x < viewEdges()[1] + OUT_OF_VIEW - 0.01;
 
+  // Whoever stands on the mat covers the wall up to their head, so while you are that low they leave you this much room
+  const ELBOW_ROOM = 1.3; // to each side of your hips (m)
+  const LOW = 2.6;        // hips below this: your feet can still be behind them (m)
+  const STEP_OVER = 1.2;  // how far the others go when you tap them (m)
+
+  const matEnds = () => [bounds.left + 0.4, bounds.right - 0.53];
+  const onMat = (x) => clamp(x, ...matEnds());
+
   function walkBelayer(dt) {
     const bel = state.belayer;
     const visibleW = view.width / baseScale; // as you climb: zooming out does not send them further away
     const offering = offeringRope();
     // The first quickdraw clipped, or you until there is one
-    const anchorX = state.clipped.length ? clipPoint(state.clipped[0]).x : state.pelvisX;
-    const near = offering ? 0.84 : 0.75;
+    const low = !offering && state.pelvisY < LOW;
+    const drawX = state.clipped.length ? clipPoint(state.clipped[0]).x : state.pelvisX;
+    const anchorX = low && Math.abs(drawX - state.pelvisX) < 2 ? state.pelvisX : drawX;
     const far = offering ? 1.2 : Math.max(1.1, visibleW / 2 - 0.35);
+    const near = offering ? 0.84 : low ? Math.min(ELBOW_ROOM, far) : 0.75;
     // Clear of the ends of the wall, with the heap of rope on their right
-    const [first, last] = [bounds.left + 0.4, bounds.right - 0.53];
-    const onMat = (x) => clamp(x, first, last);
+    const [first, last] = matEnds();
     const pick = () => {
-      const right = last - anchorX;
-      const left = anchorX - first;
-      // Having crossed over, they only come back once there is plenty of room again
-      bel.side = right >= near + (bel.side < 0 ? 0.5 : 0) || right >= left ? 1 : -1;
-      const most = Math.max(near, Math.min(far, bel.side > 0 ? right : left));
+      const room = (side) => (side > 0 ? last - anchorX : anchorX - first);
+      // On your right, or the side you sent them to. Having crossed over, they only come back once there is plenty of room again
+      const best = bel.prefer || 1;
+      const enough = bel.prefer ? 0.75 : near + (bel.side === -best ? 0.5 : 0);
+      bel.side = room(best) >= enough || room(best) >= room(-best) ? best : -best;
+      const most = Math.max(near, Math.min(far, room(bel.side)));
       return onMat(anchorX + bel.side * (offering ? Math.min(1.02, most) : lerp(near, most, Math.random())));
     };
     if (!bel.here) bel.arriving = true; // they had left: they come back in from off screen
@@ -2032,11 +2043,18 @@
       bel.arriving = false;
     }
     bel.spot ??= bel.x;
+    if (bel.sent) { // you tapped them: over to the other side of you
+      bel.sent = false;
+      bel.prefer = bel.x > anchorX ? -1 : 1;
+      bel.side = bel.prefer;
+      bel.spot = pick();
+      bel.notice = bel.restless = null;
+    }
     const away = (bel.spot - anchorX) * (bel.side || 1);
     if (away < near - 0.01 || away > far + 0.01) {
       // Nearly under you or out of sight, they notice sooner
       const now = Math.abs(bel.x - anchorX);
-      const urgent = now < 0.5 || now > visibleW / 2 - 0.1;
+      const urgent = low || now < 0.5 || now > visibleW / 2 - 0.1;
       bel.notice = (bel.notice ?? (offering ? 0.25 : 0.4 + Math.random() * 0.8)) - dt * (urgent ? 3 : 1);
       if (bel.notice <= 0) {
         bel.spot = pick();
@@ -2056,6 +2074,52 @@
     bel.speed = lerp(bel.speed || 0, clamp(gap * 4, -top, top), Math.min(1, dt * 6));
     const step = bel.speed * dt;
     bel.x += Math.abs(gap) < 0.005 || step / gap > 1 ? gap : step;
+  }
+
+  // The other climber's partner does as their climb says, and this much to the side of it to keep out of your way: when they
+  // stand too close to you, or you tapped them. Walking on, they go back to it
+  function stepOver(dt, was) {
+    const x = guest.state.belayer.x; // without it
+    if (Math.abs(x - was) > 0.3 * dt) guest.push = 0;
+    const to = Math.abs(x - was) > 0.3 * dt ? 0 : clearOfYou(x + guest.push, guest.aside) - x;
+    guest.aside += clamp(to - guest.aside, -CONFIG.belayerStroll * dt, CONFIG.belayerStroll * dt);
+  }
+  // The closest place to x on the mat that leaves you room, unless you are only walking by. lean: to which side, if they are right behind you
+  function clearOfYou(x, lean = 0) {
+    const you = hosting ? guest.you : state;
+    const gap = x - you.pelvisX;
+    if (trip || you.pelvisY >= LOW || Math.abs(gap) >= ELBOW_ROOM) return x;
+    const side = Math.sign(gap || lean) || 1;
+    const [here, across] = [side, -side].map((s) => onMat(you.pelvisX + s * ELBOW_ROOM));
+    const room = (to) => Math.abs(to - you.pelvisX);
+    return room(here) >= 0.75 || room(here) >= room(across) ? here : across; // on a narrow wall, what there is
+  }
+  // A step further from you, or past you where the wall ends
+  function awayFromYou(x) {
+    const side = x < state.pelvisX ? -1 : 1;
+    const to = onMat(x + side * STEP_OVER);
+    return Math.abs(to - x) > 0.4 ? to : onMat(state.pelvisX - side * ELBOW_ROOM);
+  }
+
+  // Tap somebody who stands on the mat and they get out of the way (RULES.md RP1, M14). True if there was anybody
+  function sendAway(x, y) {
+    const on = (who) => who && who.isOnFloor && (who.back || 0) > 0.5 && Math.abs(x - who.pelvisX) < 0.35 && y < 1.7;
+    const bel = state.belayer;
+    let who = null;
+    if (guest && on(guest.state.belayer.figure)) {
+      who = guest.state.belayer.figure;
+      guest.push = awayFromYou(who.pelvisX) - guest.state.belayer.x + guest.aside;
+    } else if (bel.here && level.rope && !bel.demo && on(bel.figure)) {
+      who = bel.figure;
+      bel.sent = true;
+    } else if (guest?.resting && on(guest.state)) {
+      who = guest.state;
+      guest.spot = awayFromYou(who.pelvisX);
+    }
+    if (!who) return false;
+    spawnFloater(who.pelvisX, 1.75, 'OK!', '#c4b5fd');
+    triggerHaptic(10);
+    return true;
   }
 
   // The rope in a hand goes into a quickdraw or anchor held near it long enough, whether you
@@ -3385,6 +3449,10 @@
     look.fingers.delete(e.pointerId);
     if (look.fingers.size) return;
     const tapped = e.type === 'pointerup' && look.strayed < CONFIG.tapSlack;
+    if (tapped && !test && sendAway(state.camX + pt.x / view.scale, state.camBottom + (view.wallHeightPx - pt.y) / view.scale)) {
+      if (!look.active) lookHome();
+      return;
+    }
     if (tapped && !test && tapBoard(state.camX + pt.x / view.scale, state.camBottom + (view.wallHeightPx - pt.y) / view.scale)) {
       if (!look.active) lookHome(); // the view stays where you work on the lights
       return;
@@ -5720,7 +5788,7 @@
       const [left, right] = viewEdges();
       const at = across ? (x > (left + right) / 2 ? left - OUT_OF_VIEW : right + OUT_OF_VIEW) : inView(x) ? wayOut(x > state.pelvisX ? 1 : -1, left - OUT_OF_VIEW, right + OUT_OF_VIEW) : x;
       const out = at > (left + right) / 2 ? 1 : -1; // their partner a little further out
-      guest = { state: null, show: { tape: null }, belays: new Set(), rope: false, ropeShow: 0 };
+      guest = { state: null, show: { tape: null }, belays: new Set(), rope: false, ropeShow: 0, aside: 0, push: 0, spot: null };
       asGuest(() => {
         state = Object.assign(freshState(at), { back: 1, belayer: { x: at + out, here: true } });
         updateIK();
@@ -5737,6 +5805,8 @@
       const belays = level.belays.filter((b) => at.some(([x, y]) => dist(b.x, b.y, x, y) < 0.05));
       if (belays.some((b) => [state.hooked, state.cord?.index].includes(level.belays.indexOf(b)))) return false;
       guest.belays = new Set(belays);
+      guest.resting = false;
+      guest.spot = null;
       guest.state.reels = {};
       for (const b of belays) { // the cords come from where they are
         const i = level.belays.indexOf(b);
@@ -5793,7 +5863,7 @@
     // Both past the same side of what you see
     get outOfSight() {
       const [left, right] = viewEdges();
-      const xs = [guest.state.pelvisX, guest.state.belayer.x];
+      const xs = [guest.state.pelvisX, guest.state.belayer.x + guest.aside];
       return Math.max(...xs) <= left - OUT_OF_VIEW + 0.02 || Math.min(...xs) >= right + OUT_OF_VIEW - 0.02;
     },
     // The two of them walk out of your view, by the side they are closest to
@@ -5809,8 +5879,10 @@
     },
     stand(dt) {
       guest.exit = null;
+      guest.resting = true;
       asGuest(() => {
-        stroll(state.pelvisX, dt, 1);
+        guest.spot = clearOfYou(guest.spot ?? state.pelvisX);
+        stroll(guest.spot, dt, 1, CONFIG.belayerStroll);
         showTick(dt);
       });
     },
@@ -5830,7 +5902,16 @@
       else window.ChalkClimbs.record(dt);
     }
     if (!editing) standTick(guideIsOpen() ? 0 : dt);
-    if (!guideIsOpen()) window.ChalkGymBot?.tick(dt);
+    if (!guideIsOpen()) {
+      const mate = guest?.state.belayer;
+      if (mate) mate.x -= guest.aside;
+      const was = mate?.x;
+      window.ChalkGymBot?.tick(dt);
+      if (guest) {
+        if (guest.state.belayer === mate) stepOver(dt, was);
+        guest.state.belayer.x += guest.aside;
+      }
+    }
     if (guest && !guideIsOpen()) {
       guest.ropeShow = clamp(guest.ropeShow + (guest.rope ? 2 : -2) * dt, 0, 1);
       asGuest(() => standTick(dt));
