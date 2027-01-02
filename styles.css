@@ -459,6 +459,8 @@ html[lang="es"] .map-row.best .map-name::after { content: '★ Mejor'; }
 #mapsList .map-name span { display: block; overflow-wrap: anywhere; }
 #mapsList .map-name small { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .map-name b { font-weight: 800; }
+#mapsList .map-name b { margin-right: 8px; }
+#mapTodoCount { min-width: 20px; padding: 0 6px; border-radius: 999px; background: rgba(0, 0, 0, 0.25); }
 .map-name b.done { color: #4ade80; }
 .map-name b.part { color: #facc15; }
 .map-name b.todo { color: #fdba74; }

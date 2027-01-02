@@ -489,17 +489,23 @@
         const tag = document.createElement('small');
         // Only what you climbed yourself counts here, not the recordings that came with the map
         const map = mapOf(entry);
-        const { total, done } = C.progress(map);
-        const [state, text] = !total ? ['open', T('no finish')] : done === total ? ['done', T('✓ climbed')]
-          : done ? ['part', T`${done}/${total} climbed`] : ['todo', T('not climbed yet')];
+        const progress = C.progress(map);
+        const marks = stylesOf(map).flatMap((style) => {
+          const { total, done } = progress[style];
+          if (isBoard(entry) && !done) return [styleIcons([style])]; // there is always another route on it
+          const [state, text, says] = !total ? ['open', T('no finish'), ''] : done === total ? ['done', '✓', T('climbed')]
+            : done ? ['part', `${done}/${total}`, T('climbed')] : ['todo', T('to do'), ''];
+          const mark = Object.assign(document.createElement('b'), { className: state, textContent: text });
+          if (says) mark.title = says;
+          return [styleIcons([style]), mark];
+        });
         const gear = gearOf(entry);
         const source = T(builtin ? 'built-in' : entry.kind === 'url' ? 'from a link' : entry.shared ? 'shared with you' : 'yours');
         const off = entry.hidden ? ` · ${T('hidden')}` : '';
         if (gear) tag.textContent = `${T(gear.what)}${off}`;
         else tag.append(
-          styleIcons(stylesOf(map)),
-          Object.assign(document.createElement('b'), { className: state, textContent: text }),
-          ` · ${source}${off}`,
+          ...marks,
+          `· ${source}${off}`,
         );
         name.append(title, tag);
         row.append(
@@ -543,15 +549,28 @@
 
     // Only the maps of one kind, or with these letters in their name. The rows stay in place, so they still match the list
     let only = null;
+    let undone = false; // only what you have not climbed yourself yet, in any way it can be or in the one chosen
+    // The ways a map can be climbed in which you have not done all of it
+    function todoOf(entry) {
+      if (gearOf(entry) || isBoard(entry)) return []; // the light board is never done
+      const progress = C.progress(mapOf(entry));
+      return Object.keys(progress).filter((style) => progress[style].done < progress[style].total);
+    }
     const plainText = (text) => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
     function sift() {
       const words = plainText($('mapSearch').value).split(/\s+/).filter(Boolean);
       const rows = [...$('mapsList').children];
+      let left = 0;
       list.forEach((entry, i) => {
         const name = plainText(nameOf(entry));
-        rows[i].hidden = !words.every((w) => name.includes(w)) || Boolean(only && !stylesOf(mapOf(entry)).includes(only));
+        const todo = todoOf(entry).filter((style) => !only || style === only);
+        left += todo.length;
+        rows[i].hidden = !words.every((w) => name.includes(w)) || Boolean(only && !stylesOf(mapOf(entry)).includes(only)) || (undone && !todo.length);
       });
-      $('mapsList').classList.toggle('filtered', Boolean(only || words.length));
+      $('mapTodoCount').textContent = left;
+      $('mapTodoBtn').classList.toggle('on', undone);
+      $('mapTodoBtn').setAttribute('aria-pressed', undone);
+      $('mapsList').classList.toggle('filtered', Boolean(only || undone || words.length));
       $('mapsNone').classList.toggle('hidden', !rows.length || rows.some((row) => !row.hidden));
       for (const b of $('mapFilters').children) {
         b.classList.toggle('on', b.dataset.style === only);
@@ -570,6 +589,7 @@
       b.addEventListener('click', () => { only = only === kind ? null : kind; sift(); });
       return b;
     }));
+    $('mapTodoBtn').addEventListener('click', () => { undone = !undone; sift(); });
 
     let outgoing = null; // what the share screen would put in a file: { name, data }
 
@@ -704,6 +724,7 @@
       $('mapsText').value = '';
       $('mapSearch').value = '';
       only = null;
+      undone = false;
       render();
       overlay.classList.remove('hidden');
     }

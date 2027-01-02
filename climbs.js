@@ -1,5 +1,6 @@
 /* Chalk — recorded climbs: the proof that a route can be done, and "show me how".
  * A climb is where the climber was, twenty times a second, in its own map's coordinates.
+ * With it goes what the finger did on the controls, so that whoever watches can learn it. Older climbs do not have that.
  * It carries the hash of the map it was made on, and counts for that map only: change the map and it is over.
  */
 (function (global) {
@@ -12,6 +13,7 @@
   const WIDTH = 16;               // numbers per frame: hips, tilt, four limbs, belayer, four stresses
   const XS = [0, 3, 5, 7, 9, 11]; // which of them are x positions
   const MOVES = 12;               // stresses alone do not make a new frame
+  const TOUCH = 4;                // numbers per frame about the finger: control, x, y, lean (ChalkGame.sample)
 
   // ---------------------------------------------------------------------------
   // What a climb is checked against
@@ -35,6 +37,7 @@
 
   // How far playback may stray from what happened, per number: tilt, belayer, positions, stresses
   const slack = (j) => (j === 2 ? 3 : j === 11 ? 10 : j < MOVES ? 2 : 15);
+  const touchSlack = (j) => [0, 16, 16, 3][j];
 
   // Keeps only the moments where a value changes course: [frames since the last one, change, ...]
   function corners(values, tol) {
@@ -42,7 +45,7 @@
     let from = 0;
     const straight = (to) => {
       for (let i = from + 1; i < to; i++) {
-        if (Math.abs(values[from] + (values[to] - values[from]) * (i - from) / (to - from) - values[i]) > tol) return false;
+        if (Math.abs(values[from] + (values[to] - values[from]) * (i - from) / (to - from) - values[i]) > tol + 1e-6) return false;
       }
       return true;
     };
@@ -55,24 +58,37 @@
     return keys;
   }
 
+  // Back to a value per frame. Empty if they make no sense
+  function between(keys) {
+    if (!Array.isArray(keys) || !keys.every(Number.isFinite)) return [];
+    const out = [keys[1]];
+    let v = keys[1];
+    for (let i = 2; i < keys.length; i += 2) {
+      const span = keys[i];
+      if (!(Number.isInteger(span) && span > 0 && out.length + span <= MAX)) return [];
+      const next = v + keys[i + 1];
+      for (let k = 1; k <= span; k++) out.push(Math.round(v + (next - v) * k / span));
+      v = next;
+    }
+    return out;
+  }
+
   const cornersOf = new WeakMap(); // kept as they came, so saving again and again never wears a climb down
 
   // To travel or be saved, a climb keeps those corners instead of every frame, which makes links far shorter
   function slim(climb) {
+    const { frames, touch, ...rest } = climb;
     const known = cornersOf.get(climb);
-    if (known) {
-      const { frames, ...rest } = climb;
-      return { ...rest, keys: known };
-    }
+    if (known) return { ...rest, ...known };
     const all = [];
     for (let i = 0; i < climb.frames.length; i += WIDTH) {
       const before = all[all.length - 1];
       all.push(climb.frames.slice(i, i + WIDTH).map((v, j) => (before ? before[j] + v : v)));
     }
-    const keys = all[0].map((_, j) => corners(all.map((f) => f[j]), slack(j)));
-    cornersOf.set(climb, keys);
-    const { frames, ...rest } = climb;
-    return { ...rest, keys };
+    const packed = { keys: all[0].map((_, j) => corners(all.map((f) => f[j]), slack(j))) };
+    if (touch) packed.fingers = touch.map((values, j) => corners(values, touchSlack(j)));
+    cornersOf.set(climb, packed);
+    return { ...rest, ...packed };
   }
 
   // Back to every frame, filling in the movement between the corners
@@ -83,37 +99,36 @@
       return { ...rest, frames: climb.frames.map((_, k) => climb.frames[(k % WIDTH) * n + Math.floor(k / WIDTH)]) };
     }
     if (!climb || !Array.isArray(climb.keys) || climb.keys.length !== WIDTH) return climb;
-    const channels = climb.keys.map((keys) => {
-      if (!Array.isArray(keys)) return [];
-      const out = [keys[1]];
-      let v = keys[1];
-      for (let i = 2; i < keys.length; i += 2) {
-        const span = keys[i];
-        if (!(Number.isInteger(span) && span > 0 && out.length + span <= MAX)) return [];
-        const next = v + keys[i + 1];
-        for (let k = 1; k <= span; k++) out.push(Math.round(v + (next - v) * k / span));
-        v = next;
-      }
-      return out;
-    });
+    const channels = climb.keys.map(between);
     const n = channels[0].length;
     if (!channels.every((c) => c.length === n)) return null;
     const frames = [];
     for (let i = 0; i < n; i++) for (const c of channels) frames.push(c[i] - (i ? c[i - 1] : 0));
-    const { keys, ...rest } = climb;
+    const { keys, fingers, touch: _, ...rest } = climb;
     const whole = { ...rest, frames };
-    cornersOf.set(whole, keys);
+    const packed = { keys };
+    const touch = Array.isArray(fingers) && fingers.length === TOUCH ? fingers.map(between) : [];
+    if (touch.length && touch.every((c) => c.length === n)) { // else it plays as one that does not have it
+      whole.touch = touch;
+      packed.fingers = fingers;
+    }
+    cornersOf.set(whole, packed);
     return whole;
   }
 
   // Climbs come in from files and links, so nothing about them is taken on trust
   function clean(list, most = 200) {
     const numbers = (a) => Array.isArray(a) && a.every(Number.isFinite);
+    const goodTouch = ({ touch, ...climb }) => (Array.isArray(touch) && touch.length === TOUCH &&
+      touch.every((c) => numbers(c) && c.length === climb.frames.length / WIDTH) && touch[0].every((v) => Number.isInteger(v) && v >= 0 && v < 7));
     return (Array.isArray(list) ? list : []).slice(0, most).map(unslim).filter((c) => c && typeof c.id === 'string' &&
       c.id.length <= 40 && Number.isFinite(c.time) && Array.isArray(c.finish) &&
       (!c.holds || (Array.isArray(c.holds) && c.holds.every(Array.isArray))) && numbers(c.frames) && c.frames.length && c.frames.length % WIDTH === 0 &&
       c.frames.length <= MAX * WIDTH && Array.isArray(c.gear) &&
-      c.gear.every((g) => Array.isArray(g) && Number.isInteger(g[0]) && g[1]));
+      c.gear.every((g) => Array.isArray(g) && Number.isInteger(g[0]) && g[1])).map((c) => {
+      if (c.touch && !goodTouch(c)) delete c.touch; // it still plays, as one that never had it
+      return c;
+    });
   }
 
   let saved = [];
@@ -157,11 +172,17 @@
     if (!persist()) global.alert(T('There is no room left to save it. Delete some old climbs.'));
     return whole;
   }
-  // How many of a map's routes you have climbed yourself, with the recording to show for it
+  // How many of a map's routes you have climbed yourself, with the recording to show for it, in each way they can be climbed
   function progress(map) {
+    const { beside, canRope, isBoulder } = global.ChalkLevel;
     const mine = saved.filter((c) => !c.theirs && !c.bot && proves(c, map));
-    const tops = finishes(map);
-    return { total: tops.length, done: tops.filter((h) => mine.some((c) => fits(c.finish, h))).length };
+    const under = (points) => finishes(map).filter((h) => points.some((p) => beside(h, p)));
+    const of = (tops, kind) => ({ total: tops.length, done: tops.filter((h) => mine.some((c) => style(c) === kind && fits(c.finish, h))).length });
+    return {
+      rope: of(canRope(map) ? under(map.anchors) : [], 'rope'),
+      belay: of(under(map.belays), 'auto belay'),
+      boulder: of(finishes(map).filter((h) => isBoulder(map, h)), 'no rope'),
+    };
   }
 
   // Whether you have a climb of this map. Quick, for asking it about a whole list
@@ -215,6 +236,7 @@
   let latest = null; // the last there was, also once it proves nothing
   let pending = null; // topped, waiting to be saved or discarded
   let elapsed = 0;
+  let pressed = null; // what the finger was last on since the frame before, or a quick tap would fall between two
 
   // Films the go under way. The game says when it starts, what it reached and when it is over
   function record(dt) {
@@ -226,6 +248,7 @@
     if (now.sent) return;
     if (!tape) tape = { frames: [], void: now.started }; // only a go filmed from the mat proves anything
     elapsed += dt;
+    if (now.touch[0]) pressed = now.touch;
     if (elapsed < 1 / FPS) return;
     elapsed %= 1 / FPS; // the rest counts for the next one, or it films fewer than FPS and plays back too fast
     // Tying in, clipping in or hanging a first quickdraw from the mat is part of it. Standing about is not
@@ -245,9 +268,14 @@
     if (reel.frames.length > MAX) return;
     const gear = JSON.stringify(now.gear);
     const last = reel.frames[reel.frames.length - 1];
-    // Standing still is not recorded, so the playback has no thinking pauses
-    if (last && last.gear === gear && !now.frame.some((v, i) => i < MOVES && v !== last.f[i])) return;
-    reel.frames.push({ f: now.frame, gear });
+    let { touch } = now;
+    if (!touch[0] && pressed && pressed[0] !== last?.touch[0]) touch = [...pressed.slice(0, 3), touch[3]];
+    else if (!touch[0] && last) touch = [0, last.touch[1], last.touch[2], touch[3]]; // it packs smaller
+    pressed = null;
+    // Standing still is not recorded, so the playback has no thinking pauses. Taking the finger to a control or off it is
+    if (last && last.gear === gear && touch[0] === last.touch[0] && touch[3] === last.touch[3] &&
+      !now.frame.some((v, i) => i < MOVES && v !== last.f[i])) return;
+    reel.frames.push({ f: now.frame, gear, touch });
     if (reel.frames.length > MAX) reel.void = true; // too long to keep
   }
 
@@ -314,6 +342,7 @@
       map,
       gear,
       frames,
+      touch: [...Array(TOUCH).keys()].map((j) => filmed.map(({ touch }) => touch[j])),
     };
   }
 
@@ -359,7 +388,7 @@
       up: (Array.isArray(g.up) ? g.up : []).filter(Array.isArray).map(at),
     }]);
     return {
-      frames, gear, fps: [5, 10, 20].includes(climb.fps) ? climb.fps : 10,
+      frames, gear, touch: climb.touch, fps: [5, 10, 20].includes(climb.fps) ? climb.fps : 10,
       finish: [climb.finish[0] + shift, climb.finish[1]], effort: climb.effort, time: climb.time,
       rope: style(climb) === 'rope', start: frames[0][0] / 100, t: 0, rest: 0, speed: 1, paused: false, part: 'in',
     };
@@ -427,7 +456,7 @@
     const frame = a.map((v, j) => (v + (b[j] - v) * (reel.t - i)) / 100);
     const gear = reel.gear.filter(([from]) => from <= i).pop();
     // No sound while paused
-    global.ChalkGame.pose(frame, gear && gear[1], dt, step > 0, aheadOf(reel, i), seconds, i);
+    global.ChalkGame.pose(frame, gear && gear[1], dt, step > 0, aheadOf(reel, i), seconds, i, reel.t - i);
     return false;
   }
 
@@ -528,8 +557,8 @@
       $('showPauseBtn').textContent = show.paused ? '▶' : '❚❚';
     });
     $('showSpeedBtn').addEventListener('click', () => {
-      show.speed = show.speed === 1 ? 2 : show.speed === 2 ? 4 : 1;
-      $('showSpeedBtn').textContent = `${show.speed}×`;
+      show.speed = { 1: 0.5, 0.5: 2, 2: 4, 4: 1 }[show.speed]; // slow first, to see how it is done
+      $('showSpeedBtn').textContent = show.speed < 1 ? '½×' : `${show.speed}×`;
     });
     $('showStopBtn').addEventListener('click', leave);
   }

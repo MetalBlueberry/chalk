@@ -225,6 +225,7 @@
     since: state?.time ?? 0,
     strayed: 0,        // how far the finger has been from where it went down (px)
     mode: 'idle',      // 'idle' | 'arming' | 'aiming' | 'body' | 'lean'
+    tapped: null,      // in a playback, a tap: 0..1 how long ago it was
     wheelAt: null,     // the direction of the finger from the middle of the wheel, while it turns it (rad)
     limbKey: null,
     hoveredHold: null,
@@ -3451,6 +3452,26 @@
     return { x: dx * k, y: dy * k };
   }
 
+  // And the other way round: the pixels that move them (x, y) metres
+  function bodyPixels(x, y) {
+    const far = Math.hypot(x, y) / CONFIG.bodySensitivity;
+    const r = far <= CONFIG.dragFine ? far : CONFIG.dragFine + (far - CONFIG.dragFine) / CONFIG.dragBoost;
+    const k = far ? r / far / CONFIG.bodySensitivity : 0;
+    return { x: x * k, y: y * k };
+  }
+
+  // What the finger is doing, for a recording: the control it is on, where it is on the pad, in thousandths, and the lean
+  // you ask for, in hundredths of a radian
+  const CONTROLS = ['idle', 'body', 'lean', ...LIMB_KEYS];
+  const NO_LEAN = 999;
+  function touchNow() {
+    const inp = state.input;
+    const control = CONTROLS.indexOf(inp.mode === 'arming' || inp.mode === 'aiming' ? inp.limbKey : inp.mode);
+    const lean = state.lean === null ? NO_LEAN : Math.round(state.lean * 100);
+    if (control <= 0) return [0, 0, 0, lean];
+    return [control, Math.round(inp.px / view.width * 1000), Math.round((inp.py - view.padTop) / view.padHeight * 1000), lean];
+  }
+
   function onPointerMove(e) {
     const inp = state.input;
     if (look?.fingers.has(e.pointerId)) return lookMove(e, getCanvasPoint(e));
@@ -5214,7 +5235,7 @@
       ctx.restore();
     }
 
-    if (inp.mode === 'arming') {
+    if (inp.mode === 'arming' && !show) {
       circle(inp.px, inp.py, 20, 'rgba(255, 243, 218, 0.6)', PAD.ink, 2.5); // the finger
     }
 
@@ -5273,6 +5294,35 @@
       outlined(ready, 3);
       circle(inp.px, inp.py, 17, ready, PAD.ink, 2.5);
     }
+    if (show && inp.mode !== 'idle') drawFinger();
+    ctx.restore();
+  }
+
+  // In a playback, the finger of the climber, the same on every control, and a ring that spreads where it only tapped
+  function drawFinger() {
+    const { mode, tapped, startPx, startPy } = state.input;
+    let { px, py } = state.input;
+    if (mode === 'lean') { // on the wheel, however big it is here
+      const rim = (view.centerRadius + view.wheelRadius) / 2;
+      const angle = Math.atan2(py - view.centerY, px - view.centerX);
+      [px, py] = [view.centerX + Math.cos(angle) * rim, view.centerY + Math.sin(angle) * rim];
+    }
+    ctx.save();
+    if (mode === 'body') {
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(startPx, startPy);
+      ctx.lineTo(px, py);
+      outlined(PAD.light, 3);
+    }
+    if (tapped !== null) {
+      ctx.globalAlpha = 1 - tapped;
+      ctx.beginPath();
+      ctx.arc(px, py, 18 + 24 * tapped, 0, Math.PI * 2);
+      outlined(PAD.yellow, 4);
+      ctx.globalAlpha = 1;
+    }
+    circle(px, py, 18, 'rgba(255, 255, 255, 0.6)', PAD.ink, 2.5);
     ctx.restore();
   }
 
@@ -5358,7 +5408,7 @@
   // hold it is `on`, the frame it `left` the last one and the frame it `lands` on the next; the frames where the climb
   // starts and tops; and, if `scored`, the effort so far, which adds up to the effort it was saved with. That takes long enough
   // to notice, and nobody sees the score of the other climber
-  function readTape({ frames, gear, fps, finish, effort, time }, scored = true) {
+  function readTape({ frames, gear, touch, fps, finish, effort, time }, scored = true) {
     const tape = { fps, time, total: effort, frames, on: {}, left: {}, lands: {}, start: Infinity, top: Infinity, launch: false, effort: [] };
     const spotOf = (i, j) => [frames[i][3 + j * 2] / 100, frames[i][4 + j * 2] / 100];
     const grounded = (i, k) => !LIMB_META[k].isArm && spotOf(i, LIMB_KEYS.indexOf(k))[1] <= 0.02;
@@ -5385,6 +5435,9 @@
       Object.assign(tape.lands, { [k]: lands });
     });
 
+    tape.guessed = !touch;
+    tape.touch = readTouch(touch || guessTouch(tape, gear, grounded), fps);
+
     const handsAt = (i) => [tape.on.LH[i]?.hold, tape.on.RH[i]?.hold];
     const end = HOLDS.find((h) => h.type === 'finish' && dist(h.x, h.y, ...finish) < 0.03);
     const ends = end?.light ? HOLDS.filter((h) => h.light === 'finish') : [end];
@@ -5392,9 +5445,10 @@
     const anchored = gear.find(([, g]) => g.clipped.some((p) => p[2]))?.[0] ?? Infinity;
     const tied = gear.some(([, g]) => g.tied);
     const topped = (i) => {
+      if (tied) return i >= anchored; // also where the route ends at an anchor, with no hold
       if (!end) return false; // where the bot got stuck
       if (boulder) return ends.every((h) => handsAt(i).includes(h)) && handsAt(i).every((h) => ends.includes(h));
-      return tied ? i >= anchored : handsAt(i).includes(end);
+      return handsAt(i).includes(end);
     };
     for (let i = 0; i < frames.length && tape.top === Infinity; i++) {
       if (grounded(i, 'LF') || grounded(i, 'RF')) continue;
@@ -5427,8 +5481,100 @@
     return tape;
   }
 
+  const TAP_SHOWN = 0.3; // a shorter touch stays on screen for this long (s), or nobody would see it
+
+  // The touches of a recording: { control, x, y (px), lean } for a frame, or a moment `part` of the way to the next one.
+  // `from` is the frame where that touch began, `drag` the one where it became more than a tap
+  function readTouch([controls, xs, ys, leans], fps) {
+    const touches = [];
+    const n = controls.length;
+    const spot = (i) => [xs[i] / 1000 * view.width, view.padTop + ys[i] / 1000 * view.padHeight];
+    for (let i = 0, end; i < n; i = end) {
+      for (end = i + 1; end < n && controls[end] === controls[i];) end++;
+      if (!controls[i]) continue;
+      const last = end - 1;
+      let drag = i;
+      while (drag < end && dist(...spot(drag), ...spot(i)) < CONFIG.tapSlack) drag++;
+      if (drag === end) drag = Infinity;
+      while (end < n && !controls[end] && end < i + TAP_SHOWN * fps) end++;
+      const touch = { control: CONTROLS[controls[i]], from: i, last, drag };
+      for (let f = i; f < end; f++) touches[f] = touch;
+    }
+    const mix = (list, i, part, last = n - 1) => lerp(list[Math.min(i, last)], list[Math.min(i + 1, last)], part);
+    return {
+      at(i, part) {
+        const touch = touches[i];
+        if (!touch) return null;
+        const [x, y] = [mix(xs, i, part, touch.last), mix(ys, i, part, touch.last)];
+        const [startX, startY] = spot(touch.from);
+        return { ...touch, x: x / 1000 * view.width, y: view.padTop + y / 1000 * view.padHeight, startX, startY };
+      },
+      lean: (i, part) => (Math.max(leans[i], leans[Math.min(i + 1, n - 1)]) >= NO_LEAN / 2
+        ? (leans[i] >= NO_LEAN / 2 ? null : leans[i] / 100) : mix(leans, i, part) / 100),
+    };
+  }
+
+  // For a recording from before they kept the finger, what it may have done: hips that move were dragged, and a body that
+  // leans otherwise than it would by itself was asked to. A limb was dragged if it moves by itself, and not with the hips
+  function guessTouch({ frames, fps, on, lands }, gear, grounded) {
+    const n = frames.length;
+    const hips = (i) => frames[clamp(i, 0, n - 1)].slice(0, 2).map((v) => v / 100);
+    const span = Math.round(fps * 0.15);
+    const low = new Array(n).fill(false);
+    gear.forEach(([from, g], j) => { if (g.low) low.fill(true, from, gear[j + 1]?.[0] ?? n); });
+    const held = (i) => !low[i] && LIMB_KEYS.some((k) => (LIMB_META[k].isArm ? on[k][i] : grounded(i, k)));
+    const spot = (i, j) => frames[clamp(i, 0, n - 1)].slice(3 + j * 2, 5 + j * 2).map((v) => v / 100);
+    const dragged = (i) => {
+      const [[x1, y1], [x2, y2]] = [hips(i - span), hips(i + span)];
+      const moved = dist(x1, y1, x2, y2);
+      const soonest = LIMB_KEYS.map((k, j) => ({ k, j, soon: lands[k][i] === null ? Infinity : lands[k][i] - i }))
+        .filter(({ k, j, soon }) => {
+          if (on[k][i] || grounded(i, k) || low[i] || soon > fps * 2.5) return false;
+          const [[ax, ay], [bx, by]] = [spot(i - span, j), spot(i + span, j)];
+          return dist(ax - x1, ay - y1, bx - x2, by - y2) > Math.max(0.03, moved * 0.5);
+        }).sort((a, b) => a.soon - b.soon)[0];
+      return soonest && soonest.k;
+    };
+
+    const asked = frames.map((f, i) => {
+      const limbs = Object.fromEntries(LIMB_KEYS.map((k, j) => [k, { x: f[3 + j * 2] / 100, y: f[4 + j * 2] / 100 }]));
+      return held(i) && Math.abs(f[2] / 100 - tiltOf({ limbs, pelvisX: f[0] / 100 })) > 0.12;
+    });
+    for (let i = 0, end; i < n; i = end) { // only for a moment: the body was still on its way
+      for (end = i + 1; end < n && asked[end] === asked[i];) end++;
+      if (asked[i] && end - i < fps * 0.6) asked.fill(false, i, end);
+    }
+
+    const touch = [[], [], [], []];
+    let from = null; // where the hips were when the drag began
+    let turned = -Infinity;
+    for (let i = 0; i < n; i++) {
+      if (asked[i] && !asked[i - 1]) turned = i;
+      const tilt = frames[i][2] / 100;
+      const limb = dragged(i);
+      const moves = held(i) && !limb && i < n - span && dist(...hips(i - span), ...hips(i + span)) > 0.13 * (2 * span / fps);
+      const turning = !limb && i - turned < fps * 0.4;
+      let [control, x, y] = [0, touch[1][i - 1] ?? 0, touch[2][i - 1] ?? 0];
+      if (turning || !moves) from = null;
+      if (turning) {
+        const rim = (view.centerRadius + view.wheelRadius) / 2;
+        [control, x, y] = [CONTROLS.indexOf('lean'), -Math.sin(tilt) * rim, -Math.cos(tilt) * rim];
+      } else if (moves) {
+        from ||= hips(i);
+        const [hipX, hipY] = hips(i);
+        const drag = bodyPixels(hipX - from[0], from[1] - hipY);
+        [control, x, y] = [CONTROLS.indexOf('body'), drag.x, drag.y];
+      }
+      if (limb) control = CONTROLS.indexOf(limb);
+      else if (control) [x, y] = [500 + x / view.width * 1000, 500 + y / view.padHeight * 1000];
+      [control, x, y, asked[i] ? frames[i][2] : NO_LEAN].forEach((v, j) => touch[j].push(v));
+    }
+    return touch;
+  }
+
   // Nobody is touching the controls, and no limb is on anything
   function clearTape() {
+    state.lean = null;
     Object.assign(state.input, freshTouch());
     for (const k of LIMB_KEYS) Object.assign(state.limbs[k], { holdId: null, turn: null, poise: null, pullStrain: 0, drain: 0 });
     state.dials = null;
@@ -5452,15 +5598,18 @@
     }
   }
 
-  // The controls, as the finger had them: the limb on its way to a hold is the one being dragged
-  function tapeTouch(i, seconds) {
-    const { fps, frames, left, lands } = show.tape;
+  // The controls, as the finger had them at frame i, `part` of the way to the next. If it is only a guess, the finger on a
+  // limb's card goes as the limb does
+  function tapeTouch(i, seconds, part) {
+    const { fps, frames, left, lands, guessed } = show.tape;
+    const touch = show.tape.touch.at(i, part);
     const inp = state.input;
     const free = LIMB_KEYS.filter((k) => state.limbs[k].holdId === null && !state.limbs[k].onFloor);
     const soon = (k) => (lands[k][i] === null ? Infinity : lands[k][i] - i);
-    const key = free.filter((k) => soon(k) < fps * 2.5).sort((a, b) => soon(a) - soon(b))[0] || free.find(handFull);
+    const key = LIMB_KEYS.find((k) => k === touch?.control);
     const clipT = inp.clipT;
     Object.assign(inp, freshTouch());
+    state.lean = show.tape.touch.lean(i, part);
     const { anchors } = getBodyAnchors(state.pelvisX, state.pelvisY, state.tilt);
     for (const k of LIMB_KEYS) {
       const limb = state.limbs[k];
@@ -5468,7 +5617,14 @@
       limb.poise = free.includes(k) && k !== key && !state.isOnFloor && dist(limb.x, limb.y, hang.x, hang.y) > 0.12
         ? { x: limb.x - anchors[k].x, y: limb.y - anchors[k].y } : null;
     }
-    if (!key) return;
+    if (touch) {
+      const { control, startX, startY, x, y, drag, from } = touch;
+      Object.assign(inp, { mode: key ? 'arming' : control, limbKey: key || null, startPx: startX, startPy: startY, px: x, py: y });
+      if (control === 'lean' && i >= drag) inp.wheelAt = Math.atan2(y - view.centerY, x - view.centerX);
+      if (drag === Infinity && !guessed && control !== 'body') inp.tapped = clamp((i + part - from) / fps / TAP_SHOWN, 0, 1);
+    }
+    // Until it is off its hold, the finger is only on its card
+    if (!key || !free.includes(key) || (!guessed && i < touch.drag)) return;
     const { x, y } = state.limbs[key];
     const from = frames[left[key][i]];
     const j = LIMB_KEYS.indexOf(key);
@@ -5484,8 +5640,8 @@
       hoveredHold: away <= CONFIG.holdSnapRadius ? next.hold : null,
       nearHold: away > CONFIG.holdSnapRadius && away <= CONFIG.holdSightRadius ? next.hold : null,
       atWaist: waistAt(key, x, y)?.kind ?? null,
-      originPx: cardX, originPy: cardY,
-      px: cardX + (x - fromX) * drag / far, py: cardY - (y - fromY) * drag / far,
+      ...(guessed ? { originPx: cardX, originPy: cardY, px: cardX + (x - fromX) * drag / far, py: cardY - (y - fromY) * drag / far }
+        : { originPx: inp.startPx, originPy: inp.startPy }),
     });
     const clipping = state.rope.tied && state.rope.carry === key &&
       clippable().map(clipPoint).some((c) => dist(x, y, c.x, c.y) <= CONFIG.clipReach);
@@ -5734,12 +5890,7 @@
     view,
     get state() { return state; },
     // The finger travel (px) that moves the hips by (x, y) metres on the screen's axes
-    bodyPixels(x, y) {
-      const far = Math.hypot(x, y) / CONFIG.bodySensitivity;
-      const r = far <= CONFIG.dragFine ? far : CONFIG.dragFine + (far - CONFIG.dragFine) / CONFIG.dragBoost;
-      const k = far ? r / far / CONFIG.bodySensitivity : 0;
-      return { x: x * k, y: y * k };
-    },
+    bodyPixels,
     // A lesson on the wall of the gym. You start with nothing on you, and both walk to your places
     join(teacher, x, partner, rope, name) {
       window.ChalkClimbs.stop();
@@ -5870,6 +6021,7 @@
         idle: state.isOnFloor && state.hooked === null && !state.cord && !state.rope.tied && !state.rope.carry &&
           !state.draws.LH && !state.draws.RH && !gearOnWall(),
         rope: level.rope,
+        touch: touchNow(),
         frame: [
           state.pelvisX, state.pelvisY, state.tilt,
           ...LIMB_KEYS.flatMap((k) => spot(state.limbs[k])),
@@ -5970,8 +6122,8 @@
       endOverlayEl.classList.toggle('hidden', !back.over);
       endOverlayEl.classList.toggle('died', back.over && state.mode === 'fallen' && state.deadly);
     },
-    // One moment of a recorded climb, in wall metres. `i`: its frame, or null on the way to the climb or from it
-    pose(frame, gear, dt, audible, ahead, seconds, i) {
+    // One moment of a recorded climb, in wall metres. `i`: its frame, and `part` of the way to the next, or null on the way to the climb or from it
+    pose(frame, gear, dt, audible, ahead, seconds, i, part = 0) {
       const [px, py, tilt] = frame;
       const before = { hooked: state.hooked, cord: state.cord, placed: state.placed.length, clipped: state.clipped.length, draws: { ...state.draws } };
       Object.assign(state, { pelvisX: px, pelvisY: py, desiredPelvisX: px, desiredPelvisY: py, tilt });
@@ -6028,7 +6180,7 @@
       state.hushed = !audible;
       state.effortSince += dt;
       if (i !== null) {
-        tapeTouch(i, seconds);
+        tapeTouch(i, seconds, part);
         tapeEffort(i, seconds, frame.slice(12));
       }
       if (audible) showSounds(before, gear?.low);
