@@ -493,11 +493,15 @@
         const marks = stylesOf(map).flatMap((style) => {
           const { total, done } = progress[style];
           if (isBoard(entry) && !done) return [styleIcons([style])]; // there is always another route on it
-          const [state, text, says] = !total ? ['open', T('no finish'), ''] : done === total ? ['done', '✓', T('climbed')]
-            : done ? ['part', `${done}/${total}`, T('climbed')] : ['todo', T('to do'), ''];
-          const mark = Object.assign(document.createElement('b'), { className: state, textContent: text });
-          if (says) mark.title = says;
-          return [styleIcons([style]), mark];
+          if (!total) return [styleIcons([style]), Object.assign(document.createElement('b'), { className: 'open', textContent: T('no finish') })];
+          // A circle round its sign: full and green once climbed, an empty red one if not, yellow with only some of its routes
+          const sign = styleIcons([style]);
+          const [state, says] = done === total ? ['done', T('climbed')] : done ? ['part', `${done}/${total}`] : ['todo', T('to do')];
+          sign.className = `style-mark ${state}`;
+          const svg = sign.firstElementChild;
+          svg.setAttribute('aria-label', `${svg.getAttribute('aria-label')}: ${says}`);
+          svg.querySelector('title').textContent = svg.getAttribute('aria-label');
+          return [sign];
         });
         const gear = gearOf(entry);
         const source = T(builtin ? 'built-in' : entry.kind === 'url' ? 'from a link' : entry.shared ? 'shared with you' : 'yours');

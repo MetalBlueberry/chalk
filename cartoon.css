@@ -74,8 +74,6 @@
 .map-name small { color: #334155; font-weight: 600; }
 .map-name i svg { color: var(--ink); }
 .map-name b.done { color: #14532d; }
-.map-name b.part { color: #713f12; }
-.map-name b.todo { color: #7c2d12; }
 
 /* The wall editor: a board under the wall, and keys on it. What is chosen is teal */
 .editor { border-top: 3px solid var(--ink); }
