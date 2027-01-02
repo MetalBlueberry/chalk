@@ -583,6 +583,8 @@
   'Could not load that map: {}': 'No se ha podido cargar ese mapa: {}',
   'Add the map "{}" to your wall?{}': '¿Añadir el mapa «{}» a tu muro?{}',
   'Load this map?{}': '¿Cargar este mapa?{}',
+  '⬇ Download all my recordings': '⬇ Descargar todas mis grabaciones',
+  'You have no recordings of your own yet.': 'Aún no tienes grabaciones tuyas.',
   'No saved climbs on the built-in maps yet.': 'Aún no hay escaladas guardadas en los mapas de serie.',
   '{} climbs loaded. {}': '{} escaladas cargadas. {}',
   'The light board has no editor. Stand on its mat and tap the holds to light them.': 'El panel de luces no tiene editor. Ponte en su colchoneta y toca las presas para encenderlas.',

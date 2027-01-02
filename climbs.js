@@ -148,6 +148,7 @@
   }
 
   const isMine = (climb) => saved.some((c) => c.id === climb.id && !c.theirs && !c.bot);
+  const mine = () => saved.filter((c) => !c.theirs && !c.bot); // on any map, also one that is gone
   const has = (id) => known().some((c) => c.id === id);
   // Keeps a climb of the bot. It shows the route can be done, but it is not one of yours
   function add(climb) {
@@ -534,5 +535,5 @@
     $('showStopBtn').addEventListener('click', leave);
   }
 
-  global.ChalkClimbs = { start, record, end, settle, soFar, add, has, routeName, watch, play, stop, unroll, run, comeDown, proper, absorb, yours, forget, proves, ship, isShipped, proof, progress, climbed, warning, clean, slim };
+  global.ChalkClimbs = { start, record, end, settle, soFar, add, has, mine, routeName, watch, play, stop, unroll, run, comeDown, proper, absorb, yours, forget, proves, ship, isShipped, proof, progress, climbed, warning, clean, slim };
 })(window);

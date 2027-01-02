@@ -715,6 +715,16 @@
       sendFile('chalk-climbs', { climbs });
     });
 
+    // Everything you have climbed yourself, never the bot's nor what came with a map. With your own maps it was climbed on,
+    // so that whoever gets the file can play it
+    $('mapMineBtn').addEventListener('click', () => {
+      const climbs = C.mine();
+      if (!climbs.length) return global.alert(T('You have no recordings of your own yet.'));
+      const maps = list.filter((e) => e.kind !== 'builtin' && !gearOf(e)).map((e) => ({ name: nameOf(e), ...plain(mapOf(e)) }))
+        .filter((map) => climbs.some((c) => C.proves(c, map)));
+      sendFile('chalk-my-recordings', { climbs: climbs.map(C.slim), maps });
+    });
+
     $('shareCopyBtn').addEventListener('click', copyLink);
     $('shareSendBtn').addEventListener('click', () => {
       navigator.share({ url: $('shareText').value }).catch(() => {}); // closing the sheet is fine
