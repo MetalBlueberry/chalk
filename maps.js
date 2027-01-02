@@ -715,15 +715,31 @@
       sendFile('chalk-climbs', { climbs });
     });
 
-    // Everything you have climbed yourself, never the bot's nor what came with a map. With your own maps it was climbed on,
-    // so that whoever gets the file can play it
-    $('mapMineBtn').addEventListener('click', () => {
-      const climbs = C.mine();
-      if (!climbs.length) return global.alert(T('You have no recordings of your own yet.'));
-      const maps = list.filter((e) => e.kind !== 'builtin' && !gearOf(e)).map((e) => ({ name: nameOf(e), ...plain(mapOf(e)) }))
-        .filter((map) => climbs.some((c) => C.proves(c, map)));
-      sendFile('chalk-my-recordings', { climbs: climbs.map(C.slim), maps });
-    });
+    // All the game keeps on this device, in one file: recordings, maps, light board routes, marks, lessons and settings.
+    // Only the built-in maps stay out, which come with the game
+    const stored = () => Object.fromEntries(Object.keys(global.localStorage)
+      .filter((key) => key.startsWith('chalk.') && key !== 'chalk.builtins').map((key) => [key, global.localStorage.getItem(key)]));
+    $('backupBtn').addEventListener('click', () => sendFile(`chalk-backup-${new Date().toISOString().slice(0, 10)}`, { backup: 1, data: stored() }));
+
+    // Puts a backup in the place of everything there is, and opens the game again with it
+    function restore(data) {
+      const fresh = Object.entries(data || {}).filter(([key, value]) => key.startsWith('chalk.') && typeof value === 'string');
+      if (!fresh.length) throw new Error(T('the backup is empty'));
+      if (!global.confirm(T('Restore this backup? It replaces all the recordings, maps and settings on this device.'))) return;
+      const before = Object.entries(stored());
+      const put = (entries) => {
+        for (const key of Object.keys(stored())) global.localStorage.removeItem(key);
+        for (const [key, value] of entries) global.localStorage.setItem(key, value);
+      };
+      try {
+        put(fresh);
+      } catch (_) {
+        put(before);
+        throw new Error(T('there is no room for it in this browser'));
+      }
+      global.Storage.prototype.setItem = () => {}; // what this page still has in memory must not be saved over it on the way out
+      global.location.reload();
+    }
 
     $('shareCopyBtn').addEventListener('click', copyLink);
     $('shareSendBtn').addEventListener('click', () => {
@@ -740,10 +756,11 @@
       add({ kind: 'own', name: title, data: plain(mapOf({ kind: 'own' })) });
       edit(list.length - 1);
     });
-    // A pasted or opened map, climbs of a built-in map, or a bundle of climbs
+    // A pasted or opened map, climbs of a built-in map, a bundle of climbs, or a backup
     function loadText(text) {
       try {
         const data = JSON.parse(text);
+        if (data.backup) return restore(data.data);
         if (data.climbs && !data.holds) {
           const climbs = C.clean(data.climbs);
           takeIn(climbs);
