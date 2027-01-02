@@ -25,9 +25,11 @@
     if (LANGUAGES[kept]) code = kept;
   } catch (_) { /* not remembered: English */ }
 
-  // Colours for the colour-blind: what recovers is blue instead of green (ChalkPhysics.bands), and these texts say so
+  // Colours for the colour-blind: what is green turns blue (ChalkPhysics.bands and signals), and these texts say so
   const BLUE = {
     Green: 'Blue',
+    'Start with both hands on the green holds': 'Start with both hands on the dark blue holds',
+    'It has no start: light one green': 'It has no start: light one dark blue',
     '*green* recovers, *yellow* holds, *orange* tires, *red* slips soon. See how my arm changes.':
       '*blue* recovers, *yellow* holds, *orange* tires, *red* slips soon. See how my arm changes.',
     'This edge has its lip on the right. Lean left and the line goes green. Hang straight and it gets worse.':

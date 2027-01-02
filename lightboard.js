@@ -9,6 +9,8 @@
 
   const ID = 'light-board';
   const LIGHTS = { hand: '#22e0ff', foot: '#ff9f1a', start: '#22e65b', finish: '#ff3df2' };
+  const BLIND_LIGHTS = { hand: '#22e0ff', foot: '#ff9f1a', start: '#3b6cff', finish: '#d61f1f' }; // with the colour-blind colours
+  const lights = () => (global.ChalkLang.blind ? BLIND_LIGHTS : LIGHTS);
   const TAPS = ['hand', 'foot', 'start', 'finish'];
   const WORDS = { hand: 'HAND', foot: 'FEET ONLY', start: 'START', finish: 'FINISH', off: 'OFF' };
   const TILT = { most: 70, step: 5, usual: 20, sweep: 270 }; // degrees; `sweep` is how far the dial turns for all of it
@@ -293,12 +295,12 @@
     ctx.clip();
     ctx.drawImage(boardAt(holds, x, base * dpr, now.tilt), left, top, w, h);
     for (const hold of holds) {
-      if (!LIGHTS[hold.light]) continue;
+      if (!lights()[hold.light]) continue;
       const [hx, hy, r] = [toX(hold.x), toY(hold.y), (isSmall(hold) ? 0.12 : 0.2) * scale];
       const glow = ctx.createRadialGradient(hx, hy, r * 0.2, hx, hy, r);
-      glow.addColorStop(0, LIGHTS[hold.light]);
-      glow.addColorStop(0.55, `${LIGHTS[hold.light]}cc`);
-      glow.addColorStop(1, `${LIGHTS[hold.light]}00`);
+      glow.addColorStop(0, lights()[hold.light]);
+      glow.addColorStop(0.55, `${lights()[hold.light]}cc`);
+      glow.addColorStop(1, `${lights()[hold.light]}00`);
       ctx.fillStyle = glow;
       ctx.beginPath();
       ctx.arc(hx, hy, r, 0, Math.PI * 2);
@@ -348,12 +350,13 @@
     ctx.arc(x, y, r, 0, Math.PI * 2);
     ctx.fillStyle = '#e0a458';
     ctx.fill();
-    Object.assign(ctx, { strokeStyle: hand ? '#22c55e' : '#0f172a', lineWidth: hand ? 4 + Math.sin(time * 8) : 2.5 }).stroke();
+    Object.assign(ctx, { strokeStyle: hand ? global.ChalkPhysics.signals().good : '#0f172a', lineWidth: hand ? 4 + Math.sin(time * 8) : 2.5 }).stroke();
     spoke(dialTurn(now.tilt), 0.3, 0.85, '#0f172a', 0.035 * s);
   }
 
   global.ChalkLightBoard = {
-    ID, LIGHTS, WORDS, TILT, SIDE, ROOM, dress, tap, daily, random, clear, setTilt, put, encode, decode, saveRoute, forget, routes, dialAt, dialTurn, buttonAt, draw,
+    get LIGHTS() { return lights(); },
+    ID, WORDS, TILT, SIDE, ROOM, dress, tap, daily, random, clear, setTilt, put, encode, decode, saveRoute, forget, routes, dialAt, dialTurn, buttonAt, draw,
     get tilt() { return now.tilt; },
     get name() { return nameNow(); },
     get code() { return encode({ ...now, lit: now.lit || {} }); },

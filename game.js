@@ -22,6 +22,7 @@
     lerp,
     dist,
     stressToColor,
+    signals,
     solveTwoBoneIK,
     minLimbDist,
     leanTowards,
@@ -1694,7 +1695,7 @@
     const ready = hands.length === 1 && brushHome(b, state.limbs[hands[0]]);
     const grow = ready ? 1.4 + Math.sin(state.time * 6) * 0.1 : 1;
     ctx.save();
-    ctx.fillStyle = ready ? '#22c55e' : '#94a3b8';
+    ctx.fillStyle = ready ? signals().good : '#94a3b8';
     ctx.strokeStyle = '#0f172a';
     ctx.lineWidth = 2;
     for (const up of b.single ? [0.12] : [0.5, b.length - 0.6]) {
@@ -1760,14 +1761,14 @@
       // The last hand hangs it up if it lets go at its place. Anywhere else it falls
       const back = !brushHands(brush).length && brushHome(brush, limb);
       if (back) brush.stored = true;
-      spawnFloater(limb.x, limb.y + 0.14, back ? 'BRUSH BACK' : 'LET GO', back ? '#22c55e' : '#f97316');
+      spawnFloater(limb.x, limb.y + 0.14, back ? 'BRUSH BACK' : 'LET GO', back ? signals().good : '#f97316');
     }
     if (state.cord?.key === key) {
       // Over its place it just stays there. So it does in a lesson
       const back = cordHome(limb) || coach;
       state.reels[state.cord.index] = { x: limb.x, y: limb.y, up: !back };
       state.cord = null;
-      spawnFloater(limb.x, limb.y + 0.14, back ? 'CORD BACK' : 'LET GO', back ? '#22c55e' : '#f97316');
+      spawnFloater(limb.x, limb.y + 0.14, back ? 'CORD BACK' : 'LET GO', back ? signals().good : '#f97316');
     }
     if (state.rope.carry === key) {
       state.rope.carry = null;
@@ -1836,7 +1837,7 @@
       state.hooked = state.cord.index;
       state.cord = null;
       inp.clipLock = true;
-      spawnFloater(spot.x, spot.y + 0.16, 'CLIPPED IN!', '#22c55e');
+      spawnFloater(spot.x, spot.y + 0.16, 'CLIPPED IN!', signals().good);
       triggerHaptic(30);
       window.ChalkAudio?.playClip();
       if (state.top && !state.done) {
@@ -1980,7 +1981,7 @@
     state.placed.push(index);
     const b = level.bolts[index];
     state.limbs[key].poise = null;
-    spawnFloater(b.x, b.y + 0.14, 'QUICKDRAW ON', '#22c55e');
+    spawnFloater(b.x, b.y + 0.14, 'QUICKDRAW ON', signals().good);
     window.ChalkAudio?.playClip();
     triggerHaptic(20);
   }
@@ -2072,7 +2073,7 @@
     else state.boltLock[key] = on; // resting on it must not take it straight back off
     state.rope.carry = null;
     inp.clipT = 0;
-    spawnFloater(c.x, c.y + 0.16, 'CLIPPED!', '#22c55e');
+    spawnFloater(c.x, c.y + 0.16, 'CLIPPED!', signals().good);
     window.ChalkAudio?.playClip();
     triggerHaptic(30);
   }
@@ -2319,7 +2320,7 @@
     if (rope.lowering && state.pelvisY <= 0.74) {
       unlockRope();
       plantFeet();
-      spawnFloater(state.pelvisX, 1.3, 'DOWN', '#22c55e');
+      spawnFloater(state.pelvisX, 1.3, 'DOWN', signals().good);
       if (state.done) routeSent();
       return;
     }
@@ -2592,7 +2593,7 @@
     state.knotGone = false;
     const spot = harness();
     // A bad knot looks just like a good one from here on
-    spawnFloater(spot.x, spot.y + 0.16, 'TIED IN', '#22c55e');
+    spawnFloater(spot.x, spot.y + 0.16, 'TIED IN', signals().good);
     triggerHaptic(30);
   }
 
@@ -4017,7 +4018,7 @@
     if (inp.mode === 'aiming' && state.cord?.key === inp.limbKey && cordHome(state.limbs[inp.limbKey])) {
       const limb = state.limbs[inp.limbKey];
       state.cord = null;
-      spawnFloater(limb.x, limb.y + 0.14, 'CORD BACK', '#22c55e');
+      spawnFloater(limb.x, limb.y + 0.14, 'CORD BACK', signals().good);
       triggerHaptic(16);
     }
 
@@ -4337,7 +4338,7 @@
         tapeStrip(hold, hand ? 1 : -1, 1, 0.15 + pad); // from below, on the left and then on the right
       };
       strip('#0f172a', 0.064, 0.009);
-      strip(hand < held ? '#22c55e' : paletteFor(hold.color).fill, 0.046, 0);
+      strip(hand < held ? signals().good : paletteFor(hold.color).fill, 0.046, 0);
     }
     ctx.restore();
   }
@@ -4384,7 +4385,7 @@
       spotsFor(key, hold).forEach((other, seat) => { if (seat !== spot.seat) ring(other, 0.03, '#f8fafc', 2); });
       ctx.globalAlpha = lerp(0.35, 1, near);
       if (!grabs) ctx.setLineDash([6, 6]);
-      ring(spot, grabs ? 0.085 + Math.sin(state.time * 12) * 0.005 : lerp(0.3, 0.1, near), grabs ? '#22c55e' : '#38bdf8', grabs ? 4 : 2.5);
+      ring(spot, grabs ? 0.085 + Math.sin(state.time * 12) * 0.005 : lerp(0.3, 0.1, near), grabs ? signals().good : signals().near, grabs ? 4 : 2.5);
     }
     ctx.restore();
   }
@@ -4832,11 +4833,11 @@
       ctx.beginPath();
       ctx.arc(x, y, CONFIG.cordReach * view.scale * (over ? 1.15 : 1 + Math.sin(state.time * 5) * 0.08), 0, Math.PI * 2);
       ctx.stroke();
-      ctx.strokeStyle = over ? '#22c55e' : '#facc15';
+      ctx.strokeStyle = over ? signals().good : '#facc15';
       ctx.lineWidth = 2.5;
       ctx.stroke();
       ctx.restore();
-      drawTag('PUT BACK HERE', x, y + CONFIG.cordReach * view.scale + 14, over ? '#86efac' : '#fde047');
+      drawTag('PUT BACK HERE', x, y + CONFIG.cordReach * view.scale + 14, over ? signals().pale : '#fde047');
     }
   }
 
@@ -4886,7 +4887,7 @@
     if (state.rope.carry && inp.clipT > 0) {
       const limb = state.limbs[state.rope.carry];
       const on = clippable().map(clipPoint).find((c) => dist(limb.x, limb.y, c.x, c.y) <= CONFIG.clipReach);
-      if (on) ring(on, 0.14, '#22c55e', true, Math.min(1, inp.clipT));
+      if (on) ring(on, 0.14, signals().good, true, Math.min(1, inp.clipT));
     }
     if (inp.mode === 'aiming') {
       const colors = { clip: '#facc15', rope: '#38bdf8', tie: '#38bdf8', untie: '#38bdf8', draw: '#c4b5fd', chalk: '#f8fafc' };
@@ -4941,7 +4942,7 @@
   // Bottom '+' Control Pad
   // ---------------------------------------------------------------------------
   // The same look as the menus (cartoon.css): paper keys on a wooden board, and teal for what you are using
-  const PAD = { ink: '#0f172a', paper: '#ecd9b4', light: '#fff3da', sky: '#8fcdf0', yellow: '#facc15', teal: '#2dd4bf' };
+  const PAD = { ink: '#0f172a', paper: '#ecd9b4', light: '#fff3da', sky: '#8fcdf0', yellow: '#facc15' };
   const ROUNDED = 'ui-rounded, "SF Pro Rounded", "Arial Rounded MT Bold", "Varela Round", system-ui, sans-serif';
 
   // The board under the wall, with its rows of bolt holes
@@ -5060,7 +5061,7 @@
     ctx.lineJoin = 'round';
     circle(centerX, centerY + 4, wheelRadius, PAD.ink, PAD.ink, 3);
     if (active) ctx.translate(0, 3);
-    circle(centerX, centerY, wheelRadius, active ? PAD.teal : PAD.paper, PAD.ink, 3);
+    circle(centerX, centerY, wheelRadius, active ? signals().active : PAD.paper, PAD.ink, 3);
 
     // It turns both ways: an arrow down each side, and the one you asked for in yellow
     for (const side of [-1, 1]) {
@@ -5140,7 +5141,7 @@
       ctx.save();
       if (isActive) ctx.translate(0, 3);
       key();
-      ctx.fillStyle = isActive ? PAD.teal : PAD.paper;
+      ctx.fillStyle = isActive ? signals().active : PAD.paper;
       ctx.fill();
       if (!isActive && (limb.holdId || limb.onFloor)) {
         ctx.fillStyle = limbColor(limb, 0.3);
@@ -5261,7 +5262,7 @@
     const bodyR = centerRadius;
     circle(centerX, centerY + 4, bodyR, PAD.ink, PAD.ink, 3);
     if (isBodyActive) ctx.translate(0, 3);
-    circle(centerX, centerY, bodyR, isBodyActive ? PAD.teal : PAD.sky, PAD.ink, 3);
+    circle(centerX, centerY, bodyR, isBodyActive ? signals().active : PAD.sky, PAD.ink, 3);
 
     // Inner body puck (moves slightly with drag when active)
     let puckX = centerX;

@@ -663,7 +663,7 @@
         const id = practice.holdAt(goal.x, goal.y);
         if (step.manual && Object.values(s.limbs).some((limb) => limb.holdId === id)) continue;
         const at = practice.toScreen(goal.x, goal.y);
-        for (const [color, width] of [['#0f172a', 6], ['#2dd4bf', 3]]) {
+        for (const [color, width] of [['#0f172a', 6], [global.ChalkPhysics.signals().active, 3]]) {
           ctx.strokeStyle = color;
           ctx.lineWidth = width;
           ctx.beginPath();
@@ -711,7 +711,7 @@
       }
       // Teal between two lines of ink, so that it shows on the wood and on the paper
       const ring = (width) => {
-        for (const [color, w] of [['#0f172a', width + 4], ['#2dd4bf', width]]) {
+        for (const [color, w] of [['#0f172a', width + 4], [global.ChalkPhysics.signals().active, width]]) {
           ctx.strokeStyle = color;
           ctx.lineWidth = w;
           ctx.stroke();
@@ -830,12 +830,13 @@
     const at = practice.toScreen(next.at.x, next.at.y);
     const r = practice.view.scale * 0.17 * (1 + 0.1 * Math.sin(s.time * 7));
     ctx.save();
-    ctx.fillStyle = 'rgba(74, 222, 128, 0.3)';
+    const color = global.ChalkPhysics.signals().good;
+    ctx.fillStyle = `${color}4d`;
     ctx.beginPath();
     ctx.arc(at.x, at.y, r, 0, Math.PI * 2);
     ctx.fill();
-    for (const [color, width] of [['#0f172a', 7], ['#4ade80', 4]]) {
-      ctx.strokeStyle = color;
+    for (const [style, width] of [['#0f172a', 7], [color, 4]]) {
+      ctx.strokeStyle = style;
       ctx.lineWidth = width;
       ctx.stroke();
     }
@@ -845,7 +846,7 @@
     ctx.strokeStyle = '#0f172a';
     const label = next.i !== top && !s.placed.includes(next.i) ? T('IN REACH: HANG IT') : T('IN REACH: CLIP IT');
     ctx.strokeText(label, at.x, at.y - r - 8);
-    ctx.fillStyle = '#4ade80';
+    ctx.fillStyle = color;
     ctx.fillText(label, at.x, at.y - r - 8);
     ctx.restore();
   }

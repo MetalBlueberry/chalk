@@ -184,6 +184,10 @@
   // For the colour-blind, as a setting: 'green' is blue, and each of the others is further from the next, also in how dark it is
   const BLIND_RGB = { green: [47, 125, 246], yellow: [253, 224, 71], orange: [249, 139, 43], red: [168, 20, 20] };
   const bands = () => (global.ChalkLang?.blind ? BLIND_RGB : BAND_RGB);
+  // What else says something by its colour: ready or done, its paler shade, not there yet, and the control in use
+  const SIGNALS = { good: '#22c55e', pale: '#86efac', near: '#38bdf8', active: '#2dd4bf' };
+  const BLIND_SIGNALS = { good: '#3d8bff', pale: '#93c5fd', near: '#f8fafc', active: '#4f8bff' };
+  const signals = () => (global.ChalkLang?.blind ? BLIND_SIGNALS : SIGNALS);
   const stressToColor = (value, alpha = 1) => `rgba(${bands()[stressToBand(value)].join(', ')}, ${alpha})`;
 
   // Analytical 2-bone IK solver (allows crisp full extension to 100% of L1 + L2)
@@ -867,6 +871,7 @@
     stressToBand,
     stressToColor,
     bands,
+    signals,
     solveTwoBoneIK,
     minLimbDist,
     leanTowards,

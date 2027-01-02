@@ -177,3 +177,11 @@
 .shout { border: 2.5px solid var(--ink); background: var(--yellow); box-shadow: 0 4px 0 var(--ink); color: var(--ink); font-family: var(--rounded); }
 .shout:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--ink); }
 .lessons { gap: 10px; } /* room for the shadows under the buttons */
+
+/* Colour-blind colours, a setting: what the game says in green it says in blue, and its red is darker */
+.colour-blind { --teal: #4f8bff; }
+.colour-blind .style-mark { border-color: #a81414; }
+.colour-blind .style-mark.part { border-color: #854d0e; }
+.colour-blind .style-mark.done { border-color: #1d4ed8; background: #3d8bff; }
+.colour-blind .map-name b.done { color: #1e3a8a; }
+.colour-blind .editor #editDoneBtn { background: #93c5fd; }

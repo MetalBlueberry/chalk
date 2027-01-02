@@ -184,6 +184,8 @@
   'Start with both hands on the green holds': 'Empieza con las dos manos en las presas verdes',
   'Start with both hands on the taped holds': 'Empieza con las dos manos en las presas con cinta',
   'It has no start: light one green': 'No tiene inicio: enciende uno en verde',
+  'Start with both hands on the dark blue holds': 'Empieza con las dos manos en las presas azul oscuro',
+  'It has no start: light one dark blue': 'No tiene inicio: enciende uno en azul oscuro',
   'It has no start: mark one with ✎': 'No tiene inicio: marca uno con ✎',
   'TOPPED: {}': 'TOP: {}',
   'Climb down until JUMP! shows': 'Destrepa hasta que salga ¡SALTO!',
